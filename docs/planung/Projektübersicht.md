@@ -6,7 +6,7 @@ sichtbarkeit: intern - Claude und Emil lesen und bearbeiten gemeinsam
 
 Eigenbau eines abgespeckten Virtual Tabletop (VTT) in Python für eine D&D-Kampagne vor Ort. Die Karte läuft per Beamer an der Wand, jedes Mal wenn physisch eine Karte nötig wäre (Kampf und Dungeon-Erkundung).
 
-Stand: 2026-11-14, Phase 0 (Klärung und Prototyp). Repo unter `C:\dnd-tool` (E-024), Planung im Repo unter `docs/D&D Tool/` (E-025), Umbenennung in `docs/planung` beschlossen (E-029), `CLAUDE.md` im Repo. Noch kein Feature-Code. Beamer erst ab Mitte Januar verfügbar, Entwicklung bis dahin im Fenstermodus (E-019).
+Stand: 2026-11-14, Phase 0 (Klärung und Prototyp). Repo unter `C:\dnd-tool` (E-024), Planung im Repo unter `docs/planung/` (E-025, E-029). Erster Commit am 2026-11-14, `CLAUDE.md` im Repo. Noch kein Feature-Code. Beamer erst ab Mitte Januar verfügbar, Entwicklung bis dahin im Fenstermodus (E-019).
 
 ## Dateien
 
@@ -19,7 +19,7 @@ Stand: 2026-11-14, Phase 0 (Klärung und Prototyp). Repo unter `C:\dnd-tool` (E-
 | [[Entscheidungslog]] | Jede Weichenstellung mit Datum und Begründung | Beide |
 | [[Kartenbestand]] | Testkarten mit Eckdaten | Emil trägt ein |
 | [[Offene Fragen]] | Ungeklärtes, das Entscheidungen blockiert | Beide |
-| [[CLAUDE.md Entwurf]] | Arbeitsregeln für Claude Code, wird ins Repo kopiert | Claude entwirft, Emil gibt frei |
+| [[CLAUDE.md Entwurf]] | Arbeitsregeln für Claude Code | Claude entwirft, Emil gibt frei, Claude schreibt ins Repo (E-030) |
 | [[Einrichtung Claude Code]] | Anleitung für VS Code, Claude Code, Repo und Python | Claude pflegt, Emil führt durch |
 | [[Bearbeitungslog]] | Aktueller Arbeitsstand: was läuft gerade, in welchem Schritt | Claude |
 | [[Änderungslog]] | Chronik bis zum ersten Commit, danach geschlossen (E-015) | Claude |
@@ -52,7 +52,8 @@ Regeln:
 4. Zu Beginn jeder Arbeitssitzung sucht Claude in `D&D Tool/` nach offenen Haken und ausgefüllten Antwortfeldern und fasst zusammen, was sich geändert hat.
 5. Wenn Emil eine Freigabe zurücknehmen will, entfernt er den Haken und schreibt den Grund in `Anmerkungen Emil:`.
 6. Ändert Claude Inhalt, den Emil bereits freigegeben hat, kommt die Änderung in einen eigenen Abschnitt mit eigenem Haken, damit bestehende Freigaben gültig bleiben.
-7. Entscheidet Emil etwas im Chat statt in der Datei, trägt Claude es mit der Quelle "Entscheidung Emil im Chat" in den [[Entscheidungslog]] ein und quittiert es an der betroffenen Stelle. Das Feld `Antwort Emil:` bleibt trotzdem leer (neu).
+7. Entscheidet Emil etwas im Chat statt in der Datei, trägt Claude es mit der Quelle "Entscheidung Emil im Chat" in den [[Entscheidungslog]] ein und quittiert es an der betroffenen Stelle. Das Feld `Antwort Emil:` bleibt trotzdem leer.
+8. Nach Emils Haken an einer Änderung im [[CLAUDE.md Entwurf]] schreibt Claude den Text unter der Linie 1:1 in die Repo-`CLAUDE.md` und hakt die Zeile mit `(Claude)` ab. Ohne Haken bleibt die Repo-Datei unverändert. Den Commit macht Emil (Entscheidung Emil im Chat, E-030).
 
 ## Freigabe dieses Dokuments
 - [x] Projektübersicht und Kommunikationsregeln von Emil geprüft und freigegeben
@@ -82,3 +83,7 @@ Umgesetzt (Claude, 2026-11-13, zweite Durchsicht): Stand aktualisiert (Repo ange
 Umgesetzt (Claude, 2026-11-14, dritte Durchsicht): Stand aktualisiert. Haken zu Regel 7 ausgewertet. Grundregel 5 ist mit E-025 umgesetzt: Die Planung liegt im Repo und ist durch Git geschützt, sobald sie committet ist.
 
 Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Stand um E-029 ergänzt.
+
+Umgesetzt (Claude, 2026-11-14, nach dem ersten Commit): Stand aktualisiert. Die Änderungschronik läuft ab jetzt nur noch über Git (E-015). Grundregel 3 gilt damit ohne Übergang.
+
+Umgesetzt (Claude, 2026-11-14): Regel 8 nach deiner Entscheidung im Chat (E-030). Dateitabelle angepasst. Kein eigener Haken nötig, weil die Entscheidung von dir stammt.

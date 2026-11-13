@@ -8,5 +8,5 @@ build/
 dist/
 assets/*
 !assets/.gitkeep
-.obsidian/workspace*
+**/.obsidian/workspace*
 .claude/settings.local.json

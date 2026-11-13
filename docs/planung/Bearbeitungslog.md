@@ -111,3 +111,36 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
 - Antwort Emil:
 - Rückfrage zur Python-Aufrufregel (`py -3.14` statt `python`) weiter offen
 - Nächster Schritt Claude: nach der Umbenennung Ordnerzugriff neu anfordern, Pfade prüfen, dann Prototyp Phase 0 planen
+
+## Aktueller Stand (2026-11-14, nach dem ersten Commit)
+- Phase: 0, Klärung und Prototyp
+- Rückfrage zum ersten Commit beantwortet im Chat: erledigt. Commit enthält 29 Dateien (Grundgerüst, Planung, `CLAUDE.md`). Git-Identität ist gesetzt. Das [[Änderungslog]] ist damit geschlossen (E-015)
+- Ordner `docs/planung/` geprüft, Umbenennung erfolgreich (E-029)
+- Befunde Claude:
+  1. Die `CLAUDE.md` im Repo ist noch die alte Fassung mit `docs/<Datei>.md`. Claude Code findet die Pflichtlektüre damit weiterhin nicht
+  2. Im [[CLAUDE.md Entwurf]] fehlte der Kopfbereich (Frontmatter, Freigaben). Claude hat ihn wiederhergestellt
+  3. `docs/planung/.obsidian/workspace.json` ist im Commit gelandet, weil die `.gitignore` noch das alte Muster hat. Die Datei ändert sich bei jedem Klick in Obsidian und erzeugt dauernd Änderungen in Git
+- Wartet auf Emil, sortiert nach Dringlichkeit:
+  1. Text unter der Linie im [[CLAUDE.md Entwurf]] in die Repo-`CLAUDE.md` kopieren, beide Haken dort setzen
+  2. `.gitignore` korrigieren und `workspace.json` aus Git entfernen (Befehle im Chat und in [[Einrichtung Claude Code]])
+  3. Commit mit diesen Änderungen und den heutigen Planungsdateien
+  4. Funktionstest Schritt 9 in [[Einrichtung Claude Code]]
+  5. Phasen und Reihenfolge sowie Nachtrag B1/M1a in der [[Implementierungsroadmap]]
+  6. T6 in [[Features und Integrationen]] und [[Architektur]]
+  7. Eine Karte in `assets/` (Q-03)
+- Rückfrage zur Python-Aufrufregel weiter offen. [Wahrscheinlich] Erledigt sich teilweise, weil die README alle Befehle über `.venv\Scripts\python` formuliert
+- Nächster Schritt Claude: nach dem Funktionstest Prototyp Phase 0 planen
+
+## Aktueller Stand (2026-11-14, Repo-CLAUDE.md geschrieben)
+- Entscheidung Emil im Chat: Claude schreibt freigegebene Fassungen der `CLAUDE.md` selbst ins Repo (E-030, Regel 8 in [[Projektübersicht]])
+- Haken "Änderung geprüft" gesetzt. Claude hat die Repo-`CLAUDE.md` mit der freigegebenen Fassung überschrieben (Planungsordner `docs/planung/`, fünf Pflichtdateien, Regeln zu `.obsidian/` und T6)
+- Befund: Die erste Fassung der E-030-Einträge in [[CLAUDE.md Entwurf]], [[Entscheidungslog]], [[Projektübersicht]] und in diesem Log wurde kurz danach mit älteren Ständen überschrieben. [Vermutung] Ein Editor (Obsidian oder VS Code) hatte die Dateien offen und hat den alten Inhalt gespeichert. Claude hat die Einträge neu geschrieben
+- Die Regel "Claude Code ändert die `CLAUDE.md` nie selbst" steht als eigene Änderung mit Haken im [[CLAUDE.md Entwurf]], weil sie nicht Teil der freigegebenen Fassung war
+- Wartet auf Emil: `.gitignore` über Claude Code korrigieren (Prompt im Chat), Commit, dann Funktionstest Schritt 9 in [[Einrichtung Claude Code]]
+- Nächster Schritt Claude: Commit prüfen, dann Prototyp Phase 0 planen
+
+## Aktueller Stand (2026-11-14, zweiter Commit geprüft)
+- Zweiter Commit geprüft: `.gitignore` korrekt (`**/.obsidian/workspace*`, ohne BOM), `workspace.json` nicht mehr in Git, Repo-`CLAUDE.md` mit der freigegebenen Fassung enthalten
+- Befund: [[CLAUDE.md Entwurf]] und [[Entscheidungslog]] wurden ein zweites Mal mit älteren Ständen überschrieben, diesmal vor dem Commit. Im Commit fehlen dort deshalb E-030 und der neue Änderungsabschnitt. [Wahrscheinlich] Beide Dateien waren in VS Code offen, und Autosave hat den alten Editorinhalt gespeichert. Claude hat die Einträge erneut geschrieben
+- Wartet auf Emil: Planungsdateien in VS Code schließen, Commit der beiden Dateien, Funktionstest Schritt 9 in [[Einrichtung Claude Code]]
+- Nächster Schritt Claude: Funktionstest auswerten, dann Prototyp Phase 0 planen

@@ -87,3 +87,5 @@ Nach Regel 6 als eigener Abschnitt, weil die Meilensteine bereits freigegeben si
 - Stand Phase 0: Q-07 und Q-14 sind beantwortet. Offen für M0: Planungsordner umbenennen (E-029), neue `CLAUDE.md` ins Repo, eine Karte in `assets/`, erster Commit, Prototyp. [Wahrscheinlich] Der Prototyp kann das Spielerfenster jetzt direkt auf dem Monitor starten.
 
 - [ ] B1-Vollbild in M1a und verkürzte Beamer-Abnahme in M2 bestätigt
+
+Umgesetzt (Claude, 2026-11-14, nach dem ersten Commit): Repo, Git und erster Commit sind erledigt, ebenso die Umbenennung des Planungsordners. Den Haken in Phase 0 setzt du. Für M0 offen: neue `CLAUDE.md` ins Repo, `.gitignore` korrigieren, Funktionstest, eine Karte in `assets/`, Prototyp.

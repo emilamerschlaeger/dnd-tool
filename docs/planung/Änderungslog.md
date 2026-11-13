@@ -71,3 +71,8 @@ sichtbarkeit: intern - dient Claude als Arbeitsdokument, zur Bearbeitung freigeg
 - [[Features und Integrationen]], [[Architektur]], [[Vision und Ziele]], [[Projektübersicht]]: Quittierungen
 - [[Bearbeitungslog]]: neuer Stand
 - Unverändert: [[Kartenbestand]]
+
+## 2026-11-14, Abschluss
+- Erster Commit im Repo ist erfolgt. Dieses Log ist damit geschlossen (E-015). Die Änderungschronik läuft ab jetzt über Git-Commits, der Arbeitsstand über das [[Bearbeitungslog]]
+- Letzte Änderungen vor dem Schließen: Statusupdates in [[Entscheidungslog]], [[Projektübersicht]], [[Implementierungsroadmap]], [[Einrichtung Claude Code]], Kopfbereich im [[CLAUDE.md Entwurf]] wiederhergestellt
+- Löschen dieser Datei nur auf Emils Wunsch

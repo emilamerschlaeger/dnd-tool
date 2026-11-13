@@ -3,12 +3,12 @@
 Selbst gebautes, kostenloses Virtual Tabletop in Python 3.14 mit PySide6 für eine D&D-Kampagne vor Ort. Eine Anwendung, zwei Fenster: DM-Fenster am Laptop, Spielerfenster im Vollbild am Beamer. Kein Netzwerk. Nur Quadratraster. Bis zu 14 Tokens gleichzeitig. Plattform: Windows 11.
 
 ## Pflichtlektüre vor jeder Aufgabe
-1. `docs/Implementierungsroadmap.md`: aktuelle Phase, Meilensteine und Ziel
-2. `docs/Bearbeitungslog.md`: letzter Arbeitsstand
-3. `docs/Architektur.md`: Module und Regeln
-4. `docs/Entscheidungslog.md`: bereits getroffene Entscheidungen, nicht neu aufrollen
-
-(Pfade anpassen, falls der Vault woanders liegt.)
+Planungsordner: `docs/planung/`
+1. `Implementierungsroadmap.md`: aktuelle Phase, Meilensteine und Ziel
+2. `Bearbeitungslog.md`: letzter Arbeitsstand
+3. `Architektur.md`: Module und Regeln
+4. `Entscheidungslog.md`: bereits getroffene Entscheidungen, nicht neu aufrollen
+5. `Features und Integrationen.md`: Feature-IDs und Akzeptanzkriterien
 
 ## Module (src/dnd_tool)
 - `core`: Datenmodell (Szene, Karte, Grid, Token, Wand, Tür, Fog). Kein Qt.
@@ -28,7 +28,7 @@ Selbst gebautes, kostenloses Virtual Tabletop in Python 3.14 mit PySide6 für ei
 
 ## Regeln
 - `core` und `vision` importieren kein Qt. GUI-Code gehört in `ui_dm` und `ui_player`.
-- Das Spielerfenster rendert nur über die Whitelist. Neue Ebenen sind standardmäßig DM-only. Nie DM-Daten direkt an das Spielerfenster geben.
+- Das Spielerfenster rendert nur über die Whitelist. Neue Ebenen sind standardmäßig DM-only. Nie DM-Daten direkt an das Spielerfenster geben. Token-Notizen (T6) sind DM-Daten.
 - DM-Fenster und Spielerfenster haben getrennte Kameras (Zoom, Ausschnitt). Synchron sind nur die Szeneninhalte.
 - Das Spielerfenster muss auch ohne zweiten Bildschirm als normales Fenster laufen. Das ist bis Mitte Januar der Normalfall.
 - Keine festen Pixelmaße im Spielerfenster. Darstellungswerte (Helligkeit, Grid-Stärke, Token-Skalierung) kommen aus dem Anzeige-Profil.
@@ -36,6 +36,7 @@ Selbst gebautes, kostenloses Virtual Tabletop in Python 3.14 mit PySide6 für ei
 - Kein Feature, das nicht in `Features und Integrationen.md` steht. Ideen als Vorschlag melden, nicht bauen.
 - Keine großen Umbauten ohne Eintrag im Entscheidungslog. Stack und Module sind vorläufig, Änderungen sind erlaubt, aber nur mit Eintrag.
 - Dateien von Emil (Karten, Tokens) nie verändern oder löschen.
+- Den Ordner `.obsidian/` im Planungsordner nie verändern.
 - Code-Bezeichner Englisch, Kommentare und Doku Deutsch.
 - Befehle für die Windows-PowerShell formulieren.
 - Haken (`- [ ]`) und Felder `Antwort Emil:` in den Planungsdateien gehören Emil. Nie selbst abhaken oder ausfüllen, auch nicht, wenn die Entscheidung woanders schon gefallen ist. Ohne Haken gilt eine Freigabe als nicht erteilt. Umgesetzte Anmerkungen mit `Umgesetzt (Claude, Datum):` quittieren.

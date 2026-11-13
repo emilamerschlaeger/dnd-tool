@@ -23,7 +23,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-012 | 2026-11-13 | Spielbares Ergebnis hat Priorität. Lernen, Bauen und freie Erweiterbarkeit sind wesentlicher Bestandteil | Antwort Emil Q-02 | gültig |
 | E-013 | 2026-11-13 | Nur Quadratraster, kein Hex | Antwort Emil Q-05 | gültig |
 | E-014 | 2026-11-13 | Leistungsziel: 14 Tokens gleichzeitig (4 Spieler, bis 10 Monster) | Antwort Emil Q-06 | gültig |
-| E-015 | 2026-11-13 | Chronik über Git-Commits, [[Änderungslog]] entfällt. [[Bearbeitungslog]] bleibt für den Arbeitsstand | Antwort Emil Q-09. Übergang: Das Änderungslog wird bis zum ersten Commit weitergeführt, weil der Vault noch kein Git hat, dann geschlossen | gültig |
+| E-015 | 2026-11-13 | Chronik über Git-Commits, [[Änderungslog]] entfällt. [[Bearbeitungslog]] bleibt für den Arbeitsstand | Antwort Emil Q-09. Übergang: Das Änderungslog wird bis zum ersten Commit weitergeführt, weil der Vault noch kein Git hat, dann geschlossen | gültig. Änderungslog mit dem ersten Commit am 2026-11-14 geschlossen |
 | E-016 | 2026-11-13 | Code-Bezeichner Englisch, Kommentare und Doku Deutsch | Antwort Emil Q-10 | gültig |
 | E-017 | 2026-11-13 | Automatische Wanderkennung anhand von Strukturelementen nicht ausgeschlossen, sondern letzte Erweiterung, wenn alles andere funktioniert | Anmerkung Emil in [[Vision und Ziele]] | gültig, ersetzt E-009 |
 | E-018 | 2026-11-13 | Stack und Modulaufteilung bleiben vorläufig und dürfen während der Entwicklung angepasst werden. Jede Anpassung bekommt einen eigenen Eintrag | Anmerkung Emil in [[Architektur]] | gültig |
@@ -37,7 +37,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-026 | 2026-11-14 | Neues Feature T6: Notizen pro Token, nur für den DM sichtbar | Antwort Emil auf die Rückfrage in [[Features und Integrationen]] | gültig. Phase und Details als Vorschlag dort |
 | E-027 | 2026-11-14 | "Fertig" Anfang April heißt: Phase 2 (Wände und automatische Sicht) abgeschlossen. Phase 3 ist Kür | Antwort Emil Q-12 | gültig |
 | E-028 | 2026-11-14 | Der Monitor läuft am Laptop als erweiterter Bildschirm. B1 im Vollbild wird damit schon vor dem Beamer getestet | Antwort Emil Q-14 | gültig. Zuordnung zu M1a als Vorschlag in der [[Implementierungsroadmap]] |
-| E-029 | 2026-11-14 | Planungsordner heißt `docs/planung` statt `docs/D&D Tool` | `&` im Pfad bricht Werkzeuge, wie schon bei E-024. Antwort Emil Q-15 | gültig, Umbenennung durch Emil ausstehend |
+| E-029 | 2026-11-14 | Planungsordner heißt `docs/planung` statt `docs/D&D Tool` | `&` im Pfad bricht Werkzeuge, wie schon bei E-024. Antwort Emil Q-15 | gültig, umgesetzt am 2026-11-14 |
+| E-030 | 2026-11-14 | Claude schreibt freigegebene Fassungen des [[CLAUDE.md Entwurf]] selbst in die Repo-`CLAUDE.md`. Voraussetzung ist Emils Haken. Den Commit macht Emil | Spart den fehleranfälligen Kopierschritt (Anlass: alte Fassung im ersten Commit). Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -63,3 +64,7 @@ Umgesetzt (Claude, 2026-11-13): Status von E-019 und E-020 nach deinen Haken auf
 Umgesetzt (Claude, 2026-11-14): E-025 (Planung im Repo) und E-026 (Feature T6) neu. Beide stammen aus deinen Antworten und brauchen keinen Haken.
 
 Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): E-027 (Umfang April), E-028 (Monitor als zweiter Bildschirm), E-029 (Ordner `docs/planung`) neu. Status von E-025 angepasst.
+
+Umgesetzt (Claude, 2026-11-14, nach dem ersten Commit): Status von E-015 (Änderungslog geschlossen) und E-029 (Ordner umbenannt) aktualisiert.
+
+Umgesetzt (Claude, 2026-11-14): E-030 neu.

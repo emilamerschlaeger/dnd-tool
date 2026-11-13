@@ -219,3 +219,5 @@ Rename-Item -LiteralPath "D&D Tool" -NewName "planung"
 [Wahrscheinlich] Die Wikilinks bleiben gültig, weil sie nur Dateinamen nutzen. [Sicher] Git erkennt die Umbenennung beim nächsten `git add` über den Dateiinhalt, ein `git mv` ist nicht nötig.
 
 - [x] Ordner umbenannt und in Obsidian neu geöffnet
+
+Umgesetzt (Claude, 2026-11-14): Umbenennung geprüft, `docs/planung/` existiert, der alte Ordner ist weg. Offen bleiben: neue `CLAUDE.md` ins Repo kopieren und `.gitignore` korrigieren. [Sicher] `docs/planung/.obsidian/workspace.json` ist im ersten Commit enthalten, weil das alte Muster nicht greift. Nach der Korrektur der `.gitignore` muss die Datei zusätzlich aus Git entfernt werden: `git rm --cached "docs/planung/.obsidian/workspace.json"`. Die Datei auf der Platte bleibt dabei erhalten.
