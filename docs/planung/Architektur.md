@@ -1,0 +1,126 @@
+---
+zweck: "Technische Struktur des Tools - Stack, Module, Datenmodell, Rendering der zwei Ansichten, Teststrategie"
+sichtbarkeit: "intern - Claude entwirft, Emil gibt frei, Änderungen im Entscheidungslog festhalten"
+---
+# Architektur
+
+Status: Entwurf. Stack und Modulaufteilung sind vorläufig und dürfen während der Entwicklung angepasst werden (E-018). Alle Punkte mit [Vermutung] oder [Wahrscheinlich] werden durch kleine Prototypen geprüft, bevor sie fest werden.
+
+## Grundprinzip
+Eine Anwendung, ein Prozess, zwei Fenster:
+- **DM-Fenster** am Laptop zeigt alles.
+- **Spielerfenster** im Vollbild auf dem Beamer zeigt nur die Spielersicht.
+
+Beide Fenster zeigen dieselbe Szene. Es gibt kein Netzwerk. [Sicher] Das spart die komplexeste Teilaufgabe.
+
+Plattform: Laptop mit Windows 11 (E-023).
+
+Entwicklungsmodus: Das Spielerfenster muss auch als normales Fenster auf einem einzigen Bildschirm laufen, damit ohne Beamer und ohne zweiten Monitor entwickelt werden kann (E-019, Q-11).
+
+## Stack
+- Python 3.14 (E-020). [Sicher] PySide6 unterstützt Python 3.14 laut den offiziellen Release Notes.
+- GUI mit **PySide6 (Qt)**. [Wahrscheinlich] Eine `QGraphicsScene` kann von mehreren `QGraphicsView`s gezeigt werden, `QScreen` erlaubt Vollbild auf einem zweiten Bildschirm.
+- Pygame ist die Alternative, aber Mehrfenster-Betrieb ist dort schwächer. [Vermutung]
+- Tests mit `pytest`, Formatierung mit `ruff`. Versionen legt das Repo-Setup in `pyproject.toml` fest.
+- Prototyp vor der Festlegung: Zwei Views auf eine Szene, eines davon als eigenes Fenster (siehe [[Implementierungsroadmap]], Phase 0).
+
+## Module
+| Modul | Aufgabe | Abhängigkeiten |
+|---|---|---|
+| `core` | Datenmodell: Szene, Karte, Grid, Token, Wand, Tür, Fog | keine GUI |
+| `vision` | Sichtpolygon, Licht, Erkundungsgedächtnis | nur `core`, numpy |
+| `storage` | Speichern und Laden, Import von Bildern und `.dd2vtt`, Anzeige-Profile | `core` |
+| `ui_dm` | DM-Fenster, Werkzeuge, Kürzel | `core`, PySide6 |
+| `ui_player` | Spielerfenster, Render-Whitelist, Anzeige-Einstellungen | `core`, PySide6 |
+
+Regel: `core` und `vision` kennen kein Qt. Dadurch sind sie ohne GUI testbar.
+Name `storage` statt `io`, weil `io` das gleichnamige Standardmodul von Python überdeckt (E-021).
+
+## Koordinaten und Grid
+- Weltkoordinaten sind Bildpixel der Karte.
+- Nur Quadratraster (E-013). Das Grid ist eine Transformation: Ursprung, Zellgröße in Pixeln. Es entsteht aus zwei Eckpunkten und einer Feldzahl (Feature K3).
+- Alle Objekte speichern Zellkoordinaten oder Bildpixel, nie Bildschirmkoordinaten.
+- Das eingebrannte Kartengrid ist unabhängig vom Tool-Grid. Das Tool-Overlay ist abschaltbar (K4).
+
+## Ansichten und Kamera
+- DM-Fenster und Spielerfenster haben je eine eigene Kamera (Zoom und Ausschnitt). Sie sind unabhängig voneinander (E-022).
+- Der DM steuert die Kamera des Spielerfensters vom DM-Fenster aus (B2). Der aktuelle Ausschnitt der Spieler wird im DM-Fenster als Rahmen angezeigt. [Vermutung] Der Rahmen ist ein Vorschlag von Claude und braucht deine Bestätigung über B2.
+- Synchron sind nur die Szeneninhalte (Tokens, Fog, Türen), nicht die Kameras.
+
+## Informationsschutz
+Kernanforderung: Spieler dürfen nichts sehen, was nur der DM wissen darf.
+- Das Spielerfenster rendert nach **Whitelist**: nur Kartenbild, sichtbare Tokens, aufgedeckter Bereich. Neue Ebenen sind standardmäßig DM-only.
+- Das Spielerfenster hat keinen Zugriff auf DM-Notizen oder versteckte Tokens im Datenmodell, sondern bekommt eine gefilterte Ansicht.
+- Der Rahmen des Spieler-Ausschnitts erscheint nur im DM-Fenster.
+- Test: automatisierter Vergleich, dass versteckte Objekte nie im Spielerrender auftauchen.
+
+## Anzeige-Einstellungen des Spielerfensters (B3)
+Ziel: Beamer-Anpassungen im Januar ohne Codeänderung.
+- Helligkeit und Kontrast der Karte, Farbe und Deckkraft des Fogs
+- Stärke und Farbe des Tool-Grids
+- Skalierungsfaktor für Tokens und Beschriftungen
+- Standard-Zoom des Spielerfensters (die laufende Kamera steuert der DM, siehe oben)
+- Speicherung als Profil (z. B. "Monitor", "Beamer"), damit Entwicklung und Spielabend getrennte Werte haben
+
+## Fog und Sicht
+- Phase 1: manuelle Fog-Maske (Bitmap), Pinsel aufdecken und zudecken.
+- Phase 2: Sichtpolygon pro Token mit Strahlen auf Wand-Endpunkte. [Wahrscheinlich] Gleichmäßige 360°-Strahlen erzeugen Artefakte an Ecken.
+- Drei Zustände: unbekannt, erkundet (Gedächtnis), aktuell sichtbar. Das Gedächtnis ist eine persistente Maske pro Szene.
+- Party-Sicht ist die Vereinigung der Sichtpolygone aller Spielertokens (bis zu 4, E-014).
+- Manueller Pinsel bleibt als Override immer verfügbar.
+
+## Persistenz
+- Eine Szene ist ein Ordner mit `scene.json`, Kartenbild (Referenz oder Kopie) und `fog.png`. [Vermutung] Format-Details beim Bau festlegen.
+- Token-Bibliothek getrennt (T4).
+- Anzeige-Profile getrennt von Szenen (B3).
+- Autosave in kurzen Abständen. Absturz während der Session darf nichts kosten.
+
+## Teststrategie
+- Unit-Tests für `core`, `vision` und `storage`, ohne GUI.
+- Leistungstest: 14 Tokens gleichzeitig auf der größten Karte aus [[Kartenbestand]], flüssiges Verschieben und Zoomen (E-014).
+- Abnahmetests pro Phase mit den echten Karten aus [[Kartenbestand]].
+- Praxistest vor jeder Phase-Freigabe: bis Mitte Januar im Fenstermodus, falls möglich mit Monitor als zweitem Bildschirm am Laptop (Q-14), danach am Beamer (E-019).
+- Beamer-Abnahme als eigener Meilenstein vor Session 1: Lesbarkeit, Helligkeit, Grid, Tokens aus 3 bis 4 Metern, Vollbild auf dem zweiten Bildschirm (B1), Anzeige-Profil "Beamer" einstellen.
+
+## Risiken
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Beamer-Lesbarkeit schlecht, erst im Januar prüfbar | Anzeige-Einstellungen als Profil (B3), Beamer-Abnahme mit Puffer vor Session 1 |
+| Vollbild auf zweitem Bildschirm erst mit Beamer prüfbar | Monitor als zweiten Bildschirm am Laptop testen (Q-14), sonst Abnahme in M2 |
+| Zweiter Bildschirm verhält sich anders als Beamer (Auflösung, Seitenverhältnis) | Spielerfenster passt sich an jede Auflösung an, keine festen Pixelmaße |
+| Wandzeichnen frisst Vorbereitungszeit | Editor mit Snap und Rechteck-Räumen, Wände nur für Karten der nächsten Session |
+| Spielerfenster verrät DM-Infos | Whitelist-Rendering, Test |
+| Scope wächst | Features nur über [[Features und Integrationen]] mit Phase, Entscheidungen im [[Entscheidungslog]] |
+
+## Freigabe durch Emil
+- [x] Grundprinzip: eine Anwendung, zwei Fenster, kein Netzwerk
+- [x] Stack PySide6 (vorläufig, wird im Prototyp Phase 0 geprüft)
+- [x] Modulaufteilung `core`, `vision`, `io`, `ui_dm`, `ui_player` (`io` umbenannt in `storage`, E-021)
+- [x] Koordinaten- und Grid-Konzept
+- [x] Informationsschutz per Whitelist-Rendering
+- [x] Fog- und Sichtkonzept
+- [x] Persistenz (Szenenordner)
+- [x] Teststrategie (überarbeitet für den Start ohne Beamer)
+- [x] Anzeige-Einstellungen des Spielerfensters (neu)
+- [x] Abschnitt "Ansichten und Kamera" (neu, inklusive Rahmen des Spieler-Ausschnitts im DM-Fenster)
+
+Rückfrage Claude: Soll das Spielerfenster auch Zoom und Ausschnitt unabhängig vom DM-Fenster haben (z. B. DM arbeitet am Rand, Wand zeigt die Mitte)?
+Antwort Emil: Ja das soll getrennt bleiben
+
+Anmerkungen Emil: Sowohl die Modulaufteilung als auch der Stack sind vorläufige Entscheidungen, die bei Bedarf in der Entwicklung noch angepasst werden können.
+
+Umgesetzt (Claude, 2026-11-13): Als E-018 festgehalten, Statuszeile oben angepasst. Zusätzlich: Frontmatter repariert (der Doppelpunkt im Zweck hat das YAML ungültig gemacht, Obsidian zeigte keine Eigenschaften an), Python 3.14 und Quadratraster ergänzt, Teststrategie und Risiken an den Start ohne Beamer angepasst, Abschnitt Anzeige-Einstellungen neu.
+
+Umgesetzt (Claude, 2026-11-13, zweite Durchsicht): Antwort zur Kamera als E-022, neuer Abschnitt "Ansichten und Kamera" mit eigenem Haken (Regel 6). `io` in `storage` umbenannt (E-021), in Tabelle, Teststrategie und Freigabezeile vermerkt. Windows 11 ergänzt (E-023). Teststrategie und Risiken an Q-11 (nur ein Monitor) und Q-14 angepasst.
+
+Umgesetzt (Claude, 2026-11-14, dritte Durchsicht): Haken zu "Ansichten und Kamera" ausgewertet. Der Rahmen des Spieler-Ausschnitts im DM-Fenster ist damit bestätigt, die [Vermutung] im Abschnitt ist erledigt.
+
+## Nachtrag (Claude, 2026-11-14): Token-Notizen (T6), noch nicht freigegeben
+Nach Regel 6 als eigener Abschnitt. Grundlage: E-026.
+- `core`: Token bekommt ein Feld `notes` (Freitext). [Vermutung] Ob die Notiz an der Token-Instanz oder an der Vorlage in der Bibliothek hängt, klärt die Rückfrage in [[Features und Integrationen]].
+- Informationsschutz: `notes` steht nicht auf der Whitelist. Das Spielerfenster bekommt die gefilterte Ansicht ohne Notizen. Der Whitelist-Test prüft das Feld ausdrücklich.
+- Persistenz: Notizen werden in `scene.json` gespeichert.
+
+- [ ] Nachtrag stimmt
+
+Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Q-14 mit ja beantwortet (E-028). Die Risiken "Vollbild erst mit Beamer prüfbar" und "Zweiter Bildschirm verhält sich anders als Beamer" lassen sich jetzt mit dem Monitor angehen. Teststrategie bleibt gültig, die Rückfallebene "sonst Abnahme in M2" entfällt.

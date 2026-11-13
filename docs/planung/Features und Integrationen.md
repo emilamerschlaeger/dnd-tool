@@ -1,0 +1,118 @@
+---
+zweck: Auflistung und genauere Aufschlüsselung der gewünschten Features, mit ID, Phase, Aufwand und Akzeptanzkriterien
+sichtbarkeit: intern - dient Claude als Arbeitsdokument, zur Bearbeitung freigegeben. Neue Features und Prioritätswechsel nur mit Emils Entscheidung
+---
+# Features und Integrationen
+
+Phasen: siehe [[Implementierungsroadmap]]. Aufwand pro Karte: Vorbereitungszeit, die das Feature bei jeder neuen Karte kostet.
+
+## Übersicht
+
+| ID | Feature | Phase | Aufwand pro Karte |
+|---|---|---|---|
+| K1 | Kartenimport (gängige Bildformate) | 1 | keiner |
+| K2 | Zoomen und Verschieben | 1 | keiner |
+| K3 | Grid-Kalibrierung über zwei Eckpunkte | 1 | gering |
+| K4 | Grid-Overlay ein- und ausblendbar | 1 | keiner |
+| K5 | Zwei synchronisierte Ansichten, DM und Spieler, mit getrennter Kamera | 1 | keiner |
+| K6 | Automatische Aktualisierung der Spieleransicht | 1 | keiner |
+| K7 | Szenen speichern und laden inklusive Fog | 1 | keiner |
+| B1 | Spielerfenster im Vollbild auf zweitem Bildschirm, Fenstermodus für Entwicklung | 1 | keiner |
+| B2 | Tastaturkürzel für häufige DM-Aktionen, inklusive Steuerung der Spieler-Kamera | 1 | keiner |
+| B3 | Anzeige-Einstellungen des Spielerfensters als Profil (Vorschlag) | 1 | keiner |
+| T1 | Token mit Custom-Bild | 1 | keiner |
+| T2 | Durchmesser in Rasterschritten | 1 | keiner |
+| T3 | Token hinzufügen und löschen | 1 | keiner |
+| T4 | Token-Bibliothek (Größe und Bild speichern) | 3 | keiner |
+| T5 | Verschieben im Raster (Snap) | 1 | keiner |
+| F1 | Manueller Fog-Pinsel | 1 | gering |
+| W1 | Wand-Editor manuell | 2 | hoch |
+| W2 | Türen und bewegliche Objekte | 2 | gering |
+| W3 | Live-Zustand von Türen (offen, geschlossen) | 2 | keiner |
+| F2 | Sichtpolygon aus Wänden | 2 | keiner |
+| F3 | Drei Sichtstufen mit Erkundungsgedächtnis | 2 | keiner |
+| F4 | Party-Sicht (kumuliert) | 2 | keiner |
+| F5 | Sichtradius pro Spielertoken | 3 | keiner |
+| F6 | Lichtquellen und Lichtbereiche | 3 | gering |
+| W4 | Import `.dd2vtt` | 3 | keiner |
+| E1 | Animationen und Karteneffekte | Später | keiner |
+| W5 | Automatische Wanderkennung anhand von Strukturelementen | Später, letzte Erweiterung (E-017) | – |
+
+## Details
+
+### Karten
+- K1: sämtliche Standarddatei- und Bildformate können hochgeladen werden. Akzeptanz: PNG, JPG, WebP laden ohne Fehler.
+- K2: Zoomen und Verschieben der Karten. Akzeptanz: flüssig mit der größten Karte aus [[Kartenbestand]] und 14 Tokens (E-014).
+- K3: Rasterlayout über Auswählen zweier Eckpunkte und anschließende Skalierung. Nur Quadratraster (E-013). Das Raster ist Grundlage der Tokenengine. Akzeptanz: Token auf Feld 1 und Feld 20 liegt exakt im Bildgrid.
+- K4: Das Tool-Raster lässt sich ausblenden, weil Karten ein eingebranntes Grid haben.
+- K5: Zwei synchronisierte Versionen. DM-Ansicht mit allen Kreaturen, Spielern und sonstigen Informationen (100 %). Abgespeckte Spieleransicht mit dem Wissensgehalt der Spieler. Zoom und Ausschnitt beider Fenster sind unabhängig (E-022). Akzeptanz: Whitelist-Test, versteckte Objekte erscheinen nie im Spielerrender. Zoomen im DM-Fenster verändert das Spielerfenster nicht.
+- K6: Informationen der Spielerkarte werden automatisch aktualisiert (Monster, die auftauchen und wieder verschwinden, etc.).
+- K7: Szene mit Karte, Grid, Tokens, Fog und Türen speichern und laden. Akzeptanz: Neustart stellt den Zustand vollständig her.
+
+### Beamer und Bedienung
+- B1: Spielerfenster startet im Vollbild auf dem zweiten Bildschirm. Ohne zweiten Bildschirm läuft es als normales Fenster. Akzeptanz Fenstermodus: sofort, auf einem Bildschirm. Akzeptanz Vollbild: mit zweitem Bildschirm liegt das Fenster nach Start ohne manuelle Arbeit dort. Prüfung mit Monitor am Laptop (Q-14), sonst in der Beamer-Abnahme (M2).
+- B2: Kürzel für Token bewegen, Token zeigen und verbergen, Fog auf- und zudecken, Zoom und Ausschnitt der Spielerseite vom DM-Fenster aus (E-022).
+- B3 (Vorschlag): Helligkeit, Kontrast, Fog-Farbe, Grid-Stärke, Token-Skalierung und Standard-Zoom des Spielerfensters einstellbar und als Profil speicherbar ("Monitor", "Beamer"). Zweck: Beamer-Anpassungen im Januar ohne Codeänderung. Akzeptanz: Profilwechsel ändert die Darstellung sofort, Werte überleben einen Neustart.
+
+### Monster- und Spielertoken
+- T1: mit Custom-Bildern versehen, alle gängigen Bilddateien.
+- T2: Durchmesser dynamisch wählbar, in Rasterschritten.
+- T3: nach Belieben hinzugefügt und gelöscht. Akzeptanz: 14 Tokens gleichzeitig ohne spürbare Verzögerung (E-014).
+- T4: Token mit Größe und Bild speichern.
+- T5: im Rahmen des Rasters auf der Karte verschiebbar.
+
+### Fog of War und Sicht
+- F1: Pinsel zum manuellen Auf- und Zudecken in der Spieleransicht. Bleibt dauerhaft als Override.
+- F2: Berechnung des Sichtfelds aus Wänden. Technisch über Strahlen auf Wand-Endpunkte statt gleichmäßiger 360°-Strahlen (siehe [[Architektur]]).
+- F3: drei Stufen: bekannt, mal bekannt aber gerade nicht im Sichtfeld, unbekannt.
+- F4: für alle Spieler gemeinsam berechnet, zeigt das kumulierte Sichtfeld der Party.
+- F5: Spielertoken haben eine definierte Sichtweite.
+- F6: Lichtstärken in Kartenbereichen definieren, um die Sichtweite der Spieler dynamisch zu berechnen.
+
+### Wände und Strukturen
+- W1: Wände und Hindernisse manuell kennzeichnen, mit Snap aufs Grid, Polylinien und Rechteck-Räumen.
+- W2: Kennzeichnung von Türen und anderen beweglichen Objekten.
+- W3: Liveaktualisierung, z. B. Türen offen oder geschlossen, mit Wirkung auf die Fog-of-War-Berechnung.
+- W4: Import von Wänden, Türen, Lichtern und Grid aus `.dd2vtt`, wenn die Karte solche Daten mitbringt.
+- W5: Automatische Erkennung von Wänden anhand von Strukturelementen in den Karten. Letzte Erweiterung, erst wenn alles andere funktioniert (E-017). [Wahrscheinlich] Das eingebrannte Grid erschwert die Erkennung. Ergebnis wäre ein Vorschlag, den der DM im Wand-Editor (W1) prüft und korrigiert.
+
+### Animationen und Karteneffekte (spätere Version)
+- E1: Effekte für Zauber mit wählbaren Partikeln und Geometrien, Animation von Wasser, Feuer und Ähnlichem.
+
+## Freigabe durch Emil
+- [x] Übernahme meiner ursprünglichen Feature-Liste vollständig und korrekt
+- [x] Neue Features bestätigt: K4, K7, B1, B2, F1, W4
+- [x] Neues Feature B3 (Anzeige-Einstellungen) in Phase 1 bestätigt
+- [x] W5 als letzte Erweiterung eingeordnet (E-017)
+- [x] Phasenzuordnung der Features bestätigt
+- [x] Akzeptanzkriterien der Phase-1-Features reichen aus
+
+Rückfrage Claude: Fehlt ein Feature, das du im Spiel regelmäßig brauchst (z. B. Maßband/Distanzmessung, Reichweiten-Schablonen für Zauber, Notizen pro Token)?
+Antwort Emil: Notizen pro Token fehlt
+
+Anmerkungen Emil:
+
+Umgesetzt (Claude, 2026-11-13): W5 von "gestrichen" auf "Später, letzte Erweiterung" gesetzt (Anmerkung in [[Vision und Ziele]]). B3 als Vorschlag ergänzt (Start ohne Beamer). B1 um Fenstermodus erweitert. Akzeptanzkriterien K2 und T3 um 14 Tokens ergänzt (Q-06). K3 auf Quadratraster festgelegt (Q-05). Freigabepunkt zu W5 entsprechend umformuliert.
+
+Umgesetzt (Claude, 2026-11-13, zweite Durchsicht): Getrennte Kameras (E-022) in K5 und B2 eingearbeitet, Standard-Zoom in B3. Akzeptanz von B1 in Fenstermodus und Vollbild geteilt (Q-11, Q-14). Diese Datei ist noch ohne Haken. Sie ist die Grundlage für Phase 1 und sollte vor dem Start von Phase 1 freigegeben sein.
+
+Umgesetzt (Claude, 2026-11-14, dritte Durchsicht): Deine Haken ausgewertet. Die Datei ist freigegeben und damit Grundlage für Phase 1. Deine Antwort zur Rückfrage ist als E-026 festgehalten, der Vorschlag dazu steht im Nachtrag unten.
+
+## Nachtrag (Claude, 2026-11-14): T6 Notizen pro Token, noch nicht freigegeben
+Nach Regel 6 als eigener Abschnitt, damit deine Freigaben oben gültig bleiben. Nach deinen Haken übernimmt Claude T6 in Übersicht und Details.
+
+| ID | Feature | Phase | Aufwand pro Karte |
+|---|---|---|---|
+| T6 | Notizen pro Token, nur für den DM | 1, Meilenstein M1b (Vorschlag) | gering |
+
+- T6: Freitext-Notiz an jedem Token, z. B. Taktik, Zustände, Beute. Nur im DM-Fenster sichtbar. Akzeptanz: Notiz bleibt nach Speichern und Neustart erhalten (K7). Notiz erscheint nie im Spielerfenster (Whitelist-Test, K5).
+- Phase: [Wahrscheinlich] geringer Aufwand, nur ein Textfeld am Token und eine Anzeige im DM-Fenster. M1b statt M1a, weil M1a vor dem Engpass bewusst knapp ist. Brauchst du T6 schon im Dezember, geht auch M1a.
+- Abgrenzung zu den Nicht-Zielen: reiner Freitext, kein HP- oder Regelsystem (siehe [[Vision und Ziele]]).
+
+- [ ] T6 so aufgenommen
+- [ ] Phase 1, M1b bestätigt (sonst Wunsch unten eintragen)
+
+Rückfrage Claude: Gehört die Notiz zum einzelnen Token in der Szene oder zur Vorlage in der Token-Bibliothek (T4), sodass z. B. jeder neue Goblin sie mitbringt?
+Antwort Emil:
+
+Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Q-14 mit ja beantwortet (E-028). B1 wird mit dem Monitor geprüft, die Rückfallebene M2 in der Akzeptanz von B1 entfällt. Q-12 entschieden (E-027): Features aus Phase 3 (F5, F6, W4, T4) sind Kür.
