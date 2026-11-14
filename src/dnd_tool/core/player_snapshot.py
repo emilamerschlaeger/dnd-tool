@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dnd_tool.core.grid import Line, grid_lines
+
 if TYPE_CHECKING:  # nur für die Typprüfung, kein Laufzeit-Import des Modells
     from dnd_tool.core.scene import Scene
 
@@ -33,11 +35,24 @@ class PlayerFog:
 
 
 @dataclass(frozen=True, slots=True)
+class PlayerGrid:
+    """Grid-Overlay für die Spieler. Nur im Snapshot, wenn es eingeschaltet ist (K4)."""
+
+    origin_x: float
+    origin_y: float
+    cell_size: float
+
+    def lines(self, width: float, height: float) -> list[Line]:
+        return grid_lines(self.origin_x, self.origin_y, self.cell_size, width, height)
+
+
+@dataclass(frozen=True, slots=True)
 class PlayerSnapshot:
     map_width: int
     map_height: int
     tokens: tuple[PlayerToken, ...]
     fog: PlayerFog
+    grid: PlayerGrid | None = None
 
 
 def project(scene: Scene) -> PlayerSnapshot:
@@ -58,9 +73,17 @@ def project(scene: Scene) -> PlayerSnapshot:
         for t in sorted(scene.tokens.values(), key=lambda t: t.id)
         if t.visible_to_players and not fog.is_covered(t.x, t.y)
     )
+    grid = None
+    if scene.grid is not None and scene.player_grid_visible:
+        grid = PlayerGrid(
+            origin_x=float(scene.grid.origin_x),
+            origin_y=float(scene.grid.origin_y),
+            cell_size=float(scene.grid.cell_size),
+        )
     return PlayerSnapshot(
         map_width=int(scene.map_width),
         map_height=int(scene.map_height),
         tokens=tokens,
         fog=PlayerFog(version=int(fog.version), all_covered=bool(fog.all_covered)),
+        grid=grid,
     )

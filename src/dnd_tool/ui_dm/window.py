@@ -118,9 +118,20 @@ class DmWindow(QMainWindow):
         self.action_cover.triggered.connect(lambda: self.renderer.model.cover_all())
         self.action_grid = QAction("Grid kalibrieren", self)
         self.action_grid.triggered.connect(self.start_calibration)
+        # K4: zwei getrennte Schalter (Entscheidung Emil, Variante a)
+        self.action_grid_dm = QAction("Grid DM", self)
+        self.action_grid_dm.setCheckable(True)
+        self.action_grid_dm.toggled.connect(lambda on: self.renderer.set_grid_visible(on))
+        self.action_grid_player = QAction("Grid Spieler", self)
+        self.action_grid_player.setCheckable(True)
+        self.action_grid_player.toggled.connect(
+            lambda on: self.renderer.model.set_player_grid_visible(on)
+        )
         for action in (
             self.action_open,
             self.action_grid,
+            self.action_grid_dm,
+            self.action_grid_player,
             self.action_toggle,
             self.action_reveal,
             self.action_cover,
@@ -129,6 +140,19 @@ class DmWindow(QMainWindow):
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
         self.last_calibration: Calibration | None = None
+        self._update_grid_actions()
+
+    def _update_grid_actions(self) -> None:
+        """Schalter nur nutzbar, wenn die Szene kalibriert ist. Zustand aus der Szene."""
+        has_grid = self.renderer.model.grid is not None
+        for action, checked in (
+            (self.action_grid_dm, self.renderer.grid_shown),
+            (self.action_grid_player, self.renderer.model.player_grid_visible),
+        ):
+            action.blockSignals(True)
+            action.setChecked(checked)
+            action.blockSignals(False)
+            action.setEnabled(has_grid)
 
     def set_renderer(self, renderer: DmRenderer) -> None:
         """Neue Szene nach Kartenwechsel. Die Kamera wird danach neu eingepasst."""
@@ -138,6 +162,7 @@ class DmWindow(QMainWindow):
             self.statusBar().clearMessage()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
+        self._update_grid_actions()
 
     # --- Grid-Kalibrierung (K3) ---
 
@@ -178,6 +203,9 @@ class DmWindow(QMainWindow):
             return
         self.last_calibration = calibration
         self.renderer.model.set_grid(calibration.grid)
+        # Nach dem Kalibrieren nur das DM-Grid einschalten, zur Kontrolle
+        self.renderer.set_grid_visible(True)
+        self._update_grid_actions()
         text = (
             f"Grid gesetzt: {calibration.grid.cell_size:.1f} px pro Feld, "
             f"{calibration.cells_x} × {calibration.cells_y} Felder zwischen den Ecken."

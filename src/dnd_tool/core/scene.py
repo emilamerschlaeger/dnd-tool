@@ -66,6 +66,7 @@ class Scene:
         self.tokens: dict[str, Token] = {}
         self.fog = Fog()
         self.grid: Grid | None = None  # erst nach Kalibrierung (K3)
+        self.player_grid_visible = False  # Grid-Overlay im Spielerfenster (K4)
         self._listeners: list[Listener] = []
 
     # --- Benachrichtigung ---
@@ -109,6 +110,12 @@ class Scene:
         if self.grid == grid:
             return
         self.grid = grid
+        self._changed()
+
+    def set_player_grid_visible(self, visible: bool) -> None:
+        if self.player_grid_visible == visible:
+            return
+        self.player_grid_visible = visible
         self._changed()
 
     # --- Fog ---

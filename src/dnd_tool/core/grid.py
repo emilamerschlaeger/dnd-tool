@@ -38,6 +38,27 @@ class Grid:
         )
 
 
+Line = tuple[float, float, float, float]
+
+
+def grid_lines(
+    origin_x: float, origin_y: float, cell_size: float, width: float, height: float
+) -> list[Line]:
+    """Rasterlinien (x1, y1, x2, y2), die eine Karte der Größe width × height abdecken (K4)."""
+    if not cell_size > 0:
+        raise ValueError("Zellgröße muss positiv sein.")
+    lines: list[Line] = []
+    x = origin_x % cell_size
+    while x <= width:
+        lines.append((x, 0.0, x, float(height)))
+        x += cell_size
+    y = origin_y % cell_size
+    while y <= height:
+        lines.append((0.0, y, float(width), y))
+        y += cell_size
+    return lines
+
+
 @dataclass(frozen=True, slots=True)
 class Calibration:
     """Ergebnis der Kalibrierung."""

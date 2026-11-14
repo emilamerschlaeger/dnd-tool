@@ -353,3 +353,12 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Wartet auf Emil: Praxischeck, Commit, danach 4b (K4)
 - Praxischeck Emil im Chat (2026-11-14): Kalibrierung auf Goblin Ambush ergibt 100,0 px pro Feld, Zoom-Hinweis und Esc bestanden. Commit 4a freigegeben
 - Farbwunsch Emil für 4b: Raster im DM-Fenster rot, im Spielerfenster schwarz
+
+## Aktueller Stand (2026-11-14, Einheit 4b K4 umgesetzt)
+- Freigaben Emil im Chat: Commit 4a (b1d961b), 4b mit Rot im DM-Fenster und Schwarz im Spielerfenster
+- Umgesetzt: `grid_lines()` in `core/grid.py` (reine Geometrie), `Scene.player_grid_visible` und `set_player_grid_visible()`, neues Snapshot-Feld `PlayerGrid` (nur wenn kalibriert und eingeschaltet). Grid-Ebene in beiden Renderern unter Tokens und Fog, Linienstärke 2 % der Zellgröße. Im Spielerfenster bei zugedeckter Karte zusätzlich ausgeblendet
+- Werkzeugleiste: "Grid DM" (nur Anzeige im DM-Fenster) und "Grid Spieler" (Modellzustand, über den Snapshot). Beide nur nutzbar nach Kalibrierung. Nach dem Kalibrieren schaltet sich nur "Grid DM" ein. Kartenwechsel setzt beide zurück
+- Farbe Spielerfenster schwarz als Startwert bis B3
+- Tests: Linien, Snapshot nur bei eingeschaltetem Grid, Ebenenreihenfolge, Bestandsliste erlaubt jetzt Grid, Schalter unabhängig, Rot im DM-Fenster, Rücksetzen beim Kartenwechsel. 185 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 5 bestanden (Raster deckungsgleich, Spieler ohne Raster bis eingeschaltet, Schalter getrennt, zugedeckt ohne Raster, Sichtbarkeit). Commit freigegeben

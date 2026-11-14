@@ -434,3 +434,64 @@ def test_no_zoom_hint_when_zoomed_in(shown_app, monkeypatch):
     click_scene(win.view, 170, 120)
     assert "Grid gesetzt" in win.statusBar().currentMessage()
     assert ZOOM_HINT not in win.statusBar().currentMessage()
+
+
+# --- K4: Grid-Schalter (Einheit 4b) ---
+
+
+def calibrate(app, monkeypatch, cells=3):
+    win = app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: cells)
+    win.action_grid.trigger()
+    click_scene(win.view, 100, 50)
+    click_scene(win.view, 400, 250)
+
+
+def test_grid_switches_disabled_without_calibration(app):
+    assert not app.dm_window.action_grid_dm.isEnabled()
+    assert not app.dm_window.action_grid_player.isEnabled()
+    assert not app.dm_renderer.grid_shown
+
+
+def test_calibration_turns_on_dm_grid_only(shown_app, monkeypatch):
+    calibrate(shown_app, monkeypatch)
+    win = shown_app.dm_window
+    assert win.action_grid_dm.isEnabled() and win.action_grid_dm.isChecked()
+    assert shown_app.dm_renderer.grid_shown
+    assert not win.action_grid_player.isChecked()
+    shown_app.scene.reveal_all()
+    assert not shown_app.player_renderer.grid_shown  # Spieler sehen die Kalibrierung nicht
+
+
+def test_grid_switches_are_independent(shown_app, monkeypatch):
+    calibrate(shown_app, monkeypatch)
+    shown_app.scene.reveal_all()
+    win = shown_app.dm_window
+    win.action_grid_player.trigger()
+    assert shown_app.player_renderer.grid_shown
+    assert shown_app.dm_renderer.grid_shown
+    win.action_grid_dm.trigger()
+    assert not shown_app.dm_renderer.grid_shown
+    assert shown_app.player_renderer.grid_shown
+    win.action_grid_player.trigger()
+    assert not shown_app.player_renderer.grid_shown
+
+
+def test_dm_grid_is_red(shown_app, monkeypatch):
+    from PySide6.QtWidgets import QGraphicsPathItem
+
+    calibrate(shown_app, monkeypatch)
+    item = next(i for i in shown_app.dm_renderer.scene.items() if isinstance(i, QGraphicsPathItem))
+    assert item.pen().color().red() > 200 and item.pen().color().green() < 60
+
+
+def test_map_switch_resets_grid(shown_app, monkeypatch, tmp_path):
+    calibrate(shown_app, monkeypatch)
+    shown_app.dm_window.action_grid_player.trigger()
+    shown_app.open_map(write_map(tmp_path, "neu.png"))
+    win = shown_app.dm_window
+    assert shown_app.scene.grid is None
+    assert not win.action_grid_dm.isChecked() and not win.action_grid_dm.isEnabled()
+    assert not win.action_grid_player.isChecked() and not win.action_grid_player.isEnabled()
+    shown_app.scene.reveal_all()
+    assert not shown_app.player_renderer.grid_shown

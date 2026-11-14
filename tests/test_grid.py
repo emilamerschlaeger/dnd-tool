@@ -4,7 +4,7 @@ import itertools
 
 import pytest
 
-from dnd_tool.core.grid import DEVIATION_WARNING, Grid, grid_from_corners
+from dnd_tool.core.grid import DEVIATION_WARNING, Grid, grid_from_corners, grid_lines
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
 
@@ -89,14 +89,37 @@ def test_invalid_input_rejected(a, b, n):
         grid_from_corners(a, b, n)
 
 
-def test_scene_set_grid_notifies_and_stays_out_of_snapshot():
+def test_scene_set_grid_notifies():
     scene = Scene(400, 300)
     calls = []
     scene.subscribe(lambda: calls.append(1))
     g = Grid(0, 0, 50)
     scene.set_grid(g)
     scene.set_grid(g)  # keine Änderung
+    scene.set_player_grid_visible(False)  # keine Änderung
+    scene.set_player_grid_visible(True)
     assert scene.grid == g
-    assert calls == [1]
-    # Grid erreicht die Spieler erst mit K4 (4b) über ein eigenes Snapshot-Feld
-    assert "grid" not in {f for f in project(scene).__slots__}
+    assert calls == [1, 1]
+
+
+def test_player_grid_only_when_switched_on():
+    """K4: Das Grid erreicht die Spieler nur über PlayerGrid und nur, wenn eingeschaltet."""
+    scene = Scene(400, 300)
+    scene.set_player_grid_visible(True)
+    assert project(scene).grid is None  # eingeschaltet, aber nicht kalibriert
+    scene.set_grid(Grid(10, 20, 50))
+    snap = project(scene)
+    assert (snap.grid.origin_x, snap.grid.origin_y, snap.grid.cell_size) == (10, 20, 50)
+    scene.set_player_grid_visible(False)
+    assert project(scene).grid is None
+
+
+def test_grid_lines_cover_map():
+    lines = grid_lines(10, 20, 50, 200, 120)
+    vertical = [ln for ln in lines if ln[0] == ln[2]]
+    horizontal = [ln for ln in lines if ln[1] == ln[3]]
+    assert [ln[0] for ln in vertical] == [10, 60, 110, 160]
+    assert [ln[1] for ln in horizontal] == [20, 70, 120]  # 120 = Kartenrand
+    assert all(ln[1] == 0 and ln[3] == 120 for ln in vertical)
+    with pytest.raises(ValueError):
+        grid_lines(0, 0, 0, 10, 10)

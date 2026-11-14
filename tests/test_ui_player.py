@@ -15,7 +15,12 @@ from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem  # noqa: E402
 from dnd_tool.core.player_snapshot import project  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
 from dnd_tool.ui_common.camera_view import CameraView  # noqa: E402
-from dnd_tool.ui_player.renderer import FogItem, PlayerRenderer, PlayerTokenItem  # noqa: E402
+from dnd_tool.ui_player.renderer import (
+    FogItem,
+    PlayerGridItem,
+    PlayerRenderer,
+    PlayerTokenItem,
+)  # noqa: E402
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen  # noqa: E402
 
 SECRET = "GEHEIM"
@@ -117,10 +122,10 @@ def test_hidden_token_moved_then_shown(renderer, scene):
 
 
 def test_inventory_of_player_scene(renderer, scene):
-    """Bestandsliste (H3): nur Karte, Tokens, Fog. Keine Texte, Tooltips, Item-Daten."""
+    """Bestandsliste (H3): nur Karte, Tokens, Fog, Grid. Keine Texte, Tooltips, Item-Daten."""
     scene.reveal_all()
     scene.set_visibility("blue", True)
-    allowed = (QGraphicsPixmapItem, PlayerTokenItem, FogItem)
+    allowed = (QGraphicsPixmapItem, PlayerTokenItem, FogItem, PlayerGridItem)
     for item in renderer.scene.items():
         assert type(item) in allowed, type(item)
         assert item.toolTip() == ""
@@ -265,3 +270,37 @@ def test_resize_back_and_forth_does_not_drift(shown_view):
         shown_view.resize(w, h)
         QApplication.processEvents()
     assert shown_view.zoom() == pytest.approx(z1, rel=1e-6)
+
+
+# --- K4: Grid-Overlay im Spielerfenster (Einheit 4b) ---
+
+
+def test_player_grid_follows_snapshot(renderer, scene):
+    from dnd_tool.core.grid import Grid
+
+    scene.reveal_all()
+    assert not renderer.grid_shown
+    scene.set_grid(Grid(0, 0, 50))
+    assert not renderer.grid_shown  # kalibriert, aber nicht eingeschaltet
+    scene.set_player_grid_visible(True)
+    assert renderer.grid_shown
+    grid_item = next(i for i in renderer.scene.items() if isinstance(i, PlayerGridItem))
+    assert grid_item.pen().color().name() == "#000000"  # schwarz (Wunsch Emil)
+    assert grid_item.pen().widthF() == pytest.approx(50 * 0.02)  # relativ zur Zelle
+    scene.set_player_grid_visible(False)
+    assert not renderer.grid_shown
+
+
+def test_player_grid_below_tokens_and_fog_and_hidden_when_covered(renderer, scene):
+    from dnd_tool.core.grid import Grid
+
+    scene.set_grid(Grid(0, 0, 50))
+    scene.set_player_grid_visible(True)
+    assert not renderer.grid_shown  # zugedeckt: auch das Grid ist weg
+    scene.reveal_all()
+    grid_item = next(i for i in renderer.scene.items() if isinstance(i, PlayerGridItem))
+    fog = next(i for i in renderer.scene.items() if isinstance(i, FogItem))
+    assert grid_item.zValue() < fog.zValue()
+    assert grid_item.zValue() < min(i.zValue() for i in renderer.items.values())
+    scene.cover_all()
+    assert not renderer.grid_shown

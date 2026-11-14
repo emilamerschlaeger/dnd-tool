@@ -5,24 +5,30 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
+    QGraphicsPathItem,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
 )
 
+from dnd_tool.core.grid import Grid, grid_lines
 from dnd_tool.core.scene import Scene, Token
 
 Z_MAP = 0
+Z_GRID = 5
 Z_TOKENS = 10
 Z_FOG = 100
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
 DM_FOG_ALPHA = 110
+# Rot, damit es sich vom schwarzen eingebrannten Raster abhebt (Wunsch Emil)
+DM_GRID_COLOR = "#e02020"
+DM_GRID_WIDTH_FACTOR = 0.02
 
 
 class DmTokenItem(QGraphicsEllipseItem):
@@ -77,6 +83,12 @@ class DmRenderer:
         self._fog.setPen(Qt.PenStyle.NoPen)
         self._fog.setAcceptedMouseButtons(Qt.MouseButton.NoButton)  # Tokens bleiben ziehbar
         self.scene.addItem(self._fog)
+        self._grid = QGraphicsPathItem()
+        self._grid.setZValue(Z_GRID)
+        self._grid.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self._grid.setVisible(False)
+        self.scene.addItem(self._grid)
+        self._drawn_grid: Grid | None = None
         self.items: dict[str, DmTokenItem] = {}
         model.subscribe(self.sync)
         self.sync()
@@ -84,6 +96,28 @@ class DmRenderer:
     @property
     def fog_shown(self) -> bool:
         return self._fog.isVisible()
+
+    @property
+    def grid_shown(self) -> bool:
+        return self._grid.isVisible() and self._drawn_grid is not None
+
+    def set_grid_visible(self, visible: bool) -> None:
+        """Grid-Overlay nur im DM-Fenster (K4). Kein Modellzustand."""
+        self._grid.setVisible(visible)
+
+    def _draw_grid(self, grid: Grid | None) -> None:
+        self._drawn_grid = grid
+        path = QPainterPath()
+        if grid is not None:
+            rect = self.scene.sceneRect()
+            lines = grid_lines(
+                grid.origin_x, grid.origin_y, grid.cell_size, rect.width(), rect.height()
+            )
+            for x1, y1, x2, y2 in lines:
+                path.moveTo(x1, y1)
+                path.lineTo(x2, y2)
+            self._grid.setPen(QPen(QColor(DM_GRID_COLOR), grid.cell_size * DM_GRID_WIDTH_FACTOR))
+        self._grid.setPath(path)
 
     def sync(self) -> None:
         wanted = self.model.tokens
@@ -98,6 +132,8 @@ class DmRenderer:
             else:
                 item.update_from(token)
         self._fog.setVisible(self.model.fog.all_covered)
+        if self.model.grid != self._drawn_grid:
+            self._draw_grid(self.model.grid)
 
     def selected_ids(self) -> list[str]:
         return [i.token_id for i in self.scene.selectedItems() if isinstance(i, DmTokenItem)]

@@ -1,26 +1,32 @@
 """Spieler-Renderer: baut die Spieler-Szene nur aus PlayerSnapshots (E-039).
 
 Kennt das Modell nicht. Einzige Eingabe ist ``apply(snapshot)``.
-Whitelist der Szene: Kartenbild, Token-Grafiken, Fog-Fläche. Keine Texte,
+Whitelist der Szene: Kartenbild, Grid-Overlay, Token-Grafiken, Fog-Fläche. Keine Texte,
 keine Tooltips, keine Item-Daten.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
+    QGraphicsPathItem,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
 )
 
-from dnd_tool.core.player_snapshot import PlayerSnapshot, PlayerToken
+from dnd_tool.core.player_snapshot import PlayerGrid, PlayerSnapshot, PlayerToken
 
 Z_MAP = 0
+Z_GRID = 5
 Z_TOKENS = 10
 Z_FOG = 100
+
+# Startwerte bis B3 (Anzeige-Profil): Farbe und Stärke relativ zur Zellgröße
+GRID_COLOR = "black"
+GRID_WIDTH_FACTOR = 0.02
 
 
 class PlayerTokenItem(QGraphicsEllipseItem):
@@ -52,6 +58,26 @@ class FogItem(QGraphicsRectItem):
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
 
 
+class PlayerGridItem(QGraphicsPathItem):
+    """Grid-Overlay der Spieler (K4). Liegt unter Tokens und Fog."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setZValue(Z_GRID)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.grid: PlayerGrid | None = None
+
+    def set_grid(self, grid: PlayerGrid | None, width: float, height: float) -> None:
+        self.grid = grid
+        path = QPainterPath()
+        if grid is not None:
+            for x1, y1, x2, y2 in grid.lines(width, height):
+                path.moveTo(x1, y1)
+                path.lineTo(x2, y2)
+            self.setPen(QPen(QColor(GRID_COLOR), grid.cell_size * GRID_WIDTH_FACTOR))
+        self.setPath(path)
+
+
 class PlayerRenderer:
     """Hält die Spieler-Szene. Startzustand: vollständig zugedeckt."""
 
@@ -64,6 +90,8 @@ class PlayerRenderer:
         self.scene.setSceneRect(rect)
         self._fog = FogItem(rect)
         self.scene.addItem(self._fog)
+        self._grid = PlayerGridItem()
+        self.scene.addItem(self._grid)
         self.items: dict[str, PlayerTokenItem] = {}
         self._fog_state: tuple[int, bool] | None = None
         self._set_covered(True)
@@ -72,10 +100,15 @@ class PlayerRenderer:
     def covered(self) -> bool:
         return self._fog.isVisible()
 
+    @property
+    def grid_shown(self) -> bool:
+        return self._grid.isVisible() and self._grid.grid is not None
+
     def _set_covered(self, covered: bool) -> None:
         # Doppelt gesichert: Fog-Fläche sichtbar UND Kartenbild ausgeblendet.
         self._fog.setVisible(covered)
         self._map.setVisible(not covered)
+        self._grid.setVisible(not covered)
 
     def apply(self, snapshot: PlayerSnapshot) -> None:
         """Gleicht die Szene über die Token-IDs mit dem Snapshot ab."""
@@ -99,6 +132,9 @@ class PlayerRenderer:
                 self.items[token_id] = item
             else:
                 item.update_from(token)
+
+        if snapshot.grid != self._grid.grid:
+            self._grid.set_grid(snapshot.grid, rect.width(), rect.height())
 
         fog_state = (snapshot.fog.version, snapshot.fog.all_covered)
         if fog_state != self._fog_state:
