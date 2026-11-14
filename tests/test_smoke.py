@@ -9,6 +9,7 @@ MODULES = [
     "dnd_tool.storage",
     "dnd_tool.ui_dm",
     "dnd_tool.ui_player",
+    "dnd_tool.ui_common",
 ]
 
 

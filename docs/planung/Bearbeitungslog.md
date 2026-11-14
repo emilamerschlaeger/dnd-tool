@@ -288,3 +288,12 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Fog in 1a nur "alles zu" oder "alles auf". Schnittstelle für den Pinsel (F1): `is_covered(x, y)` und `version`
 - Ergebnis: 35 Tests grün (16 neu), ruff ohne Fehler. Prototyp unverändert
 - Wartet auf Emil: Commit Einheit 1a, danach Freigabe Einheit 1b
+
+## Aktueller Stand (2026-11-14, Einheit 1b umgesetzt)
+- Freigaben Emil im Chat: Commit Einheit 1a (0569dd6), Plan und Umsetzung Einheit 1b
+- Umgesetzt: `ui_common/camera_view.py` (`CameraView`, Zoom-Grenzen als Faktoren), `ui_player/renderer.py` (`PlayerRenderer` nur mit Snapshots, Abgleich über IDs, Fog doppelt gesichert: Fog-Fläche sichtbar und Kartenbild ausgeblendet), `ui_player/window.py` (`PlayerWindow`, Vollbild auf zweitem Bildschirm, sonst 60 % des Bildschirms, Esc)
+- Kartenbild kommt bis K1 als `QPixmap` vom Startpunkt (Whitelist: Kartenbild). Ob der Kartenpfad in den Snapshot gehört, wird mit K1 entschieden
+- Tests: `tests/test_ui_player.py` (Fog, Abgleich, Bestandsliste, Kennwort-Test, Import-Tests für `ui_player` und `ui_common`, Kameras, Esc, Fenstermodus). 54 Tests grün, ruff ohne Fehler. Gegentest: verbotener Import wird erkannt
+- Korrektur: Import-Tests lesen Dateien jetzt mit `utf-8-sig`, sonst brechen sie bei Dateien mit BOM ab
+- Offen für Einheit 7 (F1): Fog als Fläche reicht nur für "alles zu/auf". Beim Pinsel muss das Kartenbild an zugedeckten Stellen wirklich fehlen
+- Wartet auf Emil: Commit Einheit 1b, danach Plan Einheit 1c

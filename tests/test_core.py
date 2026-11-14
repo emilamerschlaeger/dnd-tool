@@ -156,7 +156,7 @@ def test_secret_never_reaches_snapshot():
 
 
 def _imported_modules(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
