@@ -247,6 +247,9 @@ def load_scene(file: Path, base_dir: Path) -> LoadedScene:
 # --- Szenenordner (E-043) ---
 
 SCENE_FILE_NAME = "scene.json"
+AUTOSAVE_FILE_NAME = "autosave.json"
+# Autosave für Szenen ohne Namen (Entscheidung Emil, Variante a). Kein gültiger Szenenname.
+UNSAVED_SCENE_DIR = "_ungespeichert"
 _FORBIDDEN_NAME_CHARS = set(r'<>:"/\|?*')
 _RESERVED_NAMES = (
     {"CON", "PRN", "AUX", "NUL"}
@@ -264,6 +267,8 @@ def check_scene_name(name: str) -> str:
         raise ValueError(r'Der Name darf keines dieser Zeichen enthalten: < > : " / \ | ? *')
     if cleaned.endswith(".") or cleaned.upper().split(".")[0] in _RESERVED_NAMES:
         raise ValueError(f"Windows erlaubt diesen Namen nicht: {cleaned}")
+    if cleaned.casefold() == UNSAVED_SCENE_DIR:
+        raise ValueError(f"Der Name {cleaned} ist für die automatische Sicherung reserviert.")
     return cleaned
 
 
@@ -279,3 +284,17 @@ def list_scenes(scenes_dir: Path) -> list[str]:
         (p.name for p in scenes_dir.iterdir() if (p / SCENE_FILE_NAME).is_file()),
         key=str.casefold,
     )
+
+
+def autosave_file(scenes_dir: Path, name: str | None) -> Path:
+    """Ziel des Autosave: Ordner der Szene, ohne Namen ``_ungespeichert`` (6b)."""
+    folder = UNSAVED_SCENE_DIR if name is None else check_scene_name(name)
+    return scenes_dir / folder / AUTOSAVE_FILE_NAME
+
+
+def remove_file(file: Path) -> None:
+    """Löscht eine Datei, falls vorhanden. Fehler sind hier nicht kritisch."""
+    try:
+        file.unlink(missing_ok=True)
+    except OSError:
+        pass

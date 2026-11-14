@@ -463,3 +463,15 @@ Alternative: SQLite. Abgelehnt, weil JSON lesbar und per Git vergleichbar ist.
 - 280 Tests grün, ruff ohne Fehler. README ergänzt
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 7 bestanden (Titel-Marker, Speichern mit Name, Abfrage beim Schließen, Laden gesperrt, Szene zeigen, ungültiger Name, Neustart). Commit freigegeben, Test-Szenen in szenen/ nicht mitcommittet
+
+## Aktueller Stand (2026-11-14, Einheit 6b Autosave umgesetzt)
+- Freigaben Emil im Chat: Commit 6a2 (6cc756e), Szenen ohne Namen Variante a (Sicherung nach `szenen/_ungespeichert/`, Angebot beim nächsten Start), Test-Szenen in `szenen/` bis auf Weiteres nicht committen
+- Umgesetzt: Timer alle 30 s, schreibt nur bei Änderungen seit dem letzten Autosave nach `szenen/<Name>/autosave.json` bzw. `szenen/_ungespeichert/autosave.json`. Autosave ist keine Speicherung (`*` bleibt). Fehler nur in der Statuszeile, nächster Takt versucht erneut
+- Speichern und "Verwerfen" löschen die überholte Sicherung. Laden bietet eine neuere Sicherung an (Ja: Stand der Sicherung, ungespeichert, gesperrt. Nein: gespeicherter Stand, Sicherung gelöscht). Programmstart bietet die Sicherung einer Szene ohne Namen an
+- Name `_ungespeichert` ist reserviert. `.gitignore` schließt alle Autosave-Dateien aus. `Scene.mark_unsaved()` neu
+- Tests: 14 neue, unter anderem Absturz-Simulation mit neuem Programm, Kennwort-Test über die Sicherung. Autosave mit 14 Tokens: 2,4 ms. 294 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit. Danach ist K7 fertig, offen in M1a: F1 (Fog-Pinsel), T1 (Bilder), Leistungstest und Probesession
+- Befund: Der Ordner `szenen/` war leer, Emils Test-Szenen fehlen. Probeszene von Claude überlebt den ganzen Testlauf, die Tests haben sie [Wahrscheinlich] nicht gelöscht. Rückfrage an Emil im Chat
+- Dabei gefunden: Einige Tests liefen mit dem echten Repo-Ordner als Basis. Mit 6b hätte ein Test eine echte Sicherung in `szenen/_ungespeichert/` löschen können. Behoben mit `tests/conftest.py` (jeder Test bekommt einen leeren Basisordner) und einem Test, der das prüft. Gegenprobe mit echten Probedateien in `szenen/`: bleiben erhalten. Probedateien danach entfernt
+- 295 Tests grün
+- Emil im Chat (2026-11-14): Test-Szenen selbst gelöscht. Praxischeck 6b Punkte 1 bis 4 bestanden (Sicherung ohne Namen, Wiederherstellen nach hartem Beenden, Aufräumen nach Speichern, Sicherung beim Laden). Commit freigegeben

@@ -29,7 +29,7 @@ Bedienung:
 
 Tokens: Erst „Grid kalibrieren“, dann Rechtsklick auf die Karte → „Token hier anlegen“. Neue Tokens sind für die Spieler zunächst versteckt. Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Löschen. `Entf` löscht markierte Tokens.
 
-Szenen (K7): „Speichern“ (Strg+S) und „Speichern unter …“ legen die Szene unter `szenen/<Name>/scene.json` ab. Die Karte wird nur referenziert, nicht kopiert. „Szene laden …“ zeigt die gespeicherten Szenen. Nach dem Laden bleibt das Spielerfenster schwarz, bis „Szene zeigen“ geklickt wird. Bei ungespeicherten Änderungen fragt das Tool vor Kartenwechsel, Laden und Schließen.
+Szenen (K7): „Speichern“ (Strg+S) und „Speichern unter …“ legen die Szene unter `szenen/<Name>/scene.json` ab. Die Karte wird nur referenziert, nicht kopiert. „Szene laden …“ zeigt die gespeicherten Szenen. Nach dem Laden bleibt das Spielerfenster schwarz, bis „Szene zeigen“ geklickt wird. Bei ungespeicherten Änderungen fragt das Tool vor Kartenwechsel, Laden und Schließen. Alle 30 Sekunden sichert das Tool ungespeicherte Änderungen automatisch (`autosave.json`, nicht in Git) und bietet die Sicherung beim Laden bzw. beim nächsten Start an.
 
 ## Tests und Lint
 

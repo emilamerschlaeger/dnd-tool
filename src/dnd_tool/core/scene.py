@@ -135,6 +135,10 @@ class Scene:
     def mark_saved(self) -> None:
         self.saved_revision = self.revision
 
+    def mark_unsaved(self) -> None:
+        """Z. B. nach dem Wiederherstellen einer automatischen Sicherung (6b)."""
+        self.saved_revision = self.revision - 1
+
     @property
     def next_token_number(self) -> int:
         return self._next_token_number

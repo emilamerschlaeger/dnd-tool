@@ -342,6 +342,24 @@ class DmWindow(QMainWindow):
             return UnsavedChoice.DISCARD
         return UnsavedChoice.CANCEL
 
+    def ask_restore(self, when: str, name: str | None) -> bool:
+        """Automatische Sicherung wiederherstellen? Standard ist "Ja"."""
+        if name is None:
+            text = f"Es gibt eine ungespeicherte Szene von {when}. Wiederherstellen?"
+        else:
+            text = (
+                f"Für „{name}“ gibt es eine automatische Sicherung von {when}, "
+                "neuer als die Speicherung. Wiederherstellen?"
+            )
+        answer = QMessageBox.question(
+            self,
+            "Automatische Sicherung",
+            text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def ask_scene_name(self, suggestion: str) -> str | None:
         name, ok = QInputDialog.getText(self, "Speichern unter", "Name der Szene:", text=suggestion)
         return name if ok else None

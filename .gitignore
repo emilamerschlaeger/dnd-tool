@@ -10,3 +10,6 @@ assets/*
 !assets/.gitkeep
 **/.obsidian/workspace*
 .claude/settings.local.json
+# Automatische Sicherungen nie in Git (E-043)
+szenen/**/autosave.json
+szenen/_ungespeichert/

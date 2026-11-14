@@ -1006,3 +1006,197 @@ def test_new_map_is_released_and_unnamed(k7, tmp_path):
     assert k7.scene.players_released
     assert not k7.dm_window.action_release.isEnabled()
     assert k7.dm_window.windowTitle() == "DM – neue Szene"
+
+
+# --- Autosave (Einheit 6b, K7, E-043) ---
+
+
+def autosave_path(app, name):
+    from dnd_tool.storage.scene_file import autosave_file
+
+    return autosave_file(app.scenes_dir, name)
+
+
+def make_newer(newer, older):
+    stamp = older.stat().st_mtime + 60
+    os.utime(newer, (stamp, stamp))
+
+
+def test_autosave_only_on_changes_and_keeps_marker(k7):
+    k7.dm_window.action_save.trigger()
+    backup = autosave_path(k7, "Hinterhalt")
+    k7.autosave_tick()
+    assert not backup.exists()  # nichts geändert
+    k7.scene.cover_all()
+    k7.autosave_tick()
+    assert backup.is_file()
+    assert k7.dm_window.windowTitle().endswith("*")  # Autosave ist keine Speicherung
+    before = backup.stat().st_mtime_ns
+    k7.autosave_tick()  # seit dem letzten Autosave nichts geändert
+    assert backup.stat().st_mtime_ns == before
+
+
+def test_save_and_discard_remove_backup(k7, tmp_path, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    k7.scene.cover_all()
+    k7.autosave_tick()
+    backup = autosave_path(k7, "Hinterhalt")
+    assert backup.is_file()
+    k7.dm_window.action_save.trigger()
+    assert not backup.exists()
+    k7.scene.reveal_all()
+    k7.autosave_tick()
+    assert backup.is_file()
+    monkeypatch.setattr(k7.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
+    k7.open_map_interactive(write_map(tmp_path, "neu.png")) if k7.confirm_leave() else None
+    assert not backup.exists()
+
+
+def test_unnamed_scene_autosaves_and_save_cleans_up(k7, monkeypatch):
+    backup = autosave_path(k7, None)
+    assert backup.parent.name == "_ungespeichert"
+    k7.autosave_tick()
+    assert backup.is_file()
+    k7.dm_window.action_save.trigger()  # bekommt den Namen "Hinterhalt"
+    assert not backup.exists()
+
+
+def test_load_offers_newer_backup_yes(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    k7.scene.cover_all()
+    moved = k7.scene.create_token(320, 220, "#e0c020")
+    k7.autosave_tick()
+    expected = state_of(k7.scene)
+    make_newer(autosave_path(k7, "Hinterhalt"), k7.scenes_dir / "Hinterhalt" / "scene.json")
+    asked = []
+    monkeypatch.setattr(k7.dm_window, "ask_restore", lambda when, name: asked.append(name) or True)
+    k7.load("Hinterhalt")
+    assert asked == ["Hinterhalt"]
+    assert state_of(k7.scene) == expected
+    assert moved.id in k7.scene.tokens
+    assert k7.scene.has_unsaved_changes and k7.dm_window.windowTitle().endswith("*")
+    assert k7.player_renderer.covered and k7.player_renderer.items == {}  # gesperrt
+    assert "wiederhergestellt" in k7.dm_window.statusBar().currentMessage()
+
+
+def test_load_offers_newer_backup_no(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    saved = state_of(k7.scene)
+    k7.scene.cover_all()
+    k7.autosave_tick()
+    backup = autosave_path(k7, "Hinterhalt")
+    make_newer(backup, k7.scenes_dir / "Hinterhalt" / "scene.json")
+    monkeypatch.setattr(k7.dm_window, "ask_restore", lambda when, name: False)
+    k7.load("Hinterhalt")
+    assert state_of(k7.scene) == saved
+    assert not k7.scene.has_unsaved_changes
+    assert not backup.exists()
+
+
+def test_older_backup_is_not_offered(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    k7.scene.cover_all()
+    k7.autosave_tick()
+    make_newer(k7.scenes_dir / "Hinterhalt" / "scene.json", autosave_path(k7, "Hinterhalt"))
+    monkeypatch.setattr(k7.dm_window, "ask_restore", lambda *a: pytest.fail("darf nicht fragen"))
+    k7.load("Hinterhalt")
+
+
+def test_restart_offers_unnamed_backup(k7, monkeypatch):
+    """Absturz-Simulation: Ein neues Programm findet die Sicherung des alten."""
+    k7.autosave_tick()
+    expected = state_of(k7.scene)
+    restarted = App(k7.map_path, base_dir=k7.base_dir)
+    asked = []
+    monkeypatch.setattr(
+        restarted.dm_window, "ask_restore", lambda when, name: asked.append(name) or True
+    )
+    restarted.offer_unsaved_restore()
+    assert asked == [None]
+    assert state_of(restarted.scene) == expected
+    assert restarted.scene_name is None
+    assert restarted.scene.has_unsaved_changes
+    assert restarted.player_renderer.covered and restarted.player_renderer.items == {}
+    restarted.dm_window.action_release.trigger()
+    assert set(restarted.player_renderer.items) == {"t1"}
+    restarted.player_window.close()
+
+
+def test_restart_unnamed_backup_declined_is_removed(k7, monkeypatch):
+    k7.autosave_tick()
+    restarted = App(k7.map_path, base_dir=k7.base_dir)
+    monkeypatch.setattr(restarted.dm_window, "ask_restore", lambda when, name: False)
+    restarted.offer_unsaved_restore()
+    assert not autosave_path(k7, None).exists()
+    assert restarted.scene.tokens == {}
+
+
+def test_restart_without_backup_asks_nothing(k7, monkeypatch):
+    restarted = App(k7.map_path, base_dir=k7.base_dir)
+    monkeypatch.setattr(restarted.dm_window, "ask_restore", lambda *a: pytest.fail("fragt"))
+    restarted.offer_unsaved_restore()
+
+
+def test_secret_through_autosave_restore(k7, monkeypatch):
+    k7.scene.add_token(Token(SECRET, 60, 60, "#123456", visible_to_players=False))
+    k7.autosave_tick()
+    restarted = App(k7.map_path, base_dir=k7.base_dir)
+    monkeypatch.setattr(restarted.dm_window, "ask_restore", lambda when, name: True)
+    restarted.offer_unsaved_restore()
+    assert SECRET in restarted.dm_renderer.items
+    restarted.dm_window.action_release.trigger()
+    assert SECRET not in restarted.player_renderer.items
+    restarted.player_window.close()
+
+
+def test_autosave_failure_only_in_status_bar(k7, monkeypatch):
+    import dnd_tool.storage.scene_file as sf
+
+    monkeypatch.setattr(k7.dm_window, "show_error", lambda *a: pytest.fail("kein Dialog"))
+
+    def locked(src, dst):
+        raise PermissionError("gesperrt")
+
+    monkeypatch.setattr(sf.os, "replace", locked)
+    monkeypatch.setattr(sf, "REPLACE_DELAY_S", 0)
+    k7.autosave_tick()
+    assert "fehlgeschlagen" in k7.dm_window.statusBar().currentMessage()
+    monkeypatch.undo()
+    k7.autosave_tick()  # nächster Takt klappt
+    assert autosave_path(k7, None).is_file()
+
+
+def test_autosave_is_fast_with_fourteen_tokens(k7):
+    import time
+
+    for i in range(12):
+        k7.scene.create_token(30 + 25 * i, 260, "#30a040")
+    assert len(k7.scene.tokens) == 14
+    start = time.perf_counter()
+    k7.autosave_tick()
+    ms = (time.perf_counter() - start) * 1000
+    print(f"Autosave: {ms:.1f} ms bei 14 Tokens")
+    assert ms < 200
+
+
+def test_timer_interval_is_thirty_seconds(k7):
+    assert k7.autosave_timer.interval() == 30_000
+
+
+def test_reserved_name_rejected(k7, monkeypatch):
+    names = iter(["_ungespeichert", "Echt"])
+    errors = []
+    monkeypatch.setattr(k7.dm_window, "ask_scene_name", lambda s: next(names))
+    monkeypatch.setattr(k7.dm_window, "show_error", lambda t, m: errors.append(m))
+    assert k7.save_as()
+    assert errors and "reserviert" in errors[0]
+
+
+def test_tests_never_use_real_repo_folder(app):
+    """Schutz für echte Szenen und Sicherungen (conftest.isolated_base_dir)."""
+    from dnd_tool.app import default_base_dir
+
+    real_repo = Path(__file__).resolve().parents[1]
+    assert app.base_dir != real_repo
+    assert default_base_dir() != real_repo
+    assert real_repo not in app.scenes_dir.parents

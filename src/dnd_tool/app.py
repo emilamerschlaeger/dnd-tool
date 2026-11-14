@@ -9,6 +9,7 @@ Start: ``.venv\\Scripts\\python -m dnd_tool [Kartenpfad]``
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
@@ -19,8 +20,10 @@ from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map
 from dnd_tool.storage.scene_file import (
+    autosave_file,
     list_scenes,
     load_scene,
+    remove_file,
     save_scene,
     scene_file,
 )
@@ -30,6 +33,7 @@ from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow
 
 DM_WINDOW_FRACTION = 0.8
+AUTOSAVE_INTERVAL_MS = 30_000  # E-043
 
 
 def default_base_dir() -> Path:
@@ -71,6 +75,10 @@ class App:
             on_load=self.load_interactive,
         )
         self.player_window = PlayerWindow(self.player_renderer)
+        self._autosaved_revision = self.scene.revision
+        self.autosave_timer = QTimer()
+        self.autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
+        self.autosave_timer.timeout.connect(self.autosave_tick)
         self._update_title()
 
     # --- Aufbau ---
@@ -100,6 +108,7 @@ class App:
         self.scene, self.dm_renderer, self.player_renderer = scene, dm_renderer, player_renderer
         self.map_path = map_path
         self.scene_name = name
+        self._autosaved_revision = scene.revision
         self.player_window.set_renderer(player_renderer)
         self.dm_window.set_renderer(dm_renderer)
         self._update_title()
@@ -131,7 +140,32 @@ class App:
         choice = self.dm_window.ask_unsaved()
         if choice is UnsavedChoice.SAVE:
             return self.save()
-        return choice is UnsavedChoice.DISCARD
+        if choice is UnsavedChoice.DISCARD:
+            remove_file(autosave_file(self.scenes_dir, self.scene_name))  # nicht gewollt
+            return True
+        return False
+
+    # --- Autosave (K7, E-043) ---
+
+    def autosave_tick(self) -> None:
+        """Schreibt nur, wenn sich seit dem letzten Autosave etwas geändert hat.
+        Fehler erscheinen in der Statuszeile, nie als Dialog mitten im Spiel."""
+        scene = self.scene
+        if not scene.has_unsaved_changes or scene.revision == self._autosaved_revision:
+            return
+        try:
+            save_scene(
+                scene,
+                self.map_path,
+                autosave_file(self.scenes_dir, self.scene_name),
+                self.base_dir,
+            )
+        except ValueError as error:
+            self.dm_window.statusBar().showMessage(
+                f"Automatische Sicherung fehlgeschlagen, neuer Versuch in 30 s: {error}"
+            )
+            return
+        self._autosaved_revision = scene.revision
 
     # --- Speichern (K7) ---
 
@@ -142,6 +176,10 @@ class App:
             self.dm_window.show_error("Speichern", str(error))
             return False
         self.scene.mark_saved()
+        # Sicherungen sind jetzt überholt: die der Szene und die ohne Namen
+        remove_file(autosave_file(self.scenes_dir, name))
+        if self.scene_name is None:
+            remove_file(autosave_file(self.scenes_dir, None))
         self.scene_name = name
         self._update_title()
         self.dm_window.statusBar().showMessage(f"Szene „{name}“ gespeichert.", 5000)
@@ -186,8 +224,36 @@ class App:
             self.dm_window.show_error("Szene laden", str(error))
 
     def load(self, name: str) -> None:
-        """Lädt eine Szene. Spielerfenster bleibt gesperrt bis "Szene zeigen" (E-042)."""
-        loaded = load_scene(scene_file(self.scenes_dir, name), self.base_dir)
+        """Lädt eine Szene. Spielerfenster bleibt gesperrt bis "Szene zeigen" (E-042).
+
+        Ist die automatische Sicherung neuer als die Speicherung, fragt das Tool nach.
+        """
+        file = scene_file(self.scenes_dir, name)
+        backup = autosave_file(self.scenes_dir, name)
+        if backup.is_file() and (
+            not file.is_file() or backup.stat().st_mtime > file.stat().st_mtime
+        ):
+            if self.dm_window.ask_restore(_time_of(backup), name):
+                self._load_file(backup, name, restored=True)
+                return
+            remove_file(backup)
+        self._load_file(file, name, restored=False)
+
+    def offer_unsaved_restore(self) -> None:
+        """Programmstart: Gibt es eine Sicherung einer Szene ohne Namen? (Variante a)"""
+        backup = autosave_file(self.scenes_dir, None)
+        if not backup.is_file():
+            return
+        if not self.dm_window.ask_restore(_time_of(backup), None):
+            remove_file(backup)
+            return
+        try:
+            self._load_file(backup, None, restored=True)
+        except ValueError as error:
+            self.dm_window.show_error("Automatische Sicherung", str(error))
+
+    def _load_file(self, file: Path, name: str | None, restored: bool) -> None:
+        loaded = load_scene(file, self.base_dir)
         scene = loaded.scene
         map_path = loaded.map_path
         moved = False
@@ -208,11 +274,18 @@ class App:
                 "Die Kartendatei hat eine andere Größe als beim Speichern. "
                 "Ist es noch dieselbe Karte?"
             )
+        if restored:
+            scene.mark_unsaved()  # Sicherung ist kein gespeicherter Stand
         self._attach(scene, pixmap, map_path, name)
+        if restored:
+            # Die Sicherung bleibt gültig, bis gespeichert oder verworfen wird
+            self._autosaved_revision = scene.revision
         if scene.grid is not None:
             self.dm_renderer.set_grid_visible(True)
             self.dm_window.refresh_actions()
-        text = "Szene geladen, für Spieler gesperrt. Prüfen, dann „Szene zeigen“."
+        text = (
+            "Automatische Sicherung wiederhergestellt" if restored else "Szene geladen"
+        ) + ", für Spieler gesperrt. Prüfen, dann „Szene zeigen“."
         if moved:
             text += " Neuer Kartenort wird beim nächsten Speichern übernommen."
         self.dm_window.statusBar().showMessage(text)
@@ -232,6 +305,7 @@ class App:
         fullscreen = self.player_window.show_on(app)
         # Einpassen erst, wenn die Fenster ihre endgültige Größe haben
         QTimer.singleShot(0, self.fit_maps)
+        self.autosave_timer.start()
         return fullscreen
 
     def fit_maps(self) -> None:
@@ -245,4 +319,9 @@ def main(argv: list[str] | None = None) -> int:
     map_path = Path(args[0]) if args else find_first_map(default_assets_dir())
     app = App(map_path)
     app.show(qt_app)
+    QTimer.singleShot(0, app.offer_unsaved_restore)
     return qt_app.exec()
+
+
+def _time_of(file: Path) -> str:
+    return datetime.fromtimestamp(file.stat().st_mtime).strftime("%d.%m. %H:%M")
