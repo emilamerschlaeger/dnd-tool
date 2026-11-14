@@ -384,3 +384,60 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - 212 Tests grün, ruff ohne Fehler. README angepasst
 - Wartet auf Emil: erneuter Check von Punkt 4 und 5, dann Commit
 - Nachcheck Emil im Chat (2026-11-14): Live-Bewegung und gemeinsames Ziehen zweier Tokens bestanden. Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Plan Einheit 6a, Vorschlag zur Prüfung)
+Status: Vorschlag Claude. Entscheidungen Emil im Chat: Fog beim Laden Variante b (E-042), Kartenverweis, Ordner `szenen/` im Repo, Autosave 30 s (E-043), Einheit 6 als 6a/6b freigegeben. Emil wünscht vor der Umsetzung eine Prüfung von 6a in einer frischen Sitzung (nur Prüfung, keine Änderungen).
+
+Dateiformat `szenen/<Name>/scene.json` (UTF-8, eingerückt, für Menschen lesbar):
+```
+{
+  "format": 1,
+  "map": {"path": "assets/LMoP 1-01 Goblin Ambush 32x20.jpg", "width": 3200, "height": 2000},
+  "grid": {"origin_x": 0.0, "origin_y": 0.0, "cell_size": 100.0} oder null,
+  "player_grid_visible": false,
+  "fog": {"all_covered": true},
+  "tokens": [{"id": "t1", "x": 150.0, "y": 250.0, "color": "#d03030",
+              "visible_to_players": false, "size_cells": 1.0, "diameter": 100.0}],
+  "next_token_number": 2
+}
+```
+- Kartenpfad relativ zum Repo-Root, wenn die Karte darin liegt, sonst absolut. Breite und Höhe dienen beim Laden als Prüfung, ob es noch dieselbe Karte ist
+- Fog in Phase 1 nur `all_covered`. Mit F1 kommt `fog.png` daneben und `format` wird 2. Lesen alter Formate bleibt Pflicht
+
+Module und Ablauf:
+- `storage/scene_file.py` (ohne Qt, nur `core`): `save_scene(scene, map_path, folder)` und `load_scene(folder) -> (Scene, map_path)`. Prüft Formatversion, Pflichtfelder und Typen, sonst `ValueError` mit verständlicher Meldung. Unbekannte Felder werden ignoriert
+- Sicheres Schreiben: in `scene.json.tmp` schreiben, dann `os.replace`. Ein Absturz hinterlässt nie eine halbe Datei
+- `core/scene.py`: neues Feld `players_released` (wird nicht gespeichert). Neue und gewechselte Karten: `True` (sie sind ohnehin zugedeckt). Geladene Szenen: `False`. Solange `False`, liefert `project()` eine leere, vollständig zugedeckte Spielersicht (keine Tokens, kein Grid). Der Schutz sitzt damit in `core`, nicht in der Oberfläche (E-039, E-042)
+- `app.py`: `save_scene()`, `load_scene()`. Fehlt die Karte, fragt ein Dateidialog nach dem neuen Ort, der Pfad wird beim nächsten Speichern aktualisiert. Weichen Breite oder Höhe ab, Meldung und Abbruch
+- DM-Fenster: Knöpfe "Speichern" (beim ersten Mal Ordnerwahl unter `szenen/`), "Szene laden …", "Szene zeigen" (nur aktiv, solange nicht freigegeben). Abfrage vor Kartenwechsel: Speichern / Verwerfen / Abbrechen
+- `.gitignore`: `szenen/**/autosave.json` (6b)
+
+Tests:
+- Speichern und Laden ergibt dieselbe Szene (Tokens, Größen, Farben, Sichtbarkeit, Grid, Grid-Schalter, Fog, Token-Zähler)
+- Nach dem Laden: Spielersicht leer und zugedeckt, auch wenn gespeichert aufgedeckt war. Nach "Szene zeigen" der gespeicherte Stand
+- Kennwort-Test: verstecktes Token "GEHEIM" speichern, laden, freigeben, erscheint nie bei den Spielern
+- Kaputte Datei, falsche Formatversion, fehlende Pflichtfelder: Ablehnung, alte Szene bleibt
+- Sicheres Schreiben: abgebrochener Schreibvorgang lässt die alte Datei unversehrt
+- `storage` importiert kein Qt (bestehender Test)
+
+Größtes Risiko: Das Format bindet alle späteren Erweiterungen (Fog-Maske, T6-Notizen, T1-Bilder). Gegenmaßnahme: Formatversion, Lesen alter Versionen als Pflicht.
+Alternative: SQLite. Abgelehnt, weil JSON lesbar und per Git vergleichbar ist.
+
+- Wartet auf Emil: Ergebnis der Prüfung in frischer Sitzung, danach Freigabe der Umsetzung 6a
+
+## Aktueller Stand (2026-11-14, Plan Einheit 6a nach Prüfung, freigegeben)
+- Prüfung in frischer Sitzung (Bericht `C:\Users\mrfeu\.claude\plans\lies-claude-md-architektur-md-entscheidu-vivid-newt.md`), Bewertung im Chat. Alle Befunde H1 bis H3, M1 bis M7, N1 bis N8 übernommen
+- Entscheidungen Emil im Chat: "Speichern unter" mit Rückfrage beim Überschreiben einer anderen Szene, Aufteilung in 6a1/6a2, Dateigröße der Karte prüfen (nur Warnung), Abfrage beim Schließen (Nachtrag K7 in [[Features und Integrationen]]), Backup später (Q-16 in [[Offene Fragen]])
+- Der Plan im Abschnitt davor gilt mit diesen Änderungen:
+  - `Scene.players_released` ist standardmäßig False. Die App gibt neue Karten ausdrücklich frei, `release_to_players()` benachrichtigt (H1)
+  - Änderungszähler in `Scene` plus gespeicherter Stand, Abfrage nur bei echten Änderungen (H2)
+  - Sicheres Schreiben: erst serialisieren, dann `.tmp` schreiben, `fsync`, `os.replace`, bis 5 Versuche bei Windows-Sperre, sichtbare Meldung bei Fehlschlag (H3)
+  - Vollständigkeitstest für alle Felder von `Token` und `Scene`, eingecheckte Beispieldatei Format 1 (M1)
+  - Formatregel: neue optionale Felder erhöhen die Version nicht (M2)
+  - Kartenprüfung über Breite, Höhe und Dateigröße, Abweichung der Größe nur als Warnung (M3)
+  - `storage` bekommt den Basisordner als Parameter, Pfade mit `/` (M4)
+  - `save_scene()` bekommt einen Dateipfad statt eines Ordners (M7)
+  - Durchmesser nicht im Format, Token-Zähler über öffentliche Methode, nur ValueError nach außen, Werte prüfen, UTF-8 ausdrücklich, Tokens sortiert (N1 bis N8)
+- 6a1: Format, `players_released`, Änderungszähler, sicheres Schreiben, nur `core` und `storage`, Tests ohne Qt
+- 6a2: Bedienung im DM-Fenster (Speichern, Speichern unter, Laden, Szene zeigen, Abfragen beim Wechsel und Schließen), "Grid DM" nach dem Laden an, Praxischeck
+- Nächster Schritt Claude: 6a1 umsetzen

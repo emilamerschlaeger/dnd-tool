@@ -133,3 +133,19 @@ Präzisiert "Token auf Feld 1 und Feld 20 liegt exakt im Bildgrid". Ein Raster a
 - K3 (Präzisierung): "Exakt" heißt höchstens 2 % einer Zelle Abweichung, wenn die Ecken bei mindestens 400 % Zoom gesetzt werden (0,5 px Klickfehler auf der Karte). Klickt der DM weiter herausgezoomt, zeigt das DM-Fenster einen Hinweis, der Klick wird trotzdem angenommen (E-041).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-14): K7 Laden und "Szene zeigen"
+Erweiterung von K7, kein neues Feature. Grundlage: E-042, E-043.
+- K7 (Ergänzung): Nach dem Laden einer Szene bleibt das Spielerfenster schwarz, bis der DM "Szene zeigen" klickt. Danach sehen die Spieler den gespeicherten Stand inklusive Fog. Akzeptanz: Direkt nach dem Laden enthält die Spielersicht weder Karte noch Tokens noch Grid.
+- Autosave alle 30 Sekunden bei Änderungen und beim Schließen, in eine eigene Datei. Ist sie neuer als die Speicherung, fragt das Tool beim Laden nach der Wiederherstellung.
+- Vor einem Kartenwechsel bietet die Abfrage "Speichern / Verwerfen / Abbrechen" (Ergänzung zum Nachtrag K1).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-14): K7 Abfrage beim Schließen, Speichern unter, Kartenprüfung
+Ergänzt den Nachtrag "K7 Laden und Szene zeigen". Anlass: Prüfung in frischer Sitzung (Befunde H2, M3, M5).
+- Die Abfrage "Speichern / Verwerfen / Abbrechen" kommt auch beim Schließen des DM-Fensters, und nur wenn es ungespeicherte Änderungen gibt.
+- Zusätzlich "Speichern unter …". Überschreibt eine Speicherung eine andere vorhandene Szene, fragt das Tool nach.
+- Beim Laden wird neben Breite und Höhe die Dateigröße der Karte verglichen. Bei Abweichung nur Warnung.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)

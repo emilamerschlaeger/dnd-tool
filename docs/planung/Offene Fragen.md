@@ -149,6 +149,15 @@ Antwort Emil:
 
 Umgesetzt (Claude, 2026-11-14): E-029. Pfade im [[CLAUDE.md Entwurf]] auf `docs/planung/` umgestellt. Das Umbenennen machst du selbst, Anleitung in [[Einrichtung Claude Code]]. Danach fordert Claude den Ordnerzugriff neu an.
 
+## Q-16 Backup von Repo und Karten (neu, 2026-11-14)
+Das Repo hat kein Remote, es liegt nur auf dem Laptop. Die Karten in `assets/` sind per `.gitignore` von Git ausgenommen, und Szenen verweisen nur auf sie (E-043). Ein Festplattenausfall kostet Code, Historie, Szenen und Karten.
+Optionen: privates Repo auf GitHub (Karten weiter ausgenommen, wegen Größe und Rechten), regelmäßige Kopie des ganzen Ordners `C:\dnd-tool` auf USB-Stick oder externe Platte, oder beides.
+Blockiert: nichts sofort. Klären spätestens vor der ersten echten Session (M3).
+Stand (Emil im Chat, 2026-11-14): später angehen, als offener Punkt notiert.
+- [ ] entschieden und eingerichtet
+
+Antwort Emil:
+
 ## Freigabe dieses Dokuments
 - [ ] Offene Fragen von Emil geprüft, fehlende Fragen ergänzt
 
