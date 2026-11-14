@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import os
 import time
@@ -34,7 +35,16 @@ FOG_ENCODING = "bits+zlib+base64"
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 
 # Vollständigkeit (Prüfung M1): Jedes Feld ist entweder gespeichert oder bewusst nicht.
-TOKEN_SAVED = {"id", "x", "y", "color", "visible_to_players", "size_cells"}
+TOKEN_SAVED = {
+    "id",
+    "x",
+    "y",
+    "color",
+    "visible_to_players",
+    "size_cells",
+    "image_path",
+    "image_sha256",
+}
 TOKEN_NOT_SAVED = {"diameter"}  # Überbleibsel ohne Grid, Tokens gibt es nur mit Grid
 SCENE_SAVED = {
     "map_width",
@@ -50,6 +60,7 @@ SCENE_NOT_SAVED = {
     "players_released",  # nach dem Laden immer gesperrt (E-042)
     "revision",
     "saved_revision",
+    "images",  # Bilddaten liegen als eigene Dateien vor, gespeichert wird der Verweis
 }
 
 REPLACE_ATTEMPTS = 5
@@ -154,18 +165,28 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         "player_grid_visible": scene.player_grid_visible,
         "fog": encode_fog(scene),
         "tokens": [
-            {
-                "id": t.id,
-                "x": t.x,
-                "y": t.y,
-                "color": t.color,
-                "visible_to_players": t.visible_to_players,
-                "size_cells": t.size_cells,
-            }
+            _token_to_dict(t, base_dir)
             for t in sorted(scene.tokens.values(), key=lambda t: t.id)  # ruhige Git-Diffs
         ],
         "next_token_number": scene.next_token_number,
     }
+
+
+def _token_to_dict(t: Token, base_dir: Path) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": t.id,
+        "x": t.x,
+        "y": t.y,
+        "color": t.color,
+        "visible_to_players": t.visible_to_players,
+        "size_cells": t.size_cells,
+    }
+    if t.image_path is not None:  # optionales Feld, Format bleibt 2 (Regel M2)
+        data["image"] = {
+            "path": map_reference(Path(t.image_path), base_dir),
+            "sha256": t.image_sha256,
+        }
+    return data
 
 
 def atomic_write_text(file: Path, text: str) -> None:
@@ -288,6 +309,8 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
                 size_cells=size,
             )
         )
+        if "image" in token_data:
+            _load_token_image(scene, token_id, token_data["image"], where, base_dir, warnings)
     scene.set_next_token_number(_require(data, "next_token_number", int, ""))
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
@@ -298,6 +321,42 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         map_file_size=file_size,
         warnings=warnings,
     )
+
+
+def _load_token_image(
+    scene: Scene,
+    token_id: str,
+    image: Any,
+    where: str,
+    base_dir: Path,
+    warnings: list[str],
+) -> None:
+    """Bildverweis eines Tokens laden (T1, E-048).
+
+    Fehlt die Datei, bleibt der Verweis erhalten (Prüfung H2). Weicht die Prüfsumme
+    ab, wird das neue Bild geladen und gewarnt (M4). Ob die Datei ein Bild ist,
+    prüft erst die Qt-Seite (M1).
+    """
+    if not isinstance(image, dict):
+        raise ValueError(f"Falscher Typ: {where}image")
+    reference = _require(image, "path", str, f"{where}image.")
+    sha = image.get("sha256")
+    if sha is not None and not isinstance(sha, str):
+        raise ValueError(f"Falscher Typ: {where}image.sha256")
+    path = resolve_map(reference, base_dir)
+    path_text = path.resolve().as_posix()
+    try:
+        data = path.read_bytes()
+    except OSError:
+        warnings.append(
+            f"Token-Bild nicht gefunden: {path.name}. Das Token wird als Farbkreis gezeigt, "
+            "der Verweis bleibt beim Speichern erhalten."
+        )
+        scene.set_token_image_ref(token_id, path_text, sha)
+        return
+    if sha is not None and hashlib.sha256(data).hexdigest() != sha:
+        warnings.append(f"Token-Bild {path.name} wurde seit dem Speichern geändert.")
+    scene.set_token_image(token_id, path_text, data)
 
 
 def load_scene(file: Path, base_dir: Path) -> LoadedScene:

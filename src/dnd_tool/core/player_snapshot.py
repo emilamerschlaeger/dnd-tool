@@ -26,6 +26,9 @@ class PlayerToken:
     y: float
     color: str
     diameter: float
+    # T1 (E-048): Bilddaten als unveränderliche bytes und ihre Prüfsumme. Nie der Pfad.
+    image: bytes | None = None
+    image_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +98,8 @@ def project(scene: Scene) -> PlayerSnapshot:
             y=float(t.y),
             color=str(t.color),
             diameter=float(scene.token_diameter(t)),
+            image=scene.image_data(t),
+            image_id=t.image_sha256 if scene.image_data(t) is not None else None,
         )
         for t in sorted(scene.tokens.values(), key=lambda t: t.id)
         if t.visible_to_players and not fog.is_covered(t.x, t.y)

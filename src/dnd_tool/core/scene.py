@@ -7,6 +7,7 @@ Die Spielersicht entsteht daraus nur über ``project()`` (E-039).
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -54,6 +55,9 @@ class Token:
     visible_to_players: bool = True
     diameter: float = 100.0
     size_cells: float = 1.0
+    # T1 (E-048): DM-Felder, nie im Snapshot. Pfad absolut mit "/", Prüfsumme sha256
+    image_path: str | None = None
+    image_sha256: str | None = None
 
 
 # Auflösung der Fog-Maske: ein Maskenpunkt deckt MASK_SCALE × MASK_SCALE Kartenpixel (E-044)
@@ -184,6 +188,8 @@ class Scene:
         self.player_grid_visible = False  # Grid-Overlay im Spielerfenster (K4)
         self._listeners: list[Listener] = []
         self._next_token_number = 1
+        # Bilddaten der Tokens (T1): sha256 -> Dateiinhalt. DM-Daten.
+        self.images: dict[str, bytes] = {}
         # Spielerfenster bleibt schwarz, bis ausdrücklich freigegeben (E-042, Prüfung H1).
         # Standard ist bewusst False: Wer vergisst freizugeben, zeigt zu wenig, nie zu viel.
         self.players_released = False
@@ -267,6 +273,7 @@ class Scene:
 
     def remove_token(self, token_id: str) -> None:
         if self.tokens.pop(token_id, None) is not None:
+            self._drop_unused_images()
             self._changed()
 
     def set_token_size(self, token_id: str, size_cells: float) -> None:
@@ -286,6 +293,54 @@ class Scene:
             return
         token.color = color
         self._changed()
+
+    # --- Token-Bilder (T1, E-048) ---
+
+    def set_token_image(self, token_id: str, path: str, data: bytes | bytearray | None) -> None:
+        """Bild setzen. ``data`` None heißt: Datei fehlt, der Verweis bleibt trotzdem (H2).
+
+        Die Bilddaten werden immer als unveränderliche ``bytes`` abgelegt (N1).
+        """
+        token = self.tokens[token_id]
+        sha = None
+        if data is not None:
+            data = bytes(data)
+            sha = hashlib.sha256(data).hexdigest()
+            self.images[sha] = data
+        self._set_image_ref(token, path, sha)
+
+    def set_token_image_ref(self, token_id: str, path: str, sha256: str | None) -> None:
+        """Nur den Verweis setzen, ohne Bilddaten (Laden mit fehlender Datei)."""
+        self._set_image_ref(self.tokens[token_id], path, sha256)
+
+    def _set_image_ref(self, token: Token, path: str, sha: str | None) -> None:
+        if (token.image_path, token.image_sha256) == (path, sha):
+            return
+        token.image_path = path
+        token.image_sha256 = sha
+        self._drop_unused_images()
+        self._changed()
+
+    def clear_token_image(self, token_id: str) -> None:
+        token = self.tokens[token_id]
+        if token.image_path is None and token.image_sha256 is None:
+            return
+        token.image_path = None
+        token.image_sha256 = None
+        self._drop_unused_images()
+        self._changed()
+
+    def image_data(self, token: Token) -> bytes | None:
+        """Bilddaten des Tokens oder None (kein Bild oder Datei fehlt)."""
+        if token.image_sha256 is None:
+            return None
+        return self.images.get(token.image_sha256)
+
+    def _drop_unused_images(self) -> None:
+        """Verwaiste Bilddaten entfernen (N2)."""
+        used = {t.image_sha256 for t in self.tokens.values() if t.image_sha256}
+        for sha in [s for s in self.images if s not in used]:
+            del self.images[sha]
 
     def token_diameter(self, token: Token) -> float:
         """Durchmesser in Kartenpixeln: Felder mal Zellgröße, ohne Grid der Pixelwert."""

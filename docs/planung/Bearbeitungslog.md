@@ -595,3 +595,10 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
   - 8b: Dekodieren und Zuschnitt nur bei neuer Bild-ID, Leistungstest mit 14 Bildern von 4000 px (M2). Formate aus `IMAGE_SUFFIXES` (N3). Hinweis bei Bildern außerhalb des Repos (N5)
 - Nächster Schritt Claude: 8a umsetzen
 
+## Aktueller Stand (2026-11-14, Einheit 8a Token-Bilder ohne Qt umgesetzt)
+- `core/scene.py`: `Token.image_path` und `Token.image_sha256` (DM-Felder), `Scene.images` (sha256 zu `bytes`), `set_token_image()` (erzwingt `bytes`), `set_token_image_ref()` (Verweis ohne Daten), `clear_token_image()`, `image_data()`. Verwaiste Bilddaten werden beim Ändern, Entfernen und Löschen aufgeräumt
+- Snapshot: `PlayerToken.image` (`bytes` oder None) und `image_id`, nur für Tokens, die `project()` durchlässt. Dasselbe `bytes`-Objekt über mehrere Snapshots, keine Kopie beim Ziehen
+- `storage`: Token-Feld `image` mit Pfad (relativ zum Repo-Root, sonst absolut, mit `/`) und sha256, Format bleibt 2. Fehlende Datei: Verweis bleibt, Warnung. Andere Prüfsumme: neues Bild, Warnung. Falsche Typen werden abgelehnt. Vollständigkeitslisten ergänzt (`images` bewusst nicht gespeichert)
+- Tests: `tests/test_token_images.py` (20 neu), unter anderem Pfad nie im Snapshot (Kennwort im Dateinamen), verstecktes Token und Token unter Fog liefern keine Bilddaten, kein stiller Verlust bei fehlender Datei, Bild außerhalb des Repos. 387 Tests grün, ruff ohne Fehler
+- Kein Praxischeck, weil es noch keine Bedienung gibt (kommt mit 8b)
+- Freigabe Emil im Chat (2026-11-14): beide Commits, weiter mit 8b
