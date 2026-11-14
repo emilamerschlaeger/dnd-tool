@@ -44,7 +44,7 @@ Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 - Abnahme M1a: Probesession im Fenstermodus mit Session-1-Karte, 3 Stunden stabil, 14 Tokens, kein DM-Info-Leak im Spielerfenster
 - Abnahme M1b: Kürzel und Anzeige-Profile funktionieren, Spieler-Kamera unabhängig steuerbar, Token-Notizen nur im DM-Fenster sichtbar
 - Abnahme M2 (Beamer): B1 im Vollbild, Lesbarkeit aus 3 bis 4 Metern, Anzeige-Profil "Beamer" gespeichert
-- [ ] Phase 1 gestartet, freigegeben von Emil
+- [x] Phase 1 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-14)
 - [ ] M1a abgenommen (Emil)
 - [ ] M1b abgenommen (Emil)
 - [ ] Beamer-Abnahme bestanden (Emil)
@@ -99,3 +99,5 @@ Umgesetzt (Claude, 2026-11-14): T6 in Phase 1 und M1b eingetragen (E-032). Haken
 Umgesetzt (Claude, 2026-11-14): Prototyp fertig, 19 Tests grün. Vor der Abnahme von Phase 0 fehlt dein Praxistest: Vollbild auf dem zweiten Bildschirm, Ruckeln, Taste H und Esc. Danach Freigabe E-034 und Abnahme M0 im Chat.
 
 Umgesetzt (Claude, 2026-11-14): Praxistest bestanden (Vollbild auf dem Monitor, Esc, kein Ruckeln), E-034 gültig, Phase 0 abgenommen. Nächste Phase: Phase 1, Meilenstein M1a.
+
+Umgesetzt (Claude, 2026-11-14): Phase 1 gestartet. Plan für M1a mit Einheiten 1a bis 9 im [[Bearbeitungslog]] (Abschnitt "Plan Phase 1, M1a, freigegeben").

@@ -136,3 +136,12 @@ Grundlage: E-034 (Vorschlag). Ersetzt bei Freigabe den Satz "Beide Fenster zeige
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
 
 Umgesetzt (Claude, 2026-11-14): E-034 gültig. Der Satz "Beide Fenster zeigen dieselbe Szene" im Grundprinzip ist damit durch diesen Nachtrag ersetzt.
+
+## Nachtrag (Claude, 2026-11-14): Spielersicht, `ui_common` und Fog-Grundsätze
+Grundlage: E-038, E-039, E-040. Präzisiert den Nachtrag "Szenenmodell" und die Abschnitte Module, Informationsschutz und Anzeige-Einstellungen. Ältere Texte bleiben stehen, bei Widerspruch gilt dieser Nachtrag.
+- Module: neues Modul `ui_common` (Kamera-Basis für beide Fenster, Abhängigkeit nur PySide6). Es importiert weder `ui_dm` noch `ui_player` noch Modelltypen aus `core`. Token-Grafik liegt getrennt in `ui_dm` und `ui_player`.
+- Spielersicht: `core` erzeugt mit `project(scene)` einen unveränderlichen `PlayerSnapshot` (kopierte Werte, keine Referenz auf das Modell). Der Spieler-Renderer bekommt nur Snapshots und gleicht über die IDs ab. `ui_player` importiert aus `core` nur Spielertypen.
+- Fog: neue, geladene und gewechselte Karten sind für Spieler vollständig zugedeckt. Unbekannte Bereiche decken im Spielerfenster immer voll. Die Fog-Deckkraft aus B3 gilt nur im DM-Fenster und ab Phase 2 für die Stufe "erkundet". Tokens mit Mittelpunkt unter Fog filtert `project()` heraus.
+- Tests: Import-Tests für `ui_player` und `ui_common`. Kennwort-Test ("GEHEIM" in versteckten Daten erscheint nie in Snapshot oder Spieler-Szene). Bestandsliste der Spieler-Szene (nur erlaubte Elementtypen, keine Tooltips, keine Texte).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)

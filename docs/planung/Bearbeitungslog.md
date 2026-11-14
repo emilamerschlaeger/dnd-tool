@@ -219,3 +219,65 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
 - Haken in [[Implementierungsroadmap]] und [[Kartenbestand]] gesetzt, Ergebnis Bildschirm-Test eingetragen
 - Phase: 1, Meilenstein M1a
 - Nächster Schritt Claude: Plan für den Start von Phase 1 (M1a) mit Feature-IDs, größtem Risiko und Alternative vorlegen. Hinweis an Emil: Architekturprüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-14, Plan Phase 1, M1a, Vorschlag)
+Status: Vorschlag Claude, nicht freigegeben. Wird vorher in einer frischen Sitzung geprüft (nur Prüfung, keine Änderungen).
+
+Vorbedingungen:
+- Haken "Phase 1 gestartet, freigegeben von Emil" in [[Implementierungsroadmap]] fehlt noch (Phasenregel 1)
+- Q-03 Kartenbestand wird für die Abnahme M1a gebraucht (Probesession mit Session-1-Karte, K2 mit der größten Karte), spätestens ca. Anfang Dezember
+
+Befund aus dem Prototyp: Der Spieler-Renderer bekommt dort das ganze Modell und filtert selbst. Das widerspricht [[Architektur]] (Informationsschutz: gefilterte Ansicht, kein Zugriff auf versteckte Tokens). Der Schutz hängt an einer einzigen Abfrage im Renderer. Mit T6 lägen Notizen technisch im Spielerfenster bereit.
+
+Lösung: `PlayerProjection` in `core` (ohne Qt). Hört auf das Modell und gibt nur `PlayerToken` mit fester Feldliste weiter (id, Position, Größe, Bild). Das Spielerfenster kennt nur die Projektion. Neue Felder erscheinen nie von selbst bei den Spielern.
+
+Einheiten (je ein Commit, je eine Freigabe):
+1. Fundament: Modell und Projektion in `core`, DM- und Spielerfenster in `ui_dm`/`ui_player`, Start über `.venv\Scripts\python -m dnd_tool` (K5, K6, B1, K2)
+2. Prototyp löschen (eigener Commit)
+3. Karte öffnen per Dialog, PNG, JPG, WebP (K1)
+4. Grid über zwei Eckpunkte, Overlay ein- und ausblendbar (K3, K4)
+5. Token anlegen und löschen, Größe in Feldern, eigenes Bild, Snap (T1, T2, T3, T5)
+6. Fog-Pinsel, Fog-Maske ebenfalls über die Projektion (F1)
+7. Szene speichern und laden in `storage` (K7)
+8. Leistungstest 14 Tokens, Probesession (Abnahme M1a)
+
+Einheit 1 im Detail:
+- `core`: `Scene`, `Token`, Ereignisse. `PlayerProjection` filtert auf sichtbare Tokens, gibt `PlayerToken` aus
+- `ui_player`: Spieler-Renderer kennt nur `PlayerProjection`. Spielerfenster mit Vollbild auf zweitem Bildschirm, Fenstermodus, Esc
+- `ui_dm`: DM-Renderer und DM-Fenster, Token verschieben, H schaltet Sichtbarkeit
+- Tests: `core` ohne Qt (Ereignisse, Filter, verstecktes Token erzeugt kein Spieler-Ereignis), Whitelist-Test (`PlayerToken` hat genau die erlaubten Felder), UI offscreen (Prototyp-Tests übernommen)
+- Karte bis Einheit 3 per Kommandozeilenargument oder erste Datei in `assets/`
+
+Offene Entscheidung (wird E-038): Wo liegt gemeinsamer UI-Code (Kamera, Token-Grafik)?
+- (a) Empfehlung: in `ui_player`. `ui_dm` darf `ui_player` importieren, umgekehrt nie. Kein neues Modul
+- (b) neues Modul `ui_common`. Sauberer getrennt, aber ein Modul mehr und ein Ort, an dem DM-Code unbemerkt in den gemeinsamen Teil rutschen kann
+
+Größtes Risiko: Zeit. Acht Einheiten in ca. fünf Wochen ohne Stundenangabe (Q-01). [Wahrscheinlich] F1 und K3 sind am aufwendigsten. Wird es knapp: T1 (Custom-Bild) nach M1b, bis dahin farbige Kreise.
+Alternative: ohne Projektion, Filter im Renderer wie im Prototyp. Weniger Code, aber der Informationsschutz hängt an Disziplin statt an der Struktur. Empfehlung: Projektion.
+
+Wartet auf Emil: Ergebnis der Prüfung in frischer Sitzung, danach Freigaben im Chat: Start Phase 1, Reihenfolge der Einheiten, (a) oder (b), Einheit 1
+- Nächster Schritt Claude: Befunde der Prüfung bewerten
+
+## Aktueller Stand (2026-11-14, Plan Phase 1, M1a, freigegeben)
+- Prüfung in frischer Sitzung durchgeführt (Befunde H1 bis H3, M1 bis M5, N1 bis N3, Datei `C:\Users\mrfeu\.claude\plans\lies-claude-md-architektur-md-entscheidu-buzzing-lark.md`). Bewertung im Chat
+- Freigaben Emil im Chat: Phase 1 gestartet, überarbeiteter Plan, `ui_common` nur für die Kamera (E-038), Token unter Fog herausfiltern und Fog-Deckkraft-Regel (E-040). Dazu Snapshot-Projektion (E-039). Nachtrag in [[Architektur]]
+- Der Plan im Abschnitt davor ist damit überholt. Es gilt:
+
+Einheiten (je ein Commit, je eine Freigabe):
+- 1a `core`: Modell (`Scene`, `Token`), `project(scene) -> PlayerSnapshot` (frozen, kopierte Werte), Fog-Grundzustand "alles zugedeckt", alles auf-/zudecken. Tests ohne Qt inklusive Kennwort-Test "GEHEIM"
+- 1b `ui_common` (Kamera-Basis) und `ui_player`: Spieler-Renderer nur mit Snapshots, Abgleich über IDs, Vollbild und Fenstermodus, Esc. Import-Tests, Bestandsliste der Spieler-Szene
+- 1c `ui_dm` und Startpunkt `.venv\Scripts\python -m dnd_tool`: DM-Fenster, Token verschieben, Sichtbarkeit umschalten (K6, vorläufig Taste H, Kürzelsystem mit B2), alles auf-/zudecken (K5, K6, B1, K2)
+- 2 Prototyp löschen
+- 3 K1 Karte öffnen per Dialog (neue Karte vollständig zugedeckt, E-040)
+- 4 K3, K4 Grid
+- 5 T2, T3, T5 Tokens
+- 6 K7 Speichern und Laden mit Autosave (Autosave laut [[Architektur]], Persistenz)
+- 7 F1 Fog-Pinsel. Vorher Auflösung der Fog-Maske entscheiden (N3, nach Q-03)
+- 8 T1 Custom-Bild (Streichreserve, wandert bei Zeitnot nach M1b)
+- 9 Leistungstest 14 Tokens, Probesession (Abnahme M1a). Spielerkamera in M1a per Maus im Spielerfenster, B2 bleibt in M1b
+
+Größtes Risiko: Zeit, neun Einheiten bis ca. 17.12. ohne Stundenangabe (Q-01).
+Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
+
+- Wartet auf Emil: Freigabe Einheit 1a, Commit der Planungsdateien, Diff zur `CLAUDE.md` (Modulliste um `ui_common`), Q-03 bis ca. Anfang Dezember
+- Nächster Schritt Claude: Einheit 1a umsetzen nach Freigabe

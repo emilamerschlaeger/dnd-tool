@@ -16,6 +16,7 @@ Planungsordner: `docs/planung/`
 - `storage`: Speichern, Laden, Import, Anzeige-Profile. Nicht in `io` umbenennen, das überdeckt das Standardmodul.
 - `ui_dm`: DM-Fenster, Werkzeuge, Kürzel.
 - `ui_player`: Spielerfenster, Render-Whitelist, Anzeige-Einstellungen.
+- `ui_common`: nur Kamera-Basis (Zoom, Verschieben) für beide Fenster. Importiert weder `ui_dm`, `ui_player` noch Modelltypen aus `core` (E-038).
 
 ## Workflow pro Aufgabe
 1. Aufgabe der Roadmap zuordnen (Feature-ID). Ohne ID keine Umsetzung.
