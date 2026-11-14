@@ -13,17 +13,24 @@ Regeln (Prüfung in frischer Sitzung, M2, M4):
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import time
-from dataclasses import dataclass
+import zlib
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from dnd_tool.core.grid import Grid
-from dnd_tool.core.scene import TOKEN_SIZES, Scene, Token
+import numpy as np
 
-FORMAT_VERSION = 1
+from dnd_tool.core.grid import Grid
+from dnd_tool.core.scene import MASK_SCALE, TOKEN_SIZES, Scene, Token
+
+FORMAT_VERSION = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lädt weiter.
+READABLE_VERSIONS = {1, 2}
+FOG_ENCODING = "bits+zlib+base64"
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 
 # Vollständigkeit (Prüfung M1): Jedes Feld ist entweder gespeichert oder bewusst nicht.
@@ -54,6 +61,54 @@ class LoadedScene:
     scene: Scene
     map_path: Path
     map_file_size: int | None
+    warnings: list[str] = field(default_factory=list)  # z. B. kaputte Fog-Maske (E-045)
+
+
+# --- Fog-Maske (Format 2) ---
+
+
+def encode_fog(scene: Scene) -> dict[str, Any]:
+    """Maske auf Bits packen, komprimieren, als Text kodieren (eine Zeile in der JSON)."""
+    mask = scene.fog.mask_copy()
+    packed = np.packbits(mask, axis=None)
+    return {
+        "scale": MASK_SCALE,
+        "width": scene.fog.mask_width,
+        "height": scene.fog.mask_height,
+        "encoding": FOG_ENCODING,
+        "data": base64.b64encode(zlib.compress(packed.tobytes(), 9)).decode("ascii"),
+    }
+
+
+def decode_fog(fog_data: Any, scene: Scene) -> np.ndarray:
+    """Liest die Maske. Wirft ValueError bei jedem Fehler. Der Aufrufer lädt dann
+    vollständig zugedeckt (E-045), nie aufgedeckt."""
+    if not isinstance(fog_data, dict):
+        raise ValueError("Fog-Eintrag fehlt oder hat den falschen Typ.")
+    if fog_data.get("encoding") != FOG_ENCODING:
+        raise ValueError(f"Unbekannte Kodierung der Fog-Maske: {fog_data.get('encoding')!r}")
+    if fog_data.get("scale") != MASK_SCALE:
+        raise ValueError(
+            f"Fog-Maske hat Skalierung {fog_data.get('scale')!r}, erwartet {MASK_SCALE}."
+        )
+    width, height = fog_data.get("width"), fog_data.get("height")
+    if (width, height) != (scene.fog.mask_width, scene.fog.mask_height):
+        raise ValueError(
+            f"Fog-Maske hat {width!r} × {height!r} Punkte, zur Karte passen "
+            f"{scene.fog.mask_width} × {scene.fog.mask_height}."
+        )
+    data = fog_data.get("data")
+    if not isinstance(data, str):
+        raise ValueError("Fog-Maske: Daten fehlen.")
+    try:
+        raw = zlib.decompress(base64.b64decode(data, validate=True))
+    except (binascii.Error, zlib.error) as error:
+        raise ValueError(f"Fog-Maske ist beschädigt: {error}") from error
+    count = width * height
+    if len(raw) != (count + 7) // 8:  # Länge vor dem Entpacken prüfen (Risiko Bitverschiebung)
+        raise ValueError("Fog-Maske hat die falsche Länge.")
+    bits = np.unpackbits(np.frombuffer(raw, dtype=np.uint8), count=count)
+    return bits.reshape(height, width).astype(bool)
 
 
 # --- Pfade ---
@@ -97,8 +152,7 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         if grid is None
         else {"origin_x": grid.origin_x, "origin_y": grid.origin_y, "cell_size": grid.cell_size},
         "player_grid_visible": scene.player_grid_visible,
-        # Bis Format 2 (7a2): teilweise Maske wird als zugedeckt gespeichert (sichere Richtung)
-        "fog": {"all_covered": not scene.fog.all_revealed},
+        "fog": encode_fog(scene),
         "tokens": [
             {
                 "id": t.id,
@@ -172,8 +226,9 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
     if not isinstance(data, dict):
         raise ValueError("Keine Szenendatei.")
     version = data.get("format")
-    if version != FORMAT_VERSION:
+    if isinstance(version, bool) or version not in READABLE_VERSIONS:
         raise ValueError(f"Unbekannte Formatversion: {version!r}")
+    warnings: list[str] = []
 
     map_data = _require(data, "map", dict, "")
     reference = _require(map_data, "path", str, "map.")
@@ -199,9 +254,19 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         )
     scene.set_player_grid_visible(_require(data, "player_grid_visible", bool, ""))
 
-    fog_data = _require(data, "fog", dict, "")
-    if not _require(fog_data, "all_covered", bool, "fog."):
-        scene.reveal_all()
+    if version == 1:
+        fog_data = _require(data, "fog", dict, "")
+        if not _require(fog_data, "all_covered", bool, "fog."):
+            scene.reveal_all()
+    else:
+        try:
+            scene.fog.set_mask(decode_fog(data.get("fog"), scene))
+        except ValueError as error:
+            # Fehlende oder kaputte Maske: vollständig zugedeckt laden, nie aufgedeckt (E-045)
+            warnings.append(
+                f"{error} Die Szene wurde vollständig zugedeckt geladen, "
+                "Tokens und Grid sind erhalten."
+            )
 
     for index, token_data in enumerate(_require(data, "tokens", list, "")):
         where = f"tokens[{index}]."
@@ -228,7 +293,10 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.mark_saved()
     return LoadedScene(
-        scene=scene, map_path=resolve_map(reference, base_dir), map_file_size=file_size
+        scene=scene,
+        map_path=resolve_map(reference, base_dir),
+        map_file_size=file_size,
+        warnings=warnings,
     )
 
 

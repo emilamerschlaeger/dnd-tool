@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import dnd_tool.storage.scene_file as sf
@@ -85,7 +86,7 @@ def test_file_is_readable_and_stable(base, map_file):
     save_scene(full_scene(), map_file, file, base)
     text = file.read_text(encoding="utf-8")
     data = json.loads(text)
-    assert data["format"] == 1
+    assert data["format"] == 2  # seit 7a2 (Fog-Maske)
     assert data["map"]["path"] == "assets/Höhle der Goblins.jpg"  # relativ, mit /, Umlaut
     assert "Höhle" in text  # nicht als ö kodiert
     assert [t["id"] for t in data["tokens"]] == sorted(t["id"] for t in data["tokens"])
@@ -204,7 +205,7 @@ def broken(data_change):
 @pytest.mark.parametrize(
     "change",
     [
-        lambda d: d.update(format=2),
+        lambda d: d.update(format=3),  # unbekannte, neuere Version
         lambda d: d.pop("format"),
         lambda d: d.pop("tokens"),
         lambda d: d["map"].pop("width"),
@@ -321,3 +322,145 @@ def test_list_scenes(tmp_path, base, map_file):
         save_scene(full_scene(), map_file, sf.scene_file(scenes, name), base)
     (scenes / "leer").mkdir()
     assert sf.list_scenes(scenes) == ["Alpha", "beta"]
+
+
+# --- Format 2: Fog-Maske in scene.json (Einheit 7a2, E-045) ---
+
+
+def masked_scene(width=3201, height=2001) -> Scene:
+    """Breiten, die nicht durch 4 und die Maskenbreite nicht durch 8 teilbar sind."""
+    scene = Scene(width, height)
+    scene.set_grid(Grid(0.0, 0.0, 100.0))
+    scene.reveal_circle(400, 300, 150)
+    scene.reveal_circle(width - 3, height - 3, 40)  # Ecke unten rechts
+    scene.cover_circle(400, 300, 30)
+    t = scene.create_token(400, 400, "#d03030")
+    scene.set_visibility(t.id, True)
+    return scene
+
+
+def test_mask_roundtrip_is_exact(base, map_file):
+    scene = masked_scene()
+    assert scene.fog.mask_width % 8 != 0
+    file = base / "scene.json"
+    save_scene(scene, map_file, file, base)
+    loaded = load_scene(file, base)
+    assert loaded.warnings == []
+    assert np.array_equal(loaded.scene.fog.mask_copy(), scene.fog.mask_copy())
+    assert not loaded.scene.fog.is_covered(400, 200)
+    assert loaded.scene.fog.is_covered(400, 300)
+
+
+@pytest.mark.parametrize("size", [(4, 4), (5, 3), (33, 9), (64, 64), (1, 1)])
+def test_mask_roundtrip_small_sizes(base, map_file, size):
+    scene = Scene(*size)
+    rng = np.random.default_rng(7)
+    scene.fog.set_mask(rng.random((scene.fog.mask_height, scene.fog.mask_width)) < 0.5)
+    file = base / "scene.json"
+    save_scene(scene, map_file, file, base)
+    assert np.array_equal(load_scene(file, base).scene.fog.mask_copy(), scene.fog.mask_copy())
+
+
+def test_fog_entry_is_one_compact_line(base, map_file):
+    file = base / "scene.json"
+    save_scene(masked_scene(), map_file, file, base)
+    data = json.loads(file.read_text(encoding="utf-8"))
+    assert data["format"] == 2
+    fog = data["fog"]
+    assert fog["encoding"] == "bits+zlib+base64" and fog["scale"] == 4
+    assert len(fog["data"]) < 5000  # große gleiche Flächen komprimieren stark
+    assert "\n" not in fog["data"]
+
+
+def broken_fog(change):
+    data = json.loads((DATA / "scene_format2.json").read_text(encoding="utf-8"))
+    change(data["fog"]) if isinstance(data.get("fog"), dict) else None
+    return data
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda f: f.update(data="kein base64 !!!"),
+        lambda f: f.update(data="AAAA"),  # gültiges Base64, aber kein zlib
+        lambda f: f.update(
+            data=__import__("base64").b64encode(__import__("zlib").compress(b"\xff")).decode()
+        ),
+        lambda f: f.update(scale=2),
+        lambda f: f.update(width=f["width"] + 1),
+        lambda f: f.update(height=0),
+        lambda f: f.update(encoding="png"),
+        lambda f: f.pop("data"),
+        lambda f: f.update(data=None),
+    ],
+)
+def test_broken_mask_loads_covered_with_warning(base, change):
+    file = base / "scene.json"
+    file.write_text(json.dumps(broken_fog(change)), encoding="utf-8")
+    loaded = load_scene(file, base)
+    assert loaded.scene.fog.all_covered  # nie aufgedeckt (E-045)
+    assert len(loaded.warnings) == 1 and "zugedeckt" in loaded.warnings[0]
+    assert set(loaded.scene.tokens) == {"t1", "t2"}  # Tokens bleiben
+    assert loaded.scene.grid is not None  # Grid bleibt
+
+
+@pytest.mark.parametrize("fog", [None, "text", 5, []])
+def test_missing_fog_entry_loads_covered(base, fog):
+    data = json.loads((DATA / "scene_format2.json").read_text(encoding="utf-8"))
+    if fog is None:
+        data.pop("fog")
+    else:
+        data["fog"] = fog
+    file = base / "scene.json"
+    file.write_text(json.dumps(data), encoding="utf-8")
+    loaded = load_scene(file, base)
+    assert loaded.scene.fog.all_covered and loaded.warnings
+
+
+def test_format2_example_file_always_loads(base):
+    loaded = load_scene(DATA / "scene_format2.json", base)
+    assert loaded.warnings == []
+    fog = loaded.scene.fog
+    assert not fog.all_covered and not fog.all_revealed
+    assert not fog.is_covered(400, 300)  # aufgedeckter Kreis um (400, 300)
+    assert fog.is_covered(2000, 1500)
+    assert set(loaded.scene.tokens) == {"t1", "t2"}
+
+
+def test_format1_still_loads_without_warning(base):
+    loaded = load_scene(DATA / "scene_format1.json", base)
+    assert loaded.warnings == [] and loaded.scene.fog.all_revealed
+
+
+def test_secret_with_partial_mask_roundtrip(base, map_file):
+    scene = masked_scene()
+    scene.add_token(Token(SECRET, 410, 310, SECRET, visible_to_players=False))
+    scene.add_token(Token(f"{SECRET}-2", 2000, 1500, SECRET))  # sichtbar, aber unter Fog
+    file = base / "scene.json"
+    save_scene(scene, map_file, file, base)
+    loaded = load_scene(file, base).scene
+    loaded.release_to_players()
+    snap = project(loaded)
+    assert all(SECRET not in t.id for t in snap.tokens)
+    assert all(SECRET not in t.color for t in snap.tokens)
+
+
+def test_large_mask_save_and_load_speed(base, map_file):
+    import time
+
+    scene = Scene(8000, 8000)
+    for i in range(30):
+        scene.reveal_circle(300 + 250 * i, 300 + 200 * i, 350)
+    file = base / "scene.json"
+    start = time.perf_counter()
+    save_scene(scene, map_file, file, base)
+    saved_ms = (time.perf_counter() - start) * 1000
+    start = time.perf_counter()
+    loaded = load_scene(file, base)
+    loaded_ms = (time.perf_counter() - start) * 1000
+    print(
+        f"Maske 2000 × 2000: Speichern {saved_ms:.0f} ms, Laden {loaded_ms:.0f} ms, "
+        f"Datei {file.stat().st_size / 1024:.0f} KB"
+    )
+    assert np.array_equal(loaded.scene.fog.mask_copy(), scene.fog.mask_copy())
+    assert saved_ms < 500 and loaded_ms < 500

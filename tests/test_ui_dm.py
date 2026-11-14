@@ -1200,3 +1200,37 @@ def test_tests_never_use_real_repo_folder(app):
     assert app.base_dir != real_repo
     assert default_base_dir() != real_repo
     assert real_repo not in app.scenes_dir.parents
+
+
+# --- Format 2 über die App (Einheit 7a2) ---
+
+
+def test_partial_mask_survives_save_load_and_autosave(k7, monkeypatch):
+    k7.scene.cover_all()
+    k7.scene.reveal_circle(120, 80, 30)
+    expected = k7.scene.fog.mask_copy()
+    k7.dm_window.action_save.trigger()
+    k7.load("Hinterhalt")
+    assert (k7.scene.fog.mask_copy() == expected).all()
+    k7.scene.reveal_circle(300, 200, 20)
+    expected = k7.scene.fog.mask_copy()
+    k7.autosave_tick()
+    make_newer(autosave_path(k7, "Hinterhalt"), k7.scenes_dir / "Hinterhalt" / "scene.json")
+    monkeypatch.setattr(k7.dm_window, "ask_restore", lambda when, name: True)
+    k7.load("Hinterhalt")
+    assert (k7.scene.fog.mask_copy() == expected).all()
+
+
+def test_broken_mask_warns_in_dm_window_and_stays_covered(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    file = k7.scenes_dir / "Hinterhalt" / "scene.json"
+    data = json.loads(file.read_text(encoding="utf-8"))
+    data["fog"]["data"] = "kaputt"
+    file.write_text(json.dumps(data), encoding="utf-8")
+    warnings = []
+    monkeypatch.setattr(k7.dm_window, "show_warning", lambda t, m: warnings.append(m))
+    k7.load("Hinterhalt")
+    assert warnings and "zugedeckt" in warnings[0]
+    assert k7.scene.fog.all_covered
+    k7.dm_window.action_release.trigger()
+    assert k7.player_renderer.covered and k7.player_renderer.items == {}

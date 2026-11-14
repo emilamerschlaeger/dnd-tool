@@ -268,9 +268,9 @@ class App:
                 f"Die Karte hat {pixmap.width()} × {pixmap.height()} px, gespeichert waren "
                 f"{scene.map_width} × {scene.map_height} px. Laden abgebrochen."
             )
-        warning = None
+        warnings = list(loaded.warnings)  # z. B. kaputte Fog-Maske (E-045)
         if loaded.map_file_size is not None and map_path.stat().st_size != loaded.map_file_size:
-            warning = (
+            warnings.append(
                 "Die Kartendatei hat eine andere Größe als beim Speichern. "
                 "Ist es noch dieselbe Karte?"
             )
@@ -289,8 +289,8 @@ class App:
         if moved:
             text += " Neuer Kartenort wird beim nächsten Speichern übernommen."
         self.dm_window.statusBar().showMessage(text)
-        if warning:
-            self.dm_window.show_warning("Szene laden", warning)
+        if warnings:
+            self.dm_window.show_warning("Szene laden", "\n\n".join(warnings))
 
     # --- Fenster ---
 

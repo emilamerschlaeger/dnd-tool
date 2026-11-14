@@ -518,3 +518,15 @@ Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske brauc
 - Tests: `tests/test_fog.py` (17 neu): Maskengröße, Kreis auf/zu, Version nur bei echter Änderung, Rand der Karte, Bytes vergleich- und hashbar, vom Modell gelöst, gesperrte Szene, Tokens am Fog-Rand, Kennwort-Test, Spielerfenster schwarz bei teilweiser Maske. Leistung: großer Pinsel auf 8000 × 8000 px 2,9 ms pro Tupfer inklusive `project()`. 312 Tests grün, ruff ohne Fehler
 - Kein Praxischeck, weil es noch keine Bedienung für den Pinsel gibt
 - Freigabe Emil im Chat (2026-11-14): beide Commits, danach Plan 7a2
+
+## Aktueller Stand (2026-11-14, Einheit 7a2 Format 2 umgesetzt)
+- Freigabe Emil im Chat: Plan 7a2
+- Umgesetzt in `storage/scene_file.py`: Format 2. Fog als ein Eintrag in `scene.json` (`scale`, `width`, `height`, `encoding` "bits+zlib+base64", `data`). Maske auf Bits gepackt, Länge vor dem Entpacken geprüft. Gespeichert wird immer Format 2, auch der Autosave. Format 1 lädt weiter, Format 3 und höher wird abgelehnt
+- Fehlende oder kaputte Maske (Base64, zlib, Länge, Skalierung, Maße, Kodierung): Szene lädt vollständig zugedeckt mit Warnung, Tokens und Grid bleiben (E-045). `LoadedScene.warnings`, das DM-Fenster zeigt sie nach dem Laden
+- Übergang aus 7a1 (teilweise Maske als zugedeckt gespeichert) entfällt
+- Beispieldatei `tests/data/scene_format2.json` mit teilweiser Maske eingecheckt
+- Tests: Rundweg exakt (auch Maskenbreiten nicht durch 8 teilbar, kleine Karten mit Zufallsmaske), kompakte Zeile, 9 Arten kaputter Masken und 4 Arten fehlender Fog-Einträge, Beispieldateien Format 1 und 2, Kennwort-Test mit teilweiser Maske, Autosave mit teilweiser Maske, Warnung im DM-Fenster. Maske 2000 × 2000: Speichern 10 ms, Laden 11 ms, Datei 6 KB. 338 Tests grün, ruff ohne Fehler
+- Befund: Die Shell hat erneut einen Backslash verschluckt (Zeilenumbruch mitten in einem String in `app.py`). Sofort bemerkt und korrigiert. Code wird ab jetzt nur noch mit Editor oder Skriptdatei geschrieben
+- Kein Praxischeck, weil es noch keinen Pinsel gibt. Speichern und Laden bestehender Szenen ohne Maske verhalten sich wie bisher
+- Wartet auf Emil: Commit, danach Plan 7b1 (Spielerbild in Kacheln)
+- Freigabe Emil im Chat (2026-11-14): Commit 7a2, danach Plan 7b1
