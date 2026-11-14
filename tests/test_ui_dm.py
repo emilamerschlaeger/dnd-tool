@@ -202,3 +202,94 @@ def test_ui_dm_does_not_import_ui_player(path: Path):
 def test_storage_imports_no_qt(path: Path):
     for name in imported_modules(path):
         assert not name.startswith(("PySide6", "PyQt", "shiboken")), f"{path.name}: {name}"
+
+
+# --- K1: Karte öffnen (Einheit 3) ---
+
+
+def write_map(tmp_path, name: str, size=(320, 200), color="darkGreen") -> Path:
+    image = QImage(*size, QImage.Format.Format_RGB32)
+    image.fill(QColor(color))
+    path = tmp_path / name
+    assert image.save(str(path)), f"Speichern fehlgeschlagen: {name}"
+    return path
+
+
+@pytest.mark.parametrize("name", ["karte.png", "karte.jpg", "karte.webp"])
+def test_k1_formats_load(qapp, tmp_path, name):
+    path = write_map(tmp_path, name)
+    a = App(path)
+    assert (a.scene.map_width, a.scene.map_height) == (320, 200)
+
+
+@pytest.mark.parametrize("name", ["neu.png", "neu.jpg", "neu.webp"])
+def test_open_map_switches_and_covers(app, tmp_path, name):
+    app.dm_window.action_reveal.trigger()
+    assert not app.player_renderer.covered
+    old_scene = app.scene
+    app.open_map(write_map(tmp_path, name))
+    assert app.scene is not old_scene
+    assert (app.scene.map_width, app.scene.map_height) == (320, 200)
+    # neue Karte vollständig zugedeckt, obwohl die alte aufgedeckt war (E-040)
+    assert app.player_renderer.covered
+    assert app.player_renderer.items == {}
+    assert app.player_window.scene() is app.player_renderer.scene
+    assert app.dm_window.view.scene() is app.dm_renderer.scene
+    assert app.dm_renderer.fog_shown
+
+
+def test_old_scene_cannot_reach_player_after_switch(app, tmp_path):
+    old_scene = app.scene
+    old_player = app.player_renderer
+    app.open_map(write_map(tmp_path, "neu.png"))
+    old_scene.reveal_all()
+    old_scene.set_visibility("blue", True)
+    assert app.player_renderer is not old_player
+    assert app.player_renderer.covered
+    assert app.player_renderer.items == {}
+
+
+def test_toolbar_acts_on_new_scene_after_switch(app, tmp_path):
+    app.open_map(write_map(tmp_path, "neu.png"))
+    app.dm_window.action_reveal.trigger()
+    assert not app.scene.fog.all_covered
+    assert set(app.player_renderer.items) == {"red"}
+    app.dm_renderer.items["blue"].setSelected(True)
+    app.dm_window.action_toggle.trigger()
+    assert "blue" in app.player_renderer.items
+
+
+def test_broken_map_keeps_old_and_reports(app, tmp_path, monkeypatch):
+    messages = []
+    monkeypatch.setattr(app.dm_window, "show_error", messages.append)
+    old_scene = app.scene
+    bad = tmp_path / "kaputt.webp"
+    bad.write_bytes(b"keine Bilddaten")
+    app.open_map_interactive(bad)
+    assert app.scene is old_scene
+    assert len(messages) == 1 and "kaputt.webp" in messages[0]
+
+
+def test_open_action_uses_dialog_path(app, tmp_path, monkeypatch):
+    import dnd_tool.ui_dm.window as dm_window_module
+
+    path = write_map(tmp_path, "dialog.png")
+    calls = []
+
+    def fake_dialog(parent, title, start, file_filter):
+        calls.append(file_filter)
+        return str(path), file_filter
+
+    monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", fake_dialog)
+    app.dm_window.action_open.trigger()
+    assert app.map_path == path
+    assert "*.webp" in calls[0] and "*.png" in calls[0] and "*.jpg" in calls[0]
+
+
+def test_cancelled_dialog_changes_nothing(app, monkeypatch):
+    import dnd_tool.ui_dm.window as dm_window_module
+
+    monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", lambda *a: ("", ""))
+    old_scene = app.scene
+    app.dm_window.action_open.trigger()
+    assert app.scene is old_scene

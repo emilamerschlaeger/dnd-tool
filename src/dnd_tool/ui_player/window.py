@@ -29,6 +29,14 @@ class PlayerWindow(CameraView):
         self.renderer = renderer
         self.setInteractive(False)
 
+    def set_renderer(self, renderer: PlayerRenderer) -> None:
+        """Neue Spieler-Szene nach Kartenwechsel (startet vollständig zugedeckt, E-040)."""
+        self.renderer = renderer
+        self.setScene(renderer.scene)
+
+    def fit_map(self) -> None:
+        self.fitInView(self.renderer.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
         if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
             self.showNormal()

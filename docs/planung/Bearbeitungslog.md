@@ -324,3 +324,15 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - README auf neuen Startpunkt und Bedienung umgestellt. Vermerk in [[Architektur]] (Nachtrag Szenenmodell)
 - Hinweis an Emil im Chat: Repo hat kein Remote, Festplattenausfall kostet Code und Historie. Backup ist eine offene Entscheidung von Emil
 - Nächster Schritt Claude: Plan Einheit 3 (K1 Karte öffnen per Dialog)
+
+## Aktueller Stand (2026-11-14, Einheit 3 K1 umgesetzt)
+- Freigaben Emil im Chat: Commit Einheit 2 (ee79532), Einheit 3
+- Umgesetzt: Knopf "Karte öffnen …" im DM-Fenster (Dateidialog ab `assets/`, Formate aus `storage.maps.IMAGE_SUFFIXES`). `App.open_map()` baut neue Szene (vollständig zugedeckt, E-040) und neue Renderer. Bei Ladefehler Meldung, alte Karte bleibt. `ui_dm` meldet nur den Pfad, kennt das Spielerfenster weiterhin nicht
+- Der Player-Callback ist an genau eine Szene und einen Renderer gebunden. Eine alte Szene erreicht das Spielerfenster nach dem Wechsel nicht mehr (Test)
+- Kartenbild bleibt außerhalb des Snapshots. Den Pfad bekommen die Spieler nie
+- Tests: PNG, JPG, WebP laden und wechseln, Zudecken nach Wechsel, alte Szene isoliert, Werkzeugleiste wirkt auf neue Szene, kaputte Datei, Dialog per Ersatzfunktion. 75 Tests grün, ruff ohne Fehler
+- Probelauf offscreen: Wechsel von Goblin Ambush auf Cragmaw Hideout (2800 × 1900) in 37 ms, danach zugedeckt
+- Offen: Qt lädt standardmäßig keine Bilder über 256 MB entpackt [Wahrscheinlich]. Prüfung, sobald Q-03 die größte Karte nennt
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-14): Punkt 1 (Wechsel, zugedeckt, eingepasst) und 3 (Abbrechen) bestanden. Punkt 2 nicht prüfbar, weil der Dialog nur Bildformate anbietet. Fehlerfall ist durch den automatischen Test abgedeckt
+- Emil hält eine Sicherheitsabfrage vor dem Kartenwechsel für sinnvoll. Steht nicht in [[Features und Integrationen]], Vorschlag im Chat
