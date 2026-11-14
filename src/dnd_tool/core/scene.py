@@ -95,15 +95,55 @@ class Scene:
         self.player_grid_visible = False  # Grid-Overlay im Spielerfenster (K4)
         self._listeners: list[Listener] = []
         self._next_token_number = 1
+        # Spielerfenster bleibt schwarz, bis ausdrücklich freigegeben (E-042, Prüfung H1).
+        # Standard ist bewusst False: Wer vergisst freizugeben, zeigt zu wenig, nie zu viel.
+        self.players_released = False
+        # Änderungszähler für "ungespeicherte Änderungen" (Prüfung H2) und Autosave (6b)
+        self.revision = 0
+        self.saved_revision = 0
 
     # --- Benachrichtigung ---
 
     def subscribe(self, listener: Listener) -> None:
         self._listeners.append(listener)
 
-    def _changed(self) -> None:
+    def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    def _changed(self) -> None:
+        """Inhalt geändert: Zähler erhöhen und benachrichtigen."""
+        self.revision += 1
+        self._notify()
+
+    # --- Freigabe und Speicherstand ---
+
+    def release_to_players(self) -> None:
+        """Spielerfenster zeigt ab jetzt die Spielersicht ("Szene zeigen", E-042).
+
+        Keine inhaltliche Änderung, deshalb kein neuer Speicherstand.
+        """
+        if self.players_released:
+            return
+        self.players_released = True
+        self._notify()
+
+    @property
+    def has_unsaved_changes(self) -> bool:
+        return self.revision != self.saved_revision
+
+    def mark_saved(self) -> None:
+        self.saved_revision = self.revision
+
+    @property
+    def next_token_number(self) -> int:
+        return self._next_token_number
+
+    def set_next_token_number(self, number: int) -> None:
+        """Für das Laden (K7): IDs neuer Tokens setzen nach dem gespeicherten Stand fort."""
+        if number < 1:
+            raise ValueError("Token-Zähler muss mindestens 1 sein.")
+        self._next_token_number = number
 
     # --- Tokens ---
 

@@ -50,6 +50,7 @@ class App:
         if pixmap.isNull():
             raise ValueError(f"Karte konnte nicht geladen werden: {map_path}")
         scene = Scene(pixmap.width(), pixmap.height())  # startet zugedeckt (E-040)
+        scene.release_to_players()  # neue Karte: ausdrücklich freigeben, Fog deckt ohnehin alles
         dm_renderer = DmRenderer(scene, pixmap)
         player_renderer = PlayerRenderer(pixmap)
 

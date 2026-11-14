@@ -59,9 +59,19 @@ def project(scene: Scene) -> PlayerSnapshot:
     """Erzeugt die Spielersicht aus der Szene.
 
     Gefiltert werden Tokens mit ``visible_to_players=False`` und Tokens, deren
-    Mittelpunkt unter Fog liegt (E-040).
+    Mittelpunkt unter Fog liegt (E-040). Solange die Szene nicht für die Spieler
+    freigegeben ist, ist die Sicht leer und zugedeckt (E-042).
     """
     fog = scene.fog
+    if not scene.players_released:
+        # Noch nicht freigegeben (E-042): leere, vollständig zugedeckte Spielersicht
+        return PlayerSnapshot(
+            map_width=int(scene.map_width),
+            map_height=int(scene.map_height),
+            tokens=(),
+            fog=PlayerFog(version=int(fog.version), all_covered=True),
+            grid=None,
+        )
     tokens = tuple(
         PlayerToken(
             id=str(t.id),

@@ -15,6 +15,7 @@ CORE_DIR = Path(__file__).resolve().parents[1] / "src" / "dnd_tool" / "core"
 
 def make_scene(reveal: bool = True) -> Scene:
     scene = Scene(3200, 2000)
+    scene.release_to_players()  # Spielersicht freigeben (E-042)
     scene.add_token(Token("red", 550, 550, "#d03030"))
     scene.add_token(Token("blue", 750, 550, "#3050d0", visible_to_players=False))
     if reveal:
@@ -177,6 +178,7 @@ def test_core_imports_no_qt(path: Path):
 
 def test_create_token_is_hidden_and_numbered():
     scene = Scene(400, 300)
+    scene.release_to_players()  # Spielersicht freigeben (E-042)
     a = scene.create_token(10, 20, "#d03030")
     b = scene.create_token(30, 40, "#3050d0", 2.0)
     assert (a.id, b.id) == ("t1", "t2")

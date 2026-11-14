@@ -441,3 +441,13 @@ Alternative: SQLite. Abgelehnt, weil JSON lesbar und per Git vergleichbar ist.
 - 6a1: Format, `players_released`, Änderungszähler, sicheres Schreiben, nur `core` und `storage`, Tests ohne Qt
 - 6a2: Bedienung im DM-Fenster (Speichern, Speichern unter, Laden, Szene zeigen, Abfragen beim Wechsel und Schließen), "Grid DM" nach dem Laden an, Praxischeck
 - Nächster Schritt Claude: 6a1 umsetzen
+
+## Aktueller Stand (2026-11-14, Einheit 6a1 umgesetzt)
+- Freigabe Emil im Chat: Commit der Planungsdateien zu Einheit 6, Commit 6a1
+- Umgesetzt: `Scene.players_released` (Standard False, `release_to_players()` benachrichtigt, keine inhaltliche Änderung), Änderungszähler (`revision`, `has_unsaved_changes`, `mark_saved()`), `next_token_number` und `set_next_token_number()`. `project()` liefert ohne Freigabe eine leere, zugedeckte Sicht. App gibt neue Karten ausdrücklich frei
+- `storage/scene_file.py`: Format 1, sicheres Schreiben (fsync, `os.replace`, 5 Versuche bei Sperre, alte Datei bleibt), Prüfung beim Laden mit nur `ValueError` nach außen, Laden über öffentliche Methoden von `Scene`, Vollständigkeitslisten für alle Felder
+- Eingecheckte Beispieldatei `tests/data/scene_format1.json` muss für immer laden
+- Befund: absolute Kartenpfade mit Laufwerksbuchstaben wurden beim Laden falsch zusammengesetzt. Vom Test gefunden, behoben
+- Vier Testvorbereitungen geben die Spielersicht jetzt ausdrücklich frei (Folge von H1)
+- 248 Tests grün, ruff ohne Fehler. Kein Praxischeck, weil ohne Bedienung
+- Nächster Schritt Claude: Plan 6a2 (Bedienung)

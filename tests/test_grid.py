@@ -105,6 +105,7 @@ def test_scene_set_grid_notifies():
 def test_player_grid_only_when_switched_on():
     """K4: Das Grid erreicht die Spieler nur über PlayerGrid und nur, wenn eingeschaltet."""
     scene = Scene(400, 300)
+    scene.release_to_players()  # Spielersicht freigeben (E-042)
     scene.set_player_grid_visible(True)
     assert project(scene).grid is None  # eingeschaltet, aber nicht kalibriert
     scene.set_grid(Grid(10, 20, 50))

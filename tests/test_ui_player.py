@@ -42,6 +42,7 @@ def pixmap(app):
 @pytest.fixture
 def scene():
     s = Scene(400, 300)
+    s.release_to_players()  # Spielersicht freigeben (E-042)
     s.add_token(Token("red", 100, 100, "#d03030"))
     s.add_token(Token("blue", 200, 100, "#3050d0", visible_to_players=False))
     return s

@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "map": {
+    "path": "assets/Höhle der Goblins.jpg",
+    "width": 3200,
+    "height": 2000,
+    "file_size": 948646
+  },
+  "grid": {
+    "origin_x": 0.0,
+    "origin_y": 0.0,
+    "cell_size": 100.0
+  },
+  "player_grid_visible": true,
+  "fog": {
+    "all_covered": false
+  },
+  "tokens": [
+    {
+      "id": "t1",
+      "x": 150.0,
+      "y": 250.0,
+      "color": "#d03030",
+      "visible_to_players": true,
+      "size_cells": 1.0
+    },
+    {
+      "id": "t2",
+      "x": 400.0,
+      "y": 300.0,
+      "color": "#3050d0",
+      "visible_to_players": false,
+      "size_cells": 2.0
+    }
+  ],
+  "next_token_number": 3
+}
