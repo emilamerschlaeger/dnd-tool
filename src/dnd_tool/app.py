@@ -18,65 +18,208 @@ from PySide6.QtWidgets import QApplication
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map
+from dnd_tool.storage.scene_file import (
+    list_scenes,
+    load_scene,
+    save_scene,
+    scene_file,
+)
 from dnd_tool.ui_dm.renderer import DmRenderer
-from dnd_tool.ui_dm.window import DmWindow
+from dnd_tool.ui_dm.window import DmWindow, UnsavedChoice
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow
 
 DM_WINDOW_FRACTION = 0.8
 
 
+def default_base_dir() -> Path:
+    """Repo-Root: Bezugsordner für Kartenpfade in Szenendateien (Prüfung M4)."""
+    return Path(__file__).resolve().parents[2]
+
+
 def default_assets_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "assets"
+    return default_base_dir() / "assets"
+
+
+def load_pixmap(map_path: Path) -> QPixmap:
+    pixmap = QPixmap(str(map_path))
+    if pixmap.isNull():
+        raise ValueError(f"Karte konnte nicht geladen werden: {map_path}")
+    return pixmap
 
 
 class App:
     """Hält Modell, Renderer und Fenster zusammen."""
 
-    def __init__(self, map_path: Path) -> None:
-        self.scene, self.dm_renderer, self.player_renderer = self._build(map_path)
+    def __init__(self, map_path: Path, base_dir: Path | None = None) -> None:
+        self.base_dir = base_dir or default_base_dir()
+        self.scenes_dir = self.base_dir / "szenen"
+        self.scene_name: str | None = None
+        pixmap = load_pixmap(map_path)
+        self.scene, self.dm_renderer, self.player_renderer = self._build(
+            self._new_scene(pixmap), pixmap
+        )
         self.map_path = map_path
         self.dm_window = DmWindow(
             self.dm_renderer,
             on_open_map=self.open_map_interactive,
-            start_dir=default_assets_dir(),
+            start_dir=self.base_dir / "assets",
             suffixes=IMAGE_SUFFIXES,
+            on_before_leave=self.confirm_leave,
+            on_save=self.save,
+            on_save_as=self.save_as,
+            on_load=self.load_interactive,
         )
         self.player_window = PlayerWindow(self.player_renderer)
+        self._update_title()
 
-    def _build(self, map_path: Path) -> tuple[Scene, DmRenderer, PlayerRenderer]:
-        """Neue Szene mit Renderern. Wirft ValueError, wenn die Karte nicht lädt."""
-        pixmap = QPixmap(str(map_path))
-        if pixmap.isNull():
-            raise ValueError(f"Karte konnte nicht geladen werden: {map_path}")
+    # --- Aufbau ---
+
+    @staticmethod
+    def _new_scene(pixmap: QPixmap) -> Scene:
         scene = Scene(pixmap.width(), pixmap.height())  # startet zugedeckt (E-040)
         scene.release_to_players()  # neue Karte: ausdrücklich freigeben, Fog deckt ohnehin alles
+        return scene
+
+    def _build(self, scene: Scene, pixmap: QPixmap) -> tuple[Scene, DmRenderer, PlayerRenderer]:
         dm_renderer = DmRenderer(scene, pixmap)
         player_renderer = PlayerRenderer(pixmap)
 
         # Einziger Weg zum Spielerfenster. Gebunden an genau diese Szene und diesen
-        # Renderer: Eine alte Szene erreicht nach einem Kartenwechsel nichts mehr.
+        # Renderer: Eine alte Szene erreicht nach einem Wechsel nichts mehr.
         def update_player() -> None:
             player_renderer.apply(project(scene))
 
         scene.subscribe(update_player)
+        scene.subscribe(lambda: self._update_title() if self.scene is scene else None)
         update_player()
         return scene, dm_renderer, player_renderer
 
-    def open_map(self, map_path: Path) -> None:
-        """Kartenwechsel (K1). Neue Szene, vollständig zugedeckt. Bei Fehler bleibt die alte."""
-        scene, dm_renderer, player_renderer = self._build(map_path)
+    def _attach(self, scene: Scene, pixmap: QPixmap, map_path: Path, name: str | None) -> None:
+        scene, dm_renderer, player_renderer = self._build(scene, pixmap)
         self.scene, self.dm_renderer, self.player_renderer = scene, dm_renderer, player_renderer
         self.map_path = map_path
+        self.scene_name = name
         self.player_window.set_renderer(player_renderer)
         self.dm_window.set_renderer(dm_renderer)
+        self._update_title()
         self.fit_maps()
+
+    def _update_title(self) -> None:
+        if hasattr(self, "dm_window"):
+            self.dm_window.show_scene_state(self.scene_name, self.scene.has_unsaved_changes)
+
+    # --- Karte wechseln (K1) ---
+
+    def open_map(self, map_path: Path) -> None:
+        """Kartenwechsel. Neue Szene, vollständig zugedeckt. Bei Fehler bleibt die alte."""
+        pixmap = load_pixmap(map_path)
+        self._attach(self._new_scene(pixmap), pixmap, map_path, None)
 
     def open_map_interactive(self, map_path: Path) -> None:
         try:
             self.open_map(map_path)
         except ValueError as error:
-            self.dm_window.show_error(str(error))
+            self.dm_window.show_error("Karte öffnen", str(error))
+
+    # --- Ungespeicherte Änderungen (Prüfung H2) ---
+
+    def confirm_leave(self) -> bool:
+        """True, wenn die aktuelle Szene verlassen werden darf."""
+        if not self.scene.has_unsaved_changes:
+            return True
+        choice = self.dm_window.ask_unsaved()
+        if choice is UnsavedChoice.SAVE:
+            return self.save()
+        return choice is UnsavedChoice.DISCARD
+
+    # --- Speichern (K7) ---
+
+    def _write(self, name: str) -> bool:
+        try:
+            save_scene(self.scene, self.map_path, scene_file(self.scenes_dir, name), self.base_dir)
+        except ValueError as error:
+            self.dm_window.show_error("Speichern", str(error))
+            return False
+        self.scene.mark_saved()
+        self.scene_name = name
+        self._update_title()
+        self.dm_window.statusBar().showMessage(f"Szene „{name}“ gespeichert.", 5000)
+        return True
+
+    def save(self) -> bool:
+        if self.scene_name is None:
+            return self.save_as()
+        return self._write(self.scene_name)
+
+    def save_as(self) -> bool:
+        suggestion = self.scene_name or self.map_path.stem
+        while True:
+            name = self.dm_window.ask_scene_name(suggestion)
+            if name is None:
+                return False
+            try:
+                file = scene_file(self.scenes_dir, name)
+            except ValueError as error:
+                self.dm_window.show_error("Speichern unter", str(error))
+                suggestion = name
+                continue
+            name = file.parent.name
+            break
+        if file.exists() and name != self.scene_name and not self.dm_window.confirm_overwrite(name):
+            return False
+        return self._write(name)
+
+    # --- Laden (K7, E-042) ---
+
+    def load_interactive(self) -> None:
+        names = list_scenes(self.scenes_dir)
+        if not names:
+            self.dm_window.show_error("Szene laden", "Es gibt noch keine gespeicherten Szenen.")
+            return
+        name = self.dm_window.choose_scene(names)
+        if name is None or not self.confirm_leave():
+            return
+        try:
+            self.load(name)
+        except ValueError as error:
+            self.dm_window.show_error("Szene laden", str(error))
+
+    def load(self, name: str) -> None:
+        """Lädt eine Szene. Spielerfenster bleibt gesperrt bis "Szene zeigen" (E-042)."""
+        loaded = load_scene(scene_file(self.scenes_dir, name), self.base_dir)
+        scene = loaded.scene
+        map_path = loaded.map_path
+        moved = False
+        if not map_path.is_file():
+            new_path = self.dm_window.ask_map_location(map_path.name)
+            if new_path is None:
+                raise ValueError(f"Karte nicht gefunden: {map_path}. Laden abgebrochen.")
+            map_path, moved = new_path, True
+        pixmap = load_pixmap(map_path)
+        if (pixmap.width(), pixmap.height()) != (scene.map_width, scene.map_height):
+            raise ValueError(
+                f"Die Karte hat {pixmap.width()} × {pixmap.height()} px, gespeichert waren "
+                f"{scene.map_width} × {scene.map_height} px. Laden abgebrochen."
+            )
+        warning = None
+        if loaded.map_file_size is not None and map_path.stat().st_size != loaded.map_file_size:
+            warning = (
+                "Die Kartendatei hat eine andere Größe als beim Speichern. "
+                "Ist es noch dieselbe Karte?"
+            )
+        self._attach(scene, pixmap, map_path, name)
+        if scene.grid is not None:
+            self.dm_renderer.set_grid_visible(True)
+            self.dm_window.refresh_actions()
+        text = "Szene geladen, für Spieler gesperrt. Prüfen, dann „Szene zeigen“."
+        if moved:
+            text += " Neuer Kartenort wird beim nächsten Speichern übernommen."
+        self.dm_window.statusBar().showMessage(text)
+        if warning:
+            self.dm_window.show_warning("Szene laden", warning)
+
+    # --- Fenster ---
 
     def show(self, app: QGuiApplication) -> bool:
         """Zeigt beide Fenster. Rückgabe True, wenn das Spielerfenster im Vollbild ist."""

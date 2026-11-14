@@ -451,3 +451,15 @@ Alternative: SQLite. Abgelehnt, weil JSON lesbar und per Git vergleichbar ist.
 - Vier Testvorbereitungen geben die Spielersicht jetzt ausdrücklich frei (Folge von H1)
 - 248 Tests grün, ruff ohne Fehler. Kein Praxischeck, weil ohne Bedienung
 - Nächster Schritt Claude: Plan 6a2 (Bedienung)
+
+## Aktueller Stand (2026-11-14, Einheit 6a2 umgesetzt)
+- Freigabe Emil im Chat: Plan 6a2 mit Namensfeld beim Speichern und Auswahlliste beim Laden
+- Umgesetzt: Knöpfe "Speichern" (Strg+S), "Speichern unter …", "Szene laden …", "Szene zeigen". Fenstertitel mit Szenenname und `*` bei ungespeicherten Änderungen
+- Abfrage "Speichern / Verwerfen / Abbrechen" (Standard Abbrechen) vor Kartenwechsel, Laden und Schließen, nur bei ungespeicherten Änderungen. Ersetzt die bisherige Ja/Nein-Abfrage aus dem Nachtrag K1 (Prüfung H2)
+- Laden: fehlende Karte fragt nach neuem Ort, andere Maße brechen ab, andere Dateigröße warnt. Danach Spielerfenster gesperrt, "Grid DM" an, Hinweis in der Statuszeile
+- `storage/scene_file.py`: `check_scene_name()` (Windows-Ordnerregeln), `scene_file()`, `list_scenes()`. `App` bekommt `base_dir` (Repo-Root) als Parameter
+- Befund: Die Bash-Umgebung macht in Heredocs aus doppelten Backslashes einfache. Betroffen waren zwei Zeichenketten in `scene_file.py` (Warnung von Python) und ein Test, der statt Backslash ein Steuerzeichen prüfte. Behoben, Tests laufen mit `-W error::SyntaxWarning`
+- Fünf Tests zur alten Ja/Nein-Abfrage auf das neue Verhalten umgeschrieben (geplante Verhaltensänderung)
+- 280 Tests grün, ruff ohne Fehler. README ergänzt
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 7 bestanden (Titel-Marker, Speichern mit Name, Abfrage beim Schließen, Laden gesperrt, Szene zeigen, ungültiger Name, Neustart). Commit freigegeben, Test-Szenen in szenen/ nicht mitcommittet

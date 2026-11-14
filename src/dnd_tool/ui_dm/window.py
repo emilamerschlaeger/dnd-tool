@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from enum import Enum
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -12,6 +13,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QContextMenuEvent,
     QKeyEvent,
+    QKeySequence,
     QMouseEvent,
 )
 from PySide6.QtWidgets import (
@@ -114,11 +116,17 @@ def image_filter(suffixes: Iterable[str]) -> str:
     return f"Bilder ({patterns})"
 
 
+class UnsavedChoice(Enum):
+    SAVE = "save"
+    DISCARD = "discard"
+    CANCEL = "cancel"
+
+
 class DmWindow(QMainWindow):
     """Hauptfenster des DM.
 
-    ``on_open_map`` bekommt den im Dialog gewählten Pfad (K1). Was danach mit
-    dem Spielerfenster passiert, entscheidet der Startpunkt, nicht ``ui_dm``.
+    Die Callbacks (Karte öffnen, Speichern, Laden, Verlassen prüfen) setzt der
+    Startpunkt. ``ui_dm`` kennt das Spielerfenster nicht.
     """
 
     def __init__(
@@ -127,11 +135,16 @@ class DmWindow(QMainWindow):
         on_open_map: Callable[[Path], None] | None = None,
         start_dir: Path | None = None,
         suffixes: Iterable[str] = (),
+        on_before_leave: Callable[[], bool] = lambda: True,
+        on_save: Callable[[], bool] | None = None,
+        on_save_as: Callable[[], bool] | None = None,
+        on_load: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
         self.renderer = renderer
         self._on_open_map = on_open_map
+        self._on_before_leave = on_before_leave
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
         self.view = DmView(
@@ -141,6 +154,22 @@ class DmWindow(QMainWindow):
 
         toolbar = self.addToolBar("Werkzeuge")
         toolbar.setMovable(False)
+        # K7: Speichern, Laden, Freigabe für die Spieler (E-042, E-043)
+        self.action_save = QAction("Speichern", self)
+        self.action_save.setShortcut(QKeySequence.StandardKey.Save)
+        self.action_save.setEnabled(on_save is not None)
+        if on_save is not None:
+            self.action_save.triggered.connect(lambda: on_save())
+        self.action_save_as = QAction("Speichern unter …", self)
+        self.action_save_as.setEnabled(on_save_as is not None)
+        if on_save_as is not None:
+            self.action_save_as.triggered.connect(lambda: on_save_as())
+        self.action_load = QAction("Szene laden …", self)
+        self.action_load.setEnabled(on_load is not None)
+        if on_load is not None:
+            self.action_load.triggered.connect(lambda: on_load())
+        self.action_release = QAction("Szene zeigen", self)
+        self.action_release.triggered.connect(self.release_scene)
         self.action_open = QAction("Karte öffnen …", self)
         self.action_open.triggered.connect(self.choose_map)
         self.action_open.setEnabled(on_open_map is not None)
@@ -162,6 +191,10 @@ class DmWindow(QMainWindow):
             lambda on: self.renderer.model.set_player_grid_visible(on)
         )
         for action in (
+            self.action_save,
+            self.action_save_as,
+            self.action_load,
+            self.action_release,
             self.action_open,
             self.action_grid,
             self.action_grid_dm,
@@ -174,7 +207,21 @@ class DmWindow(QMainWindow):
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
         self.last_calibration: Calibration | None = None
+        self.refresh_actions()
+
+    def refresh_actions(self) -> None:
         self._update_grid_actions()
+        self.action_release.setEnabled(not self.renderer.model.players_released)
+
+    def release_scene(self) -> None:
+        """Szene zeigen: Spieler sehen ab jetzt den Stand der Szene (E-042)."""
+        self.renderer.model.release_to_players()
+        self.refresh_actions()
+        self.statusBar().showMessage("Szene für Spieler freigegeben.", 5000)
+
+    def show_scene_state(self, name: str | None, unsaved: bool) -> None:
+        title = f"DM – {name}" if name else "DM – neue Szene"
+        self.setWindowTitle(title + (" *" if unsaved else ""))
 
     def _update_grid_actions(self) -> None:
         """Schalter nur nutzbar, wenn die Szene kalibriert ist. Zustand aus der Szene."""
@@ -196,7 +243,7 @@ class DmWindow(QMainWindow):
             self.statusBar().clearMessage()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
-        self._update_grid_actions()
+        self.refresh_actions()
 
     # --- Grid-Kalibrierung (K3) ---
 
@@ -271,23 +318,60 @@ class DmWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Karte öffnen", start, self._filter)
         if not path:
             return  # Abbruch im Dialog: keine Abfrage
-        if not self.confirm_leave_map():
+        if not self._on_before_leave():  # nur bei ungespeicherten Änderungen (Prüfung H2)
             return
         self._on_open_map(Path(path))
 
-    def confirm_leave_map(self) -> bool:
-        """Sicherheitsabfrage vor dem Kartenwechsel (Nachtrag K1). Standard ist "Nein"."""
+    # --- Dialoge (in Tests ersetzbar) ---
+
+    def ask_unsaved(self) -> UnsavedChoice:
+        """Speichern / Verwerfen / Abbrechen. Standard ist Abbrechen."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Ungespeicherte Änderungen")
+        box.setText("Die Szene hat ungespeicherte Änderungen. Fog und Tokens gehen sonst verloren.")
+        save = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is save:
+            return UnsavedChoice.SAVE
+        if clicked is discard:
+            return UnsavedChoice.DISCARD
+        return UnsavedChoice.CANCEL
+
+    def ask_scene_name(self, suggestion: str) -> str | None:
+        name, ok = QInputDialog.getText(self, "Speichern unter", "Name der Szene:", text=suggestion)
+        return name if ok else None
+
+    def confirm_overwrite(self, name: str) -> bool:
         answer = QMessageBox.question(
             self,
-            "Karte wechseln",
-            "Aktuelle Karte verlassen? Fog und Tokens gehen verloren.",
+            "Speichern unter",
+            f"Eine Szene „{name}“ gibt es schon. Überschreiben?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         return answer == QMessageBox.StandardButton.Yes
 
-    def show_error(self, message: str) -> None:
-        QMessageBox.warning(self, "Karte öffnen", message)
+    def choose_scene(self, names: list[str]) -> str | None:
+        name, ok = QInputDialog.getItem(self, "Szene laden", "Szene:", names, 0, False)
+        return name if ok else None
+
+    def ask_map_location(self, missing_name: str) -> Path | None:
+        start = str(self._start_dir) if self._start_dir else ""
+        path, _ = QFileDialog.getOpenFileName(
+            self, f"Karte nicht gefunden: {missing_name} – neuen Ort wählen", start, self._filter
+        )
+        return Path(path) if path else None
+
+    def show_error(self, title: str, message: str) -> None:
+        QMessageBox.warning(self, title, message)
+
+    def show_warning(self, title: str, message: str) -> None:
+        QMessageBox.information(self, title, message)
 
     # --- Tokens (T3, T2) ---
 
@@ -364,5 +448,8 @@ class DmWindow(QMainWindow):
         self.view.fitInView(self.renderer.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if not self._on_before_leave():  # Prüfung H2: nichts unbemerkt verlieren
+            event.ignore()
+            return
         QApplication.quit()
         super().closeEvent(event)

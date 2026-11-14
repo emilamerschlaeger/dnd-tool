@@ -1,6 +1,7 @@
 """Tests für ui_dm, storage.maps und den Startpunkt (Einheit 1c), offscreen."""
 
 import ast
+import json
 import os
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
 from dnd_tool.storage.maps import find_first_map  # noqa: E402
 from dnd_tool.ui_dm.renderer import DM_FOG_ALPHA, HIDDEN_OPACITY, DmRenderer  # noqa: E402
+from dnd_tool.ui_dm.window import UnsavedChoice  # noqa: E402
 
 SECRET = "GEHEIM"
 SRC = Path(__file__).resolve().parents[1] / "src" / "dnd_tool"
@@ -278,7 +280,7 @@ def test_toolbar_acts_on_new_scene_after_switch(app, tmp_path):
 
 def test_broken_map_keeps_old_and_reports(app, tmp_path, monkeypatch):
     messages = []
-    monkeypatch.setattr(app.dm_window, "show_error", messages.append)
+    monkeypatch.setattr(app.dm_window, "show_error", lambda title, msg: messages.append(msg))
     old_scene = app.scene
     bad = tmp_path / "kaputt.webp"
     bad.write_bytes(b"keine Bilddaten")
@@ -298,7 +300,7 @@ def test_open_action_uses_dialog_path(app, tmp_path, monkeypatch):
         return str(path), file_filter
 
     monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", fake_dialog)
-    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: True)
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
     app.dm_window.action_open.trigger()
     assert app.map_path == path
     assert "*.webp" in calls[0] and "*.png" in calls[0] and "*.jpg" in calls[0]
@@ -309,45 +311,96 @@ def test_cancelled_dialog_changes_nothing_and_asks_nothing(app, monkeypatch):
 
     asked = []
     monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", lambda *a: ("", ""))
-    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: asked.append(1) or True)
+    monkeypatch.setattr(
+        app.dm_window, "ask_unsaved", lambda: asked.append(1) or UnsavedChoice.DISCARD
+    )
     old_scene = app.scene
     app.dm_window.action_open.trigger()
     assert app.scene is old_scene
     assert asked == []
 
 
-# --- Nachtrag K1: Sicherheitsabfrage ---
+# --- Abfrage bei ungespeicherten Änderungen (Nachtrag K1/K7, Prüfung H2) ---
 
 
-def test_confirm_no_keeps_everything(app, tmp_path, monkeypatch):
+def open_via_dialog(app, monkeypatch, path):
     import dnd_tool.ui_dm.window as dm_window_module
 
-    path = write_map(tmp_path, "neu.png")
     monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", lambda *a: (str(path), ""))
-    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: False)
+    app.dm_window.action_open.trigger()
+
+
+def test_cancel_keeps_everything(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.CANCEL)
     app.dm_window.action_reveal.trigger()
     app.dm_renderer.items["red"].setPos(111, 99)
     old_scene, old_path = app.scene, app.map_path
-    app.dm_window.action_open.trigger()
+    open_via_dialog(app, monkeypatch, write_map(tmp_path, "neu.png"))
     assert app.scene is old_scene
     assert app.map_path == old_path
     assert not app.player_renderer.covered
     assert (app.scene.tokens["red"].x, app.scene.tokens["red"].y) == (111, 99)
 
 
-def test_confirm_dialog_defaults_to_no(app, monkeypatch):
-    import dnd_tool.ui_dm.window as dm_window_module
+def test_no_question_without_unsaved_changes(map_path, tmp_path, monkeypatch):
+    a = App(map_path, base_dir=tmp_path)
+    monkeypatch.setattr(a.dm_window, "ask_unsaved", lambda: pytest.fail("darf nicht fragen"))
+    open_via_dialog(a, monkeypatch, write_map(tmp_path, "neu.png"))
+    assert a.map_path.name == "neu.png"
+
+
+def test_save_choice_saves_then_switches(app, tmp_path, monkeypatch):
+    app.base_dir = tmp_path
+    app.scenes_dir = tmp_path / "szenen"
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.SAVE)
+    monkeypatch.setattr(app.dm_window, "ask_scene_name", lambda s: "Vorher")
+    open_via_dialog(app, monkeypatch, write_map(tmp_path, "neu.png"))
+    assert (tmp_path / "szenen" / "Vorher" / "scene.json").is_file()
+    assert app.map_path.name == "neu.png"
+
+
+def test_save_choice_cancelled_name_stays(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.SAVE)
+    monkeypatch.setattr(app.dm_window, "ask_scene_name", lambda s: None)
+    old_scene = app.scene
+    open_via_dialog(app, monkeypatch, write_map(tmp_path, "neu.png"))
+    assert app.scene is old_scene
+
+
+def test_unsaved_dialog_defaults_to_cancel(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
 
     seen = {}
 
-    def fake_question(parent, title, text, buttons, default):
-        seen.update(text=text, default=default)
-        return default  # Enter drücken = Standardknopf
+    def fake_exec(box):
+        seen["text"] = box.text()
+        seen["default"] = box.defaultButton().text()
+        seen["escape"] = box.escapeButton().text()
+        return 0  # kein Knopf gewählt (z. B. Fenster geschlossen)
 
-    monkeypatch.setattr(dm_window_module.QMessageBox, "question", fake_question)
-    assert app.dm_window.confirm_leave_map() is False
-    assert seen["default"] == dm_window_module.QMessageBox.StandardButton.No
-    assert "Fog und Tokens gehen verloren" in seen["text"]
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    assert app.dm_window.ask_unsaved() is UnsavedChoice.CANCEL
+    assert seen["default"] == "Abbrechen" and seen["escape"] == "Abbrechen"
+    assert "Fog und Tokens gehen sonst verloren" in seen["text"]
+
+
+def test_close_with_cancel_keeps_window(app, qapp, monkeypatch):
+    from PySide6.QtGui import QCloseEvent
+
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.CANCEL)
+    event = QCloseEvent()
+    app.dm_window.closeEvent(event)
+    assert not event.isAccepted()
+
+
+def test_close_without_changes_does_not_ask(map_path, tmp_path, monkeypatch):
+    from PySide6.QtGui import QCloseEvent
+
+    a = App(map_path, base_dir=tmp_path)
+    monkeypatch.setattr(a.dm_window, "ask_unsaved", lambda: pytest.fail("darf nicht fragen"))
+    event = QCloseEvent()
+    a.dm_window.closeEvent(event)
+    assert event.isAccepted()
 
 
 # --- K3: Grid-Kalibrierung im DM-Fenster (Einheit 4a) ---
@@ -748,3 +801,208 @@ def test_drop_on_same_cell_resets_graphic(snap_app):
     pos = snap_app.dm_renderer.items["red"].pos()
     assert (pos.x(), pos.y()) == (125, 125)
     assert not snap_app.dm_renderer.dragging
+
+
+# --- K7: Speichern und Laden über das DM-Fenster (Einheit 6a2) ---
+
+
+@pytest.fixture
+def k7(tmp_path, monkeypatch, qapp):
+    """App mit eigenem Basisordner: Karte unter assets/, Szenen unter szenen/."""
+    base = tmp_path / "repo"
+    (base / "assets").mkdir(parents=True)
+    path = write_map(base / "assets", "karte.png", size=(400, 300))
+    a = App(path, base_dir=base)
+    from dnd_tool.core.grid import Grid
+
+    a.scene.set_grid(Grid(0, 0, 50))
+    a.dm_window.refresh_actions()
+    a.scene.reveal_all()
+    t = a.scene.create_token(120, 80, "#d03030")
+    a.scene.set_visibility(t.id, True)
+    a.scene.create_token(220, 180, "#3050d0")  # versteckt
+    a.scene.set_player_grid_visible(True)
+    names = iter(["Hinterhalt"])
+    monkeypatch.setattr(a.dm_window, "ask_scene_name", lambda s: next(names))
+    monkeypatch.setattr(a.dm_window, "show_warning", lambda t, m: None)
+    yield a
+    a.player_window.close()
+    a.dm_window.hide()
+
+
+def test_save_writes_scene_and_clears_marker(k7):
+    assert k7.dm_window.windowTitle().endswith("*")
+    k7.dm_window.action_save.trigger()
+    assert (k7.scenes_dir / "Hinterhalt" / "scene.json").is_file()
+    assert k7.scene_name == "Hinterhalt"
+    assert k7.dm_window.windowTitle() == "DM – Hinterhalt"
+    k7.scene.reveal_all()  # keine Änderung
+    assert not k7.dm_window.windowTitle().endswith("*")
+    k7.scene.cover_all()
+    assert k7.dm_window.windowTitle() == "DM – Hinterhalt *"
+
+
+def test_second_save_uses_same_name(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    monkeypatch.setattr(k7.dm_window, "ask_scene_name", lambda s: pytest.fail("fragt erneut"))
+    k7.scene.cover_all()
+    k7.dm_window.action_save.trigger()
+    assert not k7.scene.has_unsaved_changes
+
+
+def test_load_restores_state_but_locks_players(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    saved = state_of(k7.scene)
+    k7.scene.cover_all()
+    monkeypatch.setattr(k7.dm_window, "choose_scene", lambda names: names[0])
+    monkeypatch.setattr(k7.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
+    k7.dm_window.action_load.trigger()
+    assert state_of(k7.scene) == saved
+    # gesperrt (E-042): schwarz, keine Tokens, kein Grid
+    assert k7.player_renderer.covered
+    assert k7.player_renderer.items == {}
+    assert not k7.player_renderer.grid_shown
+    assert k7.dm_window.action_release.isEnabled()
+    assert "gesperrt" in k7.dm_window.statusBar().currentMessage()
+    assert k7.dm_renderer.grid_shown and k7.dm_window.action_grid_dm.isChecked()
+    # Szene zeigen
+    k7.dm_window.action_release.trigger()
+    assert not k7.player_renderer.covered
+    assert set(k7.player_renderer.items) == {"t1"}
+    assert k7.player_renderer.grid_shown
+    assert not k7.dm_window.action_release.isEnabled()
+    assert not k7.scene.has_unsaved_changes
+
+
+def state_of(scene):
+    return (
+        scene.grid,
+        scene.player_grid_visible,
+        scene.fog.all_covered,
+        sorted(
+            (t.id, t.x, t.y, t.color, t.visible_to_players, t.size_cells)
+            for t in scene.tokens.values()
+        ),
+    )
+
+
+def test_secret_through_save_load_release(k7, monkeypatch):
+    k7.scene.add_token(Token(SECRET, 60, 60, "#123456", visible_to_players=False))
+    k7.dm_window.action_save.trigger()
+    monkeypatch.setattr(k7.dm_window, "choose_scene", lambda names: names[0])
+    k7.dm_window.action_load.trigger()
+    assert SECRET in k7.dm_renderer.items
+    k7.dm_window.action_release.trigger()
+    assert SECRET not in k7.player_renderer.items
+    colors = {i.brush().color().name() for i in k7.player_renderer.items.values()}
+    assert "#123456" not in colors
+
+
+def test_save_as_existing_other_scene_asks(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    names = iter(["Andere", "Hinterhalt"])
+    monkeypatch.setattr(k7.dm_window, "ask_scene_name", lambda s: next(names))
+    k7.dm_window.action_save_as.trigger()  # neue Szene "Andere"
+    asked = []
+    monkeypatch.setattr(k7.dm_window, "confirm_overwrite", lambda n: asked.append(n) or False)
+    k7.scene.cover_all()
+    assert not k7.save_as()  # "Hinterhalt" gibt es schon, abgelehnt
+    assert asked == ["Hinterhalt"]
+    assert k7.scene_name == "Andere"
+    assert k7.scene.has_unsaved_changes
+
+
+def test_invalid_name_is_rejected_and_asked_again(k7, monkeypatch):
+    names = iter(["Höhle?", "CON", "Höhle"])
+    errors = []
+    monkeypatch.setattr(k7.dm_window, "ask_scene_name", lambda s: next(names))
+    monkeypatch.setattr(k7.dm_window, "show_error", lambda t, m: errors.append(m))
+    assert k7.save_as()
+    assert len(errors) == 2
+    assert (k7.scenes_dir / "Höhle" / "scene.json").is_file()
+
+
+def test_save_failure_reports_and_stays_unsaved(k7, monkeypatch):
+    import dnd_tool.storage.scene_file as sf
+
+    errors = []
+    monkeypatch.setattr(k7.dm_window, "show_error", lambda t, m: errors.append(m))
+
+    def locked(src, dst):
+        raise PermissionError("gesperrt")
+
+    monkeypatch.setattr(sf.os, "replace", locked)
+    monkeypatch.setattr(sf, "REPLACE_DELAY_S", 0)
+    assert not k7.save()
+    assert errors and "Speichern fehlgeschlagen" in errors[0]
+    assert k7.scene.has_unsaved_changes
+    assert k7.scene_name is None
+
+
+def test_load_without_scenes_reports(k7, monkeypatch):
+    errors = []
+    monkeypatch.setattr(k7.dm_window, "show_error", lambda t, m: errors.append(m))
+    monkeypatch.setattr(k7.dm_window, "choose_scene", lambda n: pytest.fail("keine Auswahl"))
+    k7.dm_window.action_load.trigger()
+    assert errors == ["Es gibt noch keine gespeicherten Szenen."]
+
+
+def test_load_cancel_in_list_changes_nothing(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    old = k7.scene
+    monkeypatch.setattr(k7.dm_window, "choose_scene", lambda n: None)
+    k7.dm_window.action_load.trigger()
+    assert k7.scene is old
+
+
+def test_load_missing_map_asks_for_new_location(k7, monkeypatch, tmp_path):
+    k7.dm_window.action_save.trigger()
+    moved = tmp_path / "verschoben.png"
+    k7.map_path.rename(moved)
+    asked = []
+    monkeypatch.setattr(k7.dm_window, "ask_map_location", lambda name: asked.append(name) or moved)
+    k7.load("Hinterhalt")
+    assert asked == ["karte.png"]
+    assert k7.map_path == moved
+    assert "Neuer Kartenort" in k7.dm_window.statusBar().currentMessage()
+    k7.dm_window.action_save.trigger()
+    data = json.loads((k7.scenes_dir / "Hinterhalt" / "scene.json").read_text(encoding="utf-8"))
+    assert data["map"]["path"].endswith("verschoben.png")
+
+
+def test_load_missing_map_cancelled(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    k7.map_path.unlink()
+    old = k7.scene
+    monkeypatch.setattr(k7.dm_window, "ask_map_location", lambda name: None)
+    with pytest.raises(ValueError, match="nicht gefunden"):
+        k7.load("Hinterhalt")
+    assert k7.scene is old
+
+
+def test_load_map_with_other_dimensions_is_rejected(k7):
+    k7.dm_window.action_save.trigger()
+    write_map(k7.map_path.parent, k7.map_path.name, size=(500, 300))
+    old = k7.scene
+    with pytest.raises(ValueError, match="500 × 300"):
+        k7.load("Hinterhalt")
+    assert k7.scene is old
+
+
+def test_load_map_with_other_file_size_warns(k7, monkeypatch):
+    k7.dm_window.action_save.trigger()
+    write_map(k7.map_path.parent, k7.map_path.name, size=(400, 300), color="red")
+    warnings = []
+    monkeypatch.setattr(k7.dm_window, "show_warning", lambda t, m: warnings.append(m))
+    k7.load("Hinterhalt")
+    assert warnings and "andere Größe" in warnings[0]
+    assert k7.scene_name == "Hinterhalt"
+
+
+def test_new_map_is_released_and_unnamed(k7, tmp_path):
+    k7.dm_window.action_save.trigger()
+    k7.open_map(write_map(tmp_path, "neu.png"))
+    assert k7.scene_name is None
+    assert k7.scene.players_released
+    assert not k7.dm_window.action_release.isEnabled()
+    assert k7.dm_window.windowTitle() == "DM – neue Szene"

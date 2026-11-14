@@ -242,3 +242,40 @@ def load_scene(file: Path, base_dir: Path) -> LoadedScene:
         raise
     except (OSError, TypeError, KeyError, AttributeError) as error:
         raise ValueError(f"Szene konnte nicht geladen werden ({file.name}): {error}") from error
+
+
+# --- Szenenordner (E-043) ---
+
+SCENE_FILE_NAME = "scene.json"
+_FORBIDDEN_NAME_CHARS = set(r'<>:"/\|?*')
+_RESERVED_NAMES = (
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+
+def check_scene_name(name: str) -> str:
+    """Prüft einen Szenennamen als Windows-Ordnernamen. Gibt ihn bereinigt zurück."""
+    cleaned = name.strip()
+    if not cleaned:
+        raise ValueError("Der Name ist leer.")
+    if any(c in _FORBIDDEN_NAME_CHARS or ord(c) < 32 for c in cleaned):
+        raise ValueError(r'Der Name darf keines dieser Zeichen enthalten: < > : " / \ | ? *')
+    if cleaned.endswith(".") or cleaned.upper().split(".")[0] in _RESERVED_NAMES:
+        raise ValueError(f"Windows erlaubt diesen Namen nicht: {cleaned}")
+    return cleaned
+
+
+def scene_file(scenes_dir: Path, name: str) -> Path:
+    return scenes_dir / check_scene_name(name) / SCENE_FILE_NAME
+
+
+def list_scenes(scenes_dir: Path) -> list[str]:
+    """Namen aller gespeicherten Szenen, alphabetisch."""
+    if not scenes_dir.is_dir():
+        return []
+    return sorted(
+        (p.name for p in scenes_dir.iterdir() if (p / SCENE_FILE_NAME).is_file()),
+        key=str.casefold,
+    )

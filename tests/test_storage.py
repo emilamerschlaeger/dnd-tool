@@ -296,3 +296,28 @@ def test_serialization_error_leaves_no_file(base, map_file):
         save_scene(scene, map_file, file, base)
     assert not file.exists()
     assert not (base / "scene.json.tmp").exists()
+
+
+# --- Szenenordner (E-043) ---
+
+
+@pytest.mark.parametrize(
+    "name", ["", "  ", "a/b", r"a\b", "Höhle?", "x:y", 'Zitat"', "CON", "lpt1", "Punkt.", "a\tb"]
+)
+def test_invalid_scene_names(name):
+    with pytest.raises(ValueError):
+        sf.check_scene_name(name)
+
+
+def test_valid_scene_name_is_trimmed(tmp_path):
+    assert sf.check_scene_name("  Goblin-Hinterhalt 1 ") == "Goblin-Hinterhalt 1"
+    assert sf.scene_file(tmp_path, " Höhle ") == tmp_path / "Höhle" / "scene.json"
+
+
+def test_list_scenes(tmp_path, base, map_file):
+    assert sf.list_scenes(tmp_path / "fehlt") == []
+    scenes = tmp_path / "szenen"
+    for name in ["beta", "Alpha"]:
+        save_scene(full_scene(), map_file, sf.scene_file(scenes, name), base)
+    (scenes / "leer").mkdir()
+    assert sf.list_scenes(scenes) == ["Alpha", "beta"]
