@@ -297,3 +297,15 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Korrektur: Import-Tests lesen Dateien jetzt mit `utf-8-sig`, sonst brechen sie bei Dateien mit BOM ab
 - Offen für Einheit 7 (F1): Fog als Fläche reicht nur für "alles zu/auf". Beim Pinsel muss das Kartenbild an zugedeckten Stellen wirklich fehlen
 - Wartet auf Emil: Commit Einheit 1b, danach Plan Einheit 1c
+
+## Aktueller Stand (2026-11-14, Einheit 1c umgesetzt)
+- Freigaben Emil im Chat: Commit Einheit 1b (01eb91b), Einheit 1c mit Test-Tokens als Gerüst und Werkzeugleiste
+- Umgesetzt: `ui_dm/renderer.py` (`DmRenderer`, alle Tokens, versteckte halbtransparent, Fog im DM-Fenster halbtransparent), `ui_dm/window.py` (`DmWindow` mit Werkzeugleiste: Sichtbarkeit umschalten (H), Alles aufdecken, Alles zudecken. Schließen beendet die Anwendung), `storage/maps.py` (`find_first_map`), `app.py` und `__main__.py` (Start mit `.venv\Scripts\python -m dnd_tool [Kartenpfad]`)
+- Gerüst bis T3 (Einheit 5): zwei Test-Tokens beim Start (rot sichtbar, blau versteckt)
+- Beide Fenster passen die Karte beim Start einmal ein
+- Tests: `tests/test_ui_dm.py` (DM-Renderer, Ziehen, Werkzeugleiste, Taste H, Kennwort-Test über den ganzen Weg, Import-Regel `ui_dm` ohne `ui_player`, `storage` ohne Qt). 74 Tests grün, ruff ohne Fehler
+- Probelauf offscreen mit "LMoP 1-01 Goblin Ambush" (3200 × 2000): Start 55 ms, Spieler zugedeckt
+- Hinweis: Hilfsfunktion `imported_modules` steht jetzt in drei Testdateien. Zusammenlegen als eigener kleiner Schritt, wenn gewünscht
+- Wartet auf Emil: Praxistest Einheit 1c, Commit, danach Einheit 2 (Prototyp löschen)
+- Praxistest Emil im Chat (2026-11-14): Punkte 1 bis 7 bestanden (Vollbild auf Monitor, Fog, Aufdecken, Ziehen ohne Ruckeln, H und Knopf, Esc, Schließen, Fenstermodus ohne Monitor). Befund: Die Karte folgt einer Änderung der Fenstergröße nicht, soll es aber immer tun. Rückfrage zum genauen Verhalten im Chat
+- Commit Einheit 1c freigegeben (Emil im Chat, 2026-11-14)

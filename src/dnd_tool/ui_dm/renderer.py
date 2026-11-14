@@ -1,0 +1,103 @@
+"""DM-Renderer: zeigt das ganze Modell und meldet Bewegungen zurück ans Modell."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QGraphicsEllipseItem,
+    QGraphicsItem,
+    QGraphicsPixmapItem,
+    QGraphicsRectItem,
+    QGraphicsScene,
+)
+
+from dnd_tool.core.scene import Scene, Token
+
+Z_MAP = 0
+Z_TOKENS = 10
+Z_FOG = 100
+
+HIDDEN_OPACITY = 0.5
+# Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
+DM_FOG_ALPHA = 110
+
+
+class DmTokenItem(QGraphicsEllipseItem):
+    """Verschiebbares Token. Meldet jede Positionsänderung ans Modell."""
+
+    def __init__(self, token: Token, on_moved: Callable[[str, float, float], None]) -> None:
+        super().__init__()
+        self.token_id = token.id
+        self._on_moved = on_moved
+        self.setZValue(Z_TOKENS)
+        self.setFlags(
+            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+        self.update_from(token)
+
+    def update_from(self, token: Token) -> None:
+        r = token.diameter / 2
+        self.setRect(-r, -r, 2 * r, 2 * r)
+        self.setBrush(QBrush(QColor(token.color)))
+        self.setPen(QPen(QColor("black"), token.diameter * 0.03))
+        self.setOpacity(1.0 if token.visible_to_players else HIDDEN_OPACITY)
+        self.setPos(token.x, token.y)  # gleiche Position: Qt tut nichts
+
+    def itemChange(self, change, value):  # noqa: N802 (Qt-Name)
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            pos = self.pos()
+            self._on_moved(self.token_id, pos.x(), pos.y())
+        return super().itemChange(change, value)
+
+
+class DmRenderer:
+    """Hält die DM-Szene synchron mit dem Modell."""
+
+    def __init__(self, model: Scene, pixmap: QPixmap) -> None:
+        self.model = model
+        self.scene = QGraphicsScene()
+        self._map = QGraphicsPixmapItem(pixmap)
+        self._map.setZValue(Z_MAP)
+        self.scene.addItem(self._map)
+        rect = QRectF(
+            0,
+            0,
+            max(model.map_width, pixmap.width()),
+            max(model.map_height, pixmap.height()),
+        )
+        self.scene.setSceneRect(rect)
+        self._fog = QGraphicsRectItem(rect)
+        self._fog.setZValue(Z_FOG)
+        self._fog.setBrush(QBrush(QColor(0, 0, 0, DM_FOG_ALPHA)))
+        self._fog.setPen(Qt.PenStyle.NoPen)
+        self._fog.setAcceptedMouseButtons(Qt.MouseButton.NoButton)  # Tokens bleiben ziehbar
+        self.scene.addItem(self._fog)
+        self.items: dict[str, DmTokenItem] = {}
+        model.subscribe(self.sync)
+        self.sync()
+
+    @property
+    def fog_shown(self) -> bool:
+        return self._fog.isVisible()
+
+    def sync(self) -> None:
+        wanted = self.model.tokens
+        for token_id in [i for i in self.items if i not in wanted]:
+            self.scene.removeItem(self.items.pop(token_id))
+        for token_id, token in wanted.items():
+            item = self.items.get(token_id)
+            if item is None:
+                item = DmTokenItem(token, self.model.move_token)
+                self.scene.addItem(item)
+                self.items[token_id] = item
+            else:
+                item.update_from(token)
+        self._fog.setVisible(self.model.fog.all_covered)
+
+    def selected_ids(self) -> list[str]:
+        return [i.token_id for i in self.scene.selectedItems() if isinstance(i, DmTokenItem)]

@@ -1,0 +1,204 @@
+"""Tests für ui_dm, storage.maps und den Startpunkt (Einheit 1c), offscreen."""
+
+import ast
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPixmap  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem  # noqa: E402
+
+from dnd_tool.app import App, demo_tokens  # noqa: E402
+from dnd_tool.core.scene import Scene, Token  # noqa: E402
+from dnd_tool.storage.maps import find_first_map  # noqa: E402
+from dnd_tool.ui_dm.renderer import DM_FOG_ALPHA, HIDDEN_OPACITY, DmRenderer  # noqa: E402
+
+SECRET = "GEHEIM"
+SRC = Path(__file__).resolve().parents[1] / "src" / "dnd_tool"
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def map_path(qapp, tmp_path):
+    image = QImage(400, 300, QImage.Format.Format_RGB32)
+    image.fill(QColor("gray"))
+    path = tmp_path / "karte.png"
+    assert image.save(str(path))
+    return path
+
+
+@pytest.fixture
+def app(map_path):
+    a = App(map_path)
+    yield a
+    a.player_window.close()
+    a.dm_window.hide()
+
+
+# --- DM-Renderer ---
+
+
+def test_dm_scene_shows_all_tokens_and_map(qapp):
+    pm = QPixmap(400, 300)
+    model = Scene(400, 300)
+    for t in demo_tokens(400, 300):
+        model.add_token(t)
+    r = DmRenderer(model, pm)
+    assert set(r.items) == {"red", "blue"}
+    assert r.items["blue"].opacity() == HIDDEN_OPACITY
+    assert r.items["red"].opacity() == 1.0
+    maps = [i for i in r.scene.items() if isinstance(i, QGraphicsPixmapItem)]
+    assert len(maps) == 1 and maps[0].isVisible()
+
+
+def test_dm_fog_is_translucent_and_follows_model(qapp):
+    model = Scene(400, 300)
+    r = DmRenderer(model, QPixmap(400, 300))
+    assert r.fog_shown
+    assert DM_FOG_ALPHA < 255
+    model.reveal_all()
+    assert not r.fog_shown
+    model.cover_all()
+    assert r.fog_shown
+
+
+def test_dm_renderer_follows_model_changes(qapp):
+    model = Scene(400, 300)
+    r = DmRenderer(model, QPixmap(400, 300))
+    model.add_token(Token("x", 10, 10, "#00ff00"))
+    assert "x" in r.items
+    model.move_token("x", 40, 50)
+    pos = r.items["x"].pos()
+    assert (pos.x(), pos.y()) == (40, 50)
+
+
+# --- Zusammenspiel über den Startpunkt ---
+
+
+def test_app_starts_covered_for_players(app):
+    assert app.player_renderer.covered
+    assert app.player_renderer.items == {}
+    assert app.dm_renderer.fog_shown
+
+
+def test_drag_moves_model_and_player_token(app):
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["red"].setPos(123, 77)
+    assert (app.scene.tokens["red"].x, app.scene.tokens["red"].y) == (123, 77)
+    pos = app.player_renderer.items["red"].pos()
+    assert (pos.x(), pos.y()) == (123, 77)
+
+
+def test_moving_hidden_token_does_not_leak(app):
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["blue"].setPos(300, 200)
+    assert app.scene.tokens["blue"].x == 300
+    assert "blue" not in app.player_renderer.items
+
+
+def test_toolbar_reveal_and_cover(app):
+    app.dm_window.action_reveal.trigger()
+    assert not app.player_renderer.covered
+    assert set(app.player_renderer.items) == {"red"}
+    app.dm_window.action_cover.trigger()
+    assert app.player_renderer.covered
+    assert app.player_renderer.items == {}
+
+
+def test_toolbar_toggle_selected(app):
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["blue"].setSelected(True)
+    app.dm_window.action_toggle.trigger()
+    assert app.scene.tokens["blue"].visible_to_players
+    assert "blue" in app.player_renderer.items
+
+
+def test_key_h_toggles_selected(app):
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["red"].setSelected(True)
+    QTest.keyClick(app.dm_window.view, Qt.Key.Key_H)
+    assert not app.scene.tokens["red"].visible_to_players
+    assert "red" not in app.player_renderer.items
+    assert app.dm_renderer.items["red"].opacity() == HIDDEN_OPACITY
+
+
+def test_secret_never_reaches_player_scene(app):
+    """Kennwort-Test über den ganzen Weg: Modell, project(), Spieler-Szene."""
+    app.scene.add_token(Token(SECRET, 50, 50, "#123456", visible_to_players=False))
+    app.dm_window.action_reveal.trigger()
+    assert SECRET in app.dm_renderer.items  # der DM sieht es
+    assert SECRET not in app.player_renderer.items
+    colors = {i.brush().color().name() for i in app.player_renderer.items.values()}
+    assert "#123456" not in colors
+
+
+def test_player_and_dm_scenes_are_separate(app):
+    assert app.dm_renderer.scene is not app.player_renderer.scene
+    assert app.player_window.scene() is app.player_renderer.scene
+
+
+def test_show_single_screen_windowed(qapp, app):
+    if len(qapp.screens()) > 1:
+        pytest.skip("Mehrere Bildschirme vorhanden")
+    assert app.show(qapp) is False
+    assert app.dm_window.isVisible()
+    assert app.player_window.isVisible()
+    assert not app.player_window.isFullScreen()
+    app.fit_maps()
+
+
+def test_invalid_map_rejected(qapp, tmp_path):
+    bad = tmp_path / "kaputt.png"
+    bad.write_bytes(b"keine Bilddaten")
+    with pytest.raises(ValueError):
+        App(bad)
+
+
+# --- storage.maps ---
+
+
+def test_find_first_map(tmp_path):
+    (tmp_path / "notiz.txt").write_text("x")
+    (tmp_path / "b.png").write_bytes(b"")
+    (tmp_path / "a.JPG").write_bytes(b"")
+    assert find_first_map(tmp_path).name == "a.JPG"
+
+
+def test_find_first_map_empty(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        find_first_map(tmp_path)
+
+
+# --- Modulregeln ---
+
+
+def imported_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, f"{path.name}: relativer Import nicht erlaubt"
+            names.add(node.module or "")
+    return names
+
+
+@pytest.mark.parametrize("path", sorted((SRC / "ui_dm").glob("*.py")), ids=lambda p: p.name)
+def test_ui_dm_does_not_import_ui_player(path: Path):
+    for name in imported_modules(path):
+        assert not name.startswith("dnd_tool.ui_player"), f"{path.name}: {name}"
+
+
+@pytest.mark.parametrize("path", sorted((SRC / "storage").glob("*.py")), ids=lambda p: p.name)
+def test_storage_imports_no_qt(path: Path):
+    for name in imported_modules(path):
+        assert not name.startswith(("PySide6", "PyQt", "shiboken")), f"{path.name}: {name}"
