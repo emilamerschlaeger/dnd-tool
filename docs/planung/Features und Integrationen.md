@@ -127,3 +127,9 @@ Erweiterung von K1, kein neues Feature. Anlass: Beim Kartenwechsel gehen Fog und
 - Mit K7 kann die Abfrage "Speichern / Verwerfen / Abbrechen" anbieten. Planung dort.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-14): Genauigkeit der Akzeptanz K3
+Präzisiert "Token auf Feld 1 und Feld 20 liegt exakt im Bildgrid". Ein Raster aus zwei Klicks ist nie genauer als die Klicks selbst. Gemessen bei 61,3 px pro Feld: 2 px Klickfehler ergeben bis 5,4 % Abweichung, 0,5 px ergeben 1,4 %.
+- K3 (Präzisierung): "Exakt" heißt höchstens 2 % einer Zelle Abweichung, wenn die Ecken bei mindestens 400 % Zoom gesetzt werden (0,5 px Klickfehler auf der Karte). Klickt der DM weiter herausgezoomt, zeigt das DM-Fenster einen Hinweis, der Klick wird trotzdem angenommen (E-041).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)

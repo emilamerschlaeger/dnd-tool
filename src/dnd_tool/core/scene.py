@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from dnd_tool.core.grid import Grid
+
 Listener = Callable[[], None]
 
 
@@ -63,6 +65,7 @@ class Scene:
         self.map_height = map_height
         self.tokens: dict[str, Token] = {}
         self.fog = Fog()
+        self.grid: Grid | None = None  # erst nach Kalibrierung (K3)
         self._listeners: list[Listener] = []
 
     # --- Benachrichtigung ---
@@ -99,6 +102,14 @@ class Scene:
     def toggle_visibility(self, token_id: str) -> None:
         token = self.tokens[token_id]
         self.set_visibility(token_id, not token.visible_to_players)
+
+    # --- Grid ---
+
+    def set_grid(self, grid: Grid | None) -> None:
+        if self.grid == grid:
+            return
+        self.grid = grid
+        self._changed()
 
     # --- Fog ---
 

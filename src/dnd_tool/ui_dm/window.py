@@ -6,11 +6,23 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QInputDialog,
+    QMainWindow,
+    QMessageBox,
+)
 
+from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.renderer import DmRenderer
+
+# Ab diesem Zoom sind 2 px Zittern auf dem Bildschirm nur 0,5 px auf der Karte.
+# Grundlage der Akzeptanz von K3 (Entscheidung Emil, Variante A).
+PRECISE_ZOOM = 4.0
+ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
 
 
 class DmView(CameraView):
@@ -19,9 +31,46 @@ class DmView(CameraView):
     def __init__(self, renderer: DmRenderer, on_toggle: Callable[[], None]) -> None:
         super().__init__(renderer.scene, "DM")
         self._on_toggle = on_toggle
+        self._on_pick: Callable[[float, float], None] | None = None
+        self._on_pick_cancel: Callable[[], None] | None = None
+
+    # --- Punktwahl (z. B. Grid-Kalibrierung, K3) ---
+
+    @property
+    def picking(self) -> bool:
+        return self._on_pick is not None
+
+    def start_picking(
+        self, on_pick: Callable[[float, float], None], on_cancel: Callable[[], None]
+    ) -> None:
+        """Linksklick liefert Kartenkoordinaten. Tokens sind solange nicht ziehbar."""
+        self._on_pick = on_pick
+        self._on_pick_cancel = on_cancel
+        self.setInteractive(False)
+        self.setDragMode(CameraView.DragMode.NoDrag)
+        self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+
+    def stop_picking(self) -> None:
+        self._on_pick = None
+        self._on_pick_cancel = None
+        self.setInteractive(True)
+        self.setDragMode(CameraView.DragMode.ScrollHandDrag)
+        self.viewport().unsetCursor()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._on_pick is not None and event.button() == Qt.MouseButton.LeftButton:
+            point = self.mapToScene(event.position().toPoint())
+            self._on_pick(point.x(), point.y())
+            return
+        super().mousePressEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
-        if event.key() == Qt.Key.Key_H:
+        if event.key() == Qt.Key.Key_Escape and self._on_pick_cancel is not None:
+            cancel = self._on_pick_cancel
+            self.stop_picking()
+            cancel()
+            return
+        if event.key() == Qt.Key.Key_H and not self.picking:
             self._on_toggle()
             return
         super().keyPressEvent(event)
@@ -67,13 +116,91 @@ class DmWindow(QMainWindow):
         self.action_reveal.triggered.connect(lambda: self.renderer.model.reveal_all())
         self.action_cover = QAction("Alles zudecken", self)
         self.action_cover.triggered.connect(lambda: self.renderer.model.cover_all())
-        for action in (self.action_open, self.action_toggle, self.action_reveal, self.action_cover):
+        self.action_grid = QAction("Grid kalibrieren", self)
+        self.action_grid.triggered.connect(self.start_calibration)
+        for action in (
+            self.action_open,
+            self.action_grid,
+            self.action_toggle,
+            self.action_reveal,
+            self.action_cover,
+        ):
             toolbar.addAction(action)
+        self._corners: list[tuple[float, float]] = []
+        self._imprecise = False
+        self.last_calibration: Calibration | None = None
 
     def set_renderer(self, renderer: DmRenderer) -> None:
         """Neue Szene nach Kartenwechsel. Die Kamera wird danach neu eingepasst."""
+        if self.view.picking:
+            self.view.stop_picking()
+            self._corners = []
+            self.statusBar().clearMessage()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
+
+    # --- Grid-Kalibrierung (K3) ---
+
+    def start_calibration(self) -> None:
+        self._corners = []
+        self._imprecise = False
+        self.view.start_picking(self._on_corner, self._on_calibration_cancelled)
+        self.statusBar().showMessage(
+            "Grid: Klicke eine Rasterecke oben links. Tipp: vorher hineinzoomen, "
+            "Ecken weit auseinander wählen. Esc bricht ab."
+        )
+
+    def _on_calibration_cancelled(self) -> None:
+        self._corners = []
+        self.statusBar().showMessage("Grid-Kalibrierung abgebrochen.", 5000)
+
+    def _on_corner(self, x: float, y: float) -> None:
+        self._corners.append((x, y))
+        if self.view.zoom() < PRECISE_ZOOM:
+            self._imprecise = True
+        if len(self._corners) == 1:
+            text = "Grid: Klicke eine Rasterecke unten rechts. Esc bricht ab."
+            if self._imprecise:
+                text += f" {ZOOM_HINT}"
+            self.statusBar().showMessage(text)
+            return
+        self.view.stop_picking()
+        a, b = self._corners
+        self._corners = []
+        cells_x = self.ask_cells_x()
+        if cells_x is None:
+            self._on_calibration_cancelled()
+            return
+        try:
+            calibration = grid_from_corners(a, b, cells_x)
+        except ValueError as error:
+            self.statusBar().showMessage(f"Grid nicht gesetzt: {error}", 8000)
+            return
+        self.last_calibration = calibration
+        self.renderer.model.set_grid(calibration.grid)
+        text = (
+            f"Grid gesetzt: {calibration.grid.cell_size:.1f} px pro Feld, "
+            f"{calibration.cells_x} × {calibration.cells_y} Felder zwischen den Ecken."
+        )
+        if calibration.is_suspicious:
+            text += (
+                f" Achtung: waagerecht und senkrecht weichen um "
+                f"{calibration.deviation:.1%} ab. Ecken oder Feldzahl prüfen."
+            )
+        if self._imprecise:
+            text += f" {ZOOM_HINT}"
+        self.statusBar().showMessage(text)
+
+    def ask_cells_x(self) -> int | None:
+        value, ok = QInputDialog.getInt(
+            self,
+            "Grid kalibrieren",
+            "Wie viele Felder liegen waagerecht zwischen den Ecken?",
+            10,
+            1,
+            1000,
+        )
+        return value if ok else None
 
     def choose_map(self) -> None:
         if self._on_open_map is None:

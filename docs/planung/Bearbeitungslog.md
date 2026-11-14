@@ -343,3 +343,13 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Tests: "Nein" lässt Szene, Fog und Token-Position unverändert, Abbruch fragt nicht, Standard ist "Nein". 77 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: kurzer Praxischeck, Commit, danach Plan Einheit 4 (K3, K4)
 - Praxischeck Emil im Chat (2026-11-14): Nein und Ja bestanden. Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Einheit 4a K3 umgesetzt)
+- Freigaben Emil im Chat: Einheit 4 als 4a/4b, K4 mit zwei Schaltern (a), Genauigkeit K3 Variante A (E-041, Nachtrag in [[Features und Integrationen]])
+- Umgesetzt: `core/grid.py` (`Grid`, `Calibration`, `grid_from_corners`, Warnung ab 1 % Verzerrung, Ursprung aus der Mitte beider Ecken), `Scene.grid` und `set_grid()`. Im DM-Fenster Knopf "Grid kalibrieren": zwei Klicks, Feldzahl, Ergebnis in der Statuszeile, Esc bricht ab, Tokens und H im Modus gesperrt, Kartenwechsel beendet den Modus, Zoom-Hinweis unter 400 %
+- Befund: Der zuerst zugesagte Test (2 px Klickfehler, 2 %) war nicht erfüllbar (bis 5,4 %). Test nicht abgeschwächt, sondern Entscheidung Emil eingeholt
+- Grid erreicht die Spieler noch nicht (erst 4b über `PlayerGrid`)
+- Tests: `tests/test_grid.py` und Kalibriertests in `tests/test_ui_dm.py`. 176 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit, danach 4b (K4)
+- Praxischeck Emil im Chat (2026-11-14): Kalibrierung auf Goblin Ambush ergibt 100,0 px pro Feld, Zoom-Hinweis und Esc bestanden. Commit 4a freigegeben
+- Farbwunsch Emil für 4b: Raster im DM-Fenster rot, im Spielerfenster schwarz

@@ -49,6 +49,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-038 | 2026-11-14 | Neues Modul `ui_common`, nur mit der Kamera-Basis (Zoom, Verschieben) für beide Fenster. Token-Grafik bleibt pro Fenster getrennt. `ui_common` importiert weder `ui_dm` noch `ui_player` noch Modelltypen aus `core`, abgesichert durch einen Import-Test. Kamerazustand in `core` erst mit B2 (M1b) | Gemeinsamer Token-Code hat im Prototyp DM-Schalter in den Spielerteil gezogen. Prüfung in frischer Sitzung (Befund M2), Variante Claude. Entscheidung Emil im Chat | gültig, Anpassung von E-018 |
 | E-039 | 2026-11-14 | Spielersicht als Momentaufnahme: reine Funktion `project(scene) -> PlayerSnapshot` in `core`, unveränderliche Werte (`frozen`), keine Referenz aufs Modell. Der Spieler-Renderer bekommt nur Snapshots, nie das Modell oder die Projektion. `ui_player` importiert aus `core` nur Spielertypen (Import-Test). Fog getrennt mit Versionszähler | Ereignisübersetzung braucht Zustand und ist bei Sonderfällen fehleranfällig. Ohne diese Regeln wäre der Schutz nur Disziplin. Prüfung in frischer Sitzung (Befunde H1, M1). Entscheidung Emil im Chat | gültig, präzisiert E-034 |
 | E-040 | 2026-11-14 | Fog: Neue, geladene und gewechselte Karten sind für Spieler vollständig zugedeckt. Unbekannte Bereiche sind im Spielerfenster immer voll deckend, die Deckkraft aus B3 gilt nur im DM-Fenster und ab Phase 2 für die Stufe "erkundet". Tokens, deren Mittelpunkt unter Fog liegt, filtert `project()` heraus | Der Fog ist der eigentliche Informationsschutz von M1a. Überdecken allein verrät Tokens bei einem Darstellungsfehler. Prüfung in frischer Sitzung (Befund H2). Entscheidung Emil im Chat | gültig |
+| E-041 | 2026-11-14 | Akzeptanz K3: höchstens 2 % einer Zelle Abweichung bei Ecken, die mit mindestens 400 % Zoom gesetzt werden. Darunter Hinweis im DM-Fenster, Klick wird angenommen. Ursprung des Grids aus der Mitte zwischen beiden Ecken | Zwei Klicks mit 2 px Fehler auf der Karte erlauben grundsätzlich nur ca. 5 %. Variante A statt größerer Toleranz (B). Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -90,3 +91,5 @@ Umgesetzt (Claude, 2026-11-14): E-035 und E-036 neu, E-030 ersetzt, Hinweis zu E
 Umgesetzt (Claude, 2026-11-14): E-034 nach Freigabe im Chat auf gültig gesetzt. E-037 (Python-Aufruf) neu.
 
 Umgesetzt (Claude, 2026-11-14): E-038 (`ui_common`), E-039 (Snapshot-Projektion) und E-040 (Fog-Grundsätze) neu nach Prüfung in frischer Sitzung und Freigabe im Chat.
+
+Umgesetzt (Claude, 2026-11-14): E-041 (Genauigkeit K3) neu.

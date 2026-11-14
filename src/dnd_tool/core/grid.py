@@ -1,0 +1,84 @@
+"""Quadratraster (E-013) und Kalibrierung über zwei Eckpunkte (K3). Ohne Qt.
+
+Weltkoordinaten sind Bildpixel der Karte. Das Grid ist eine Transformation:
+Ursprung und Zellgröße in Pixeln.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+# Ab dieser relativen Abweichung zwischen waagerechter und senkrechter
+# Zellgröße wird gewarnt (z. B. verzerrt exportierte Karte).
+DEVIATION_WARNING = 0.01
+
+
+@dataclass(frozen=True, slots=True)
+class Grid:
+    origin_x: float
+    origin_y: float
+    cell_size: float
+
+    def __post_init__(self) -> None:
+        if not self.cell_size > 0:
+            raise ValueError("Zellgröße muss positiv sein.")
+
+    def cell_at(self, x: float, y: float) -> tuple[int, int]:
+        """Spalte und Zeile des Felds, in dem der Punkt liegt."""
+        return (
+            math.floor((x - self.origin_x) / self.cell_size),
+            math.floor((y - self.origin_y) / self.cell_size),
+        )
+
+    def cell_center(self, col: int, row: int) -> tuple[float, float]:
+        return (
+            self.origin_x + (col + 0.5) * self.cell_size,
+            self.origin_y + (row + 0.5) * self.cell_size,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Calibration:
+    """Ergebnis der Kalibrierung."""
+
+    grid: Grid
+    cells_x: int
+    cells_y: int
+    deviation: float  # relative Abweichung waagerecht/senkrecht, 0.0 = exakt quadratisch
+
+    @property
+    def is_suspicious(self) -> bool:
+        return self.deviation > DEVIATION_WARNING
+
+
+def grid_from_corners(a: tuple[float, float], b: tuple[float, float], cells_x: int) -> Calibration:
+    """Grid aus zwei Rasterecken und der Zahl der Felder waagerecht dazwischen.
+
+    Die senkrechte Feldzahl wird aus der waagerechten Zellgröße gerundet. Die
+    Zellgröße ist danach der Mittelwert über beide Strecken. Der Ursprung wird
+    so verschoben, dass das Raster die ganze Karte abdeckt.
+    """
+    if cells_x < 1:
+        raise ValueError("Mindestens ein Feld waagerecht.")
+    dx = abs(b[0] - a[0])
+    dy = abs(b[1] - a[1])
+    if dx == 0:
+        raise ValueError("Die Ecken dürfen nicht übereinander liegen.")
+    size_x = dx / cells_x
+    cells_y = round(dy / size_x)
+    if cells_y >= 1:
+        size_y = dy / cells_y
+        cell = (dx + dy) / (cells_x + cells_y)
+        deviation = abs(size_x - size_y) / cell
+    else:
+        cell = size_x
+        deviation = 0.0
+    # Ursprung aus der Mitte zwischen beiden Ecken: Die Klickfehler beider Ecken
+    # mitteln sich, statt dass der Fehler der ersten Ecke voll durchschlägt.
+    mid_x = (a[0] + b[0]) / 2
+    mid_y = (a[1] + b[1]) / 2
+    start_x = mid_x - cells_x * cell / 2
+    start_y = mid_y - cells_y * cell / 2 if cells_y >= 1 else min(a[1], b[1])
+    grid = Grid(origin_x=start_x % cell, origin_y=start_y % cell, cell_size=cell)
+    return Calibration(grid=grid, cells_x=cells_x, cells_y=cells_y, deviation=deviation)

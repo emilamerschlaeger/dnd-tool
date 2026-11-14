@@ -331,3 +331,106 @@ def test_confirm_dialog_defaults_to_no(app, monkeypatch):
     assert app.dm_window.confirm_leave_map() is False
     assert seen["default"] == dm_window_module.QMessageBox.StandardButton.No
     assert "Fog und Tokens gehen verloren" in seen["text"]
+
+
+# --- K3: Grid-Kalibrierung im DM-Fenster (Einheit 4a) ---
+
+
+@pytest.fixture
+def shown_app(qapp, app):
+    app.dm_window.resize(800, 600)
+    app.dm_window.show()
+    QApplication.processEvents()
+    app.dm_window.fit_map()
+    return app
+
+
+def click_scene(view, x, y):
+    pos = view.mapFromScene(x, y)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+
+
+def test_calibration_sets_grid(shown_app, monkeypatch):
+    win = shown_app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: 3)
+    win.action_grid.trigger()
+    assert win.view.picking
+    assert not win.view.isInteractive()  # Tokens im Modus nicht ziehbar
+    click_scene(win.view, 100, 50)
+    click_scene(win.view, 400, 250)
+    assert not win.view.picking
+    assert win.view.isInteractive()
+    grid = shown_app.scene.grid
+    assert grid is not None
+    # Klickgenauigkeit hängt vom Zoom ab (Karte 400 px auf ca. 800 px Fenster)
+    assert grid.cell_size == pytest.approx(100, abs=2)
+    assert "Grid gesetzt" in win.statusBar().currentMessage()
+
+
+def test_calibration_escape_cancels(shown_app, monkeypatch):
+    win = shown_app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: pytest.fail("darf nicht fragen"))
+    win.action_grid.trigger()
+    click_scene(win.view, 100, 50)
+    QTest.keyClick(win.view, Qt.Key.Key_Escape)
+    assert not win.view.picking
+    assert shown_app.scene.grid is None
+    assert "abgebrochen" in win.statusBar().currentMessage()
+
+
+def test_calibration_cancel_in_number_dialog(shown_app, monkeypatch):
+    win = shown_app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: None)
+    win.action_grid.trigger()
+    click_scene(win.view, 100, 50)
+    click_scene(win.view, 400, 250)
+    assert shown_app.scene.grid is None
+    assert win.view.isInteractive()
+
+
+def test_key_h_ignored_while_picking(shown_app):
+    win = shown_app.dm_window
+    shown_app.dm_renderer.items["red"].setSelected(True)
+    win.action_grid.trigger()
+    QTest.keyClick(win.view, Qt.Key.Key_H)
+    assert shown_app.scene.tokens["red"].visible_to_players
+    QTest.keyClick(win.view, Qt.Key.Key_Escape)
+
+
+def test_map_switch_ends_calibration(shown_app, tmp_path):
+    win = shown_app.dm_window
+    win.action_grid.trigger()
+    shown_app.open_map(write_map(tmp_path, "neu.png"))
+    assert not win.view.picking
+    assert win.view.isInteractive()
+    assert shown_app.scene.grid is None
+
+
+def test_zoom_hint_when_clicking_zoomed_out(shown_app, monkeypatch):
+    from dnd_tool.ui_dm.window import ZOOM_HINT
+
+    win = shown_app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: 3)
+    assert win.view.zoom() < 4
+    win.action_grid.trigger()
+    click_scene(win.view, 100, 50)
+    assert ZOOM_HINT in win.statusBar().currentMessage()
+    click_scene(win.view, 400, 250)
+    assert ZOOM_HINT in win.statusBar().currentMessage()
+    assert shown_app.scene.grid is not None  # Klick wird trotzdem angenommen
+
+
+def test_no_zoom_hint_when_zoomed_in(shown_app, monkeypatch):
+    from dnd_tool.ui_dm.window import ZOOM_HINT
+
+    win = shown_app.dm_window
+    monkeypatch.setattr(win, "ask_cells_x", lambda: 1)
+    win.view.resetTransform()
+    win.view.scale(4, 4)
+    win.view.centerOn(150, 100)
+    win.action_grid.trigger()
+    click_scene(win.view, 120, 80)
+    assert ZOOM_HINT not in win.statusBar().currentMessage()
+    click_scene(win.view, 170, 120)
+    assert "Grid gesetzt" in win.statusBar().currentMessage()
+    assert ZOOM_HINT not in win.statusBar().currentMessage()
