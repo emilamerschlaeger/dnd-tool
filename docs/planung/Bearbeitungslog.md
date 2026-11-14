@@ -554,3 +554,44 @@ Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske brauc
 - Fehler im Praxischeck (Emil im Chat, 2026-11-14): Pinsel-Schalter blieb nach dem Kalibrieren grau. Ursache: Das Kalibrieren aktualisierte nur die Grid-Schalter. Die Tests hatten das Grid direkt gesetzt und die Schalter von Hand aktualisiert, der echte Weg war ungetestet
 - Behoben strukturell: Das DM-Fenster beobachtet die aktuelle Szene und aktualisiert alle Schalter bei jeder Änderung, gleich auf welchem Weg (Kalibrieren, Laden, Wiederherstellen). Eine alte Szene beeinflusst die Schalter nicht. 4 neue Tests, darunter der echte Kalibrierweg über zwei Klicks. Gegenprobe mit dem alten Verhalten: Test schlägt an. 367 Tests grün
 - Praxischeck Emil im Chat (2026-11-14) nach der Korrektur: Punkte 1 bis 7 bestanden. Commits freigegeben
+
+## Aktueller Stand (2026-11-14, Plan Einheit 8 T1, Vorschlag zur Prüfung)
+Status: Vorschlag Claude. Entscheidungen Emil im Chat (E-047): Token-Bilder in `assets/tokens/` (von Git ausgenommen, Backup über Q-16), rund zugeschnitten mit Rand in Token-Farbe, Prüfung in frischer Sitzung vor der Umsetzung, Einheit 8 freigegeben.
+
+Bedienung:
+- Rechtsklick auf Token: "Bild wählen …" (Dateidialog ab `assets/tokens/`, PNG, JPG, WebP) und "Bild entfernen"
+- Darstellung in beiden Fenstern rund zugeschnitten, Rand in Token-Farbe, Größe nach T2. Versteckte Tokens im DM-Fenster halbtransparent wie bisher
+
+Modell (`core`, ohne Qt):
+- `Token.image_id: str | None` (Prüfsumme der Bilddaten, z. B. sha256 gekürzt)
+- `Scene.images: dict[image_id, bytes]` hält die Dateiinhalte (DM-Daten). `Scene.set_token_image(token_id, data: bytes)` und `clear_token_image()`
+- Der Dateipfad gehört nicht ins Modell, sondern nur in `storage` (Speichern) und in die App (Dialog)
+
+Spielersicht, zwei Varianten zur Prüfung:
+- A (zweiter Datenweg): `PlayerToken.image_id` im Snapshot. Die App füllt einen Bilder-Zwischenspeicher des Spielerfensters, aber nur aus dem Snapshot (Bilder der Tokens, die im Snapshot stehen), nie aus dem Modell. Risiko: zweiter Weg neben `project()`, Bilder versteckter Tokens könnten vorab im Spielerfenster liegen
+- B (ein Datenweg, Empfehlung zur Prüfung): `PlayerToken.image: bytes | None` direkt im Snapshot. Dieselben unveränderlichen `bytes`-Objekte aus `Scene.images`, keine Kopie pro Snapshot. Spielerfenster dekodiert pro Bild-ID einmal und hält das Ergebnis. Frage an die Prüfung: Ist der Vergleich zweier Snapshots mit großen `bytes` teuer, und ist B mit E-039 vollständig vereinbar
+- Beide Varianten: Pfad und Dateiname erscheinen nie im Snapshot oder in der Spieler-Szene. Kennwort-Test mit "GEHEIM" im Dateinamen
+
+Speichern (`storage`):
+- Pro Token optionales Feld `image` mit Pfad relativ zum Repo-Root und `/` (wie Karten, E-043). Neues optionales Feld, Format bleibt 2 (Regel M2). Beim Laden wird die Datei gelesen und als `bytes` ins Modell gelegt
+- Fehlt das Bild beim Laden oder ist es kein Bild: Token ohne Bild (farbiger Kreis), Warnung, Laden geht weiter
+- Offene Frage: Bilddaten-Prüfsumme mitspeichern, um eine ausgetauschte Datei zu erkennen (wie Dateigröße bei Karten)?
+
+Tests: Bild setzen, entfernen, runder Zuschnitt (Pixel außerhalb des Kreises transparent), Pfad nie in Snapshot oder Spieler-Szene, verstecktes Token mit Bild liefert keine Bilddaten an die Spieler (je nach Variante: weder im Snapshot noch im Zwischenspeicher), Speichern und Laden, fehlendes oder kaputtes Bild, Vollständigkeitstest der Felder, Leistung mit 14 Bild-Tokens beim Ziehen.
+
+Größtes Risiko: Bilddaten versteckter Tokens erreichen das Spielerfenster, ohne gezeichnet zu werden.
+Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
+
+- Wartet auf Emil: Ergebnis der Prüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-14, Plan Einheit 8 nach Prüfung, freigegeben)
+- Prüfung in frischer Sitzung (Bericht `C:\Users\mrfeu\.claude\plans\lies-claude-md-architektur-md-entscheidu-happy-waffle.md`), Bewertung im Chat. Alle Befunde übernommen
+- Entscheidungen Emil im Chat (E-048): Variante B, Pfad und Prüfsumme als DM-Felder im Modell, Aufteilung 8a/8b, runder Zuschnitt als reiner Bildhelfer in `ui_common` (ändert E-038)
+- Der Plan im Abschnitt davor gilt mit diesen Änderungen:
+  - Modell: `Token.image_path` (absoluter Pfad mit `/`) und `Token.image_sha256` (DM-Felder), Bilddaten in `Scene.images` (sha256 zu `bytes`), immer `bytes(...)` (N1), verwaiste Bilddaten werden aufgeräumt (N2)
+  - Snapshot: `PlayerToken.image` (`bytes` oder None) und `PlayerToken.image_id` (Prüfsumme), nur für durchgelassene Tokens. Kein Pfad (H1, H3)
+  - Speichern: pro Token `image` mit Pfad relativ zum Repo-Root und sha256, Format bleibt 2. Fehlende Datei: Verweis bleibt, Warnung (H2). Abweichende Prüfsumme: neues Bild, Warnung (M4)
+  - `storage` prüft nur Bytes, das Dekodieren prüft die Qt-Seite, kaputtes Bild wird Farbkreis (M1)
+  - 8b: Dekodieren und Zuschnitt nur bei neuer Bild-ID, Leistungstest mit 14 Bildern von 4000 px (M2). Formate aus `IMAGE_SUFFIXES` (N3). Hinweis bei Bildern außerhalb des Repos (N5)
+- Nächster Schritt Claude: 8a umsetzen
+

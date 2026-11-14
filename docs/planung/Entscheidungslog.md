@@ -55,6 +55,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-044 | 2026-11-14 | Fog-Pinsel (F1) über eine Bitmaske in `core` mit 1/4 der Kartenauflösung, unabhängig vom Grid. Bedienung: Pinselmodus, linke Maustaste deckt auf, Shift deckt zu, Größe ½/1/2/4 Felder. Speichern als eigene Maskendatei neben `scene.json`, Format Version 2. Umsetzung in 7a (ohne Qt) und 7b (Darstellung, Pinsel) | Pixelgenaue Maske wird für Phase 2 ohnehin gebraucht. Ein altes Programm würde die Maske übersehen und zu viel zeigen, deshalb neue Formatversion (Regel M2). Entscheidung Emil im Chat | gültig, Speicherort ersetzt durch E-045 |
 | E-045 | 2026-11-14 | Die Fog-Maske wird komprimiert (zlib, Base64) in `scene.json` gespeichert, nicht als eigene Datei. Eine fehlende oder kaputte Maske lädt die Szene vollständig zugedeckt mit Warnung. Fog-Pinsel nur mit Grid. Einheit 7 in vier Schritte geteilt (7a1 core und Snapshot, 7a2 Format 2, 7b1 Spielerbild in Kacheln, 7b2 Pinsel) | Ein einziger sicherer Schreibschritt beseitigt die Fehlerklasse aus Prüfbefund H1 und H2 (Namenskollision, gemischter Stand nach Absturz). Zugedeckt laden ist so sicher wie ein Abbruch, behält aber Tokens und Grid. Entscheidung Emil im Chat | gültig, ersetzt den Speicherort aus E-044 |
 | E-046 | 2026-11-14 | Neues Feature F7 Rückgängig für Fog-Striche (Strg+Z, 20 Schritte) in Phase 1, M1b | Versehentliches Aufdecken im Pinselmodus lässt sich sonst nicht korrigieren. Vorschlag Claude, Entscheidung Emil im Chat | gültig |
+| E-047 | 2026-11-14 | T1: Token-Bilder liegen in `assets/tokens/` (von Git ausgenommen), werden rund mit Rand in Token-Farbe gezeigt. Dateipfad nie in Snapshot oder Spieler-Szene. Datenweg der Bilder zum Spielerfenster wird vor der Umsetzung in frischer Sitzung geprüft | Dateinamen können DM-Wissen verraten. Entscheidung Emil im Chat | gültig, Datenweg entschieden in E-048 |
+| E-048 | 2026-11-14 | T1-Datenweg Variante B: Bilddaten als unveränderliche `bytes` im Snapshot, nur für Tokens, die `project()` durchlässt. Bildpfad und Prüfsumme (sha256) sind DM-Felder im Modell (`Token.image_path`, `Token.image_sha256`), nie im Snapshot. Fehlende Bilddatei: Verweis bleibt erhalten, Token als Farbkreis, Warnung. Abweichende Prüfsumme: neues Bild laden, Warnung. `ui_common` darf zusätzlich reine Bildhelfer ohne Modellbezug enthalten (runder Zuschnitt), weiterhin ohne Import aus `dnd_tool`. Umsetzung in 8a (ohne Qt) und 8b (Qt) | Prüfung in frischer Sitzung (H1 bis H3, M1 bis M5): Ein Pfad außerhalb des Modells wäre ein Nebenzustand (E-034), ein zweiter Datenweg widerspräche E-039. Entscheidung Emil im Chat | gültig, ändert E-038 (Bildhelfer in `ui_common`) |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -106,3 +108,7 @@ Umgesetzt (Claude, 2026-11-14): E-044 (Fog-Maske) neu.
 Umgesetzt (Claude, 2026-11-14): E-045 neu, Status E-044 angepasst.
 
 Umgesetzt (Claude, 2026-11-14): E-046 (F7) neu.
+
+Umgesetzt (Claude, 2026-11-14): E-047 (T1) neu.
+
+Umgesetzt (Claude, 2026-11-14): E-048 (T1-Datenweg, Bildhelfer in `ui_common`) neu, Status E-047 angepasst.
