@@ -137,6 +137,8 @@ Grundlage: E-034 (Vorschlag). Ersetzt bei Freigabe den Satz "Beide Fenster zeige
 
 Umgesetzt (Claude, 2026-11-14): E-034 gültig. Der Satz "Beide Fenster zeigen dieselbe Szene" im Grundprinzip ist damit durch diesen Nachtrag ersetzt.
 
+Umgesetzt (Claude, 2026-11-14): Prototyp entfernt (Einheit 2). Inhalte liegen jetzt in `core`, `ui_common`, `ui_dm` und `ui_player`, Start über `.venv\Scripts\python -m dnd_tool`. Der alte Stand bleibt in Commit 09727a5.
+
 ## Nachtrag (Claude, 2026-11-14): Spielersicht, `ui_common` und Fog-Grundsätze
 Grundlage: E-038, E-039, E-040. Präzisiert den Nachtrag "Szenenmodell" und die Abschnitte Module, Informationsschutz und Anzeige-Einstellungen. Ältere Texte bleiben stehen, bei Widerspruch gilt dieser Nachtrag.
 - Module: neues Modul `ui_common` (Kamera-Basis für beide Fenster, Abhängigkeit nur PySide6). Es importiert weder `ui_dm` noch `ui_player` noch Modelltypen aus `core`. Token-Grafik liegt getrennt in `ui_dm` und `ui_player`.

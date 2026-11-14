@@ -317,3 +317,10 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Tests: Eingepasste Karte bleibt eingepasst, gezoomter Ausschnitt behält Mitte und relativen Zoom, Hin- und Herziehen ohne Drift. 77 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: kurzer Praxischeck, dann Commit
 - Praxischeck Emil im Chat (2026-11-14): Fenster ziehen, gezoomter Ausschnitt, Esc und Maximieren mit Monitor bestanden
+
+## Aktueller Stand (2026-11-14, Einheit 2 Prototyp entfernt)
+- Freigabe Emil im Chat (2026-11-14): Einheit 2 mit Commit
+- `src/dnd_tool/prototype.py` und `tests/test_prototype.py` mit `git rm` entfernt. Alter Stand in Commit 09727a5 (z. B. `git show 09727a5:src/dnd_tool/prototype.py`)
+- README auf neuen Startpunkt und Bedienung umgestellt. Vermerk in [[Architektur]] (Nachtrag Szenenmodell)
+- Hinweis an Emil im Chat: Repo hat kein Remote, Festplattenausfall kostet Code und Historie. Backup ist eine offene Entscheidung von Emil
+- Nächster Schritt Claude: Plan Einheit 3 (K1 Karte öffnen per Dialog)

@@ -12,13 +12,22 @@ py -3.14 -m venv .venv
 
 ## Starten
 
-Prototyp Phase 0 (DM-Fenster und Spielerfenster, Karte = erste Bilddatei in `assets/`):
+DM-Fenster und Spielerfenster. Ohne Kartenpfad wird die erste Bilddatei in `assets/` geladen:
 
 ```powershell
-.venv\Scripts\python -m dnd_tool.prototype
+.venv\Scripts\python -m dnd_tool [Kartenpfad]
 ```
 
-Bedienung: Mausrad zoomt, Ziehen auf der Karte verschiebt den Ausschnitt, Ziehen am Token bewegt es (nur DM-Fenster). `H` schaltet die Spieler-Sichtbarkeit des markierten Tokens um. `Esc` beendet das Vollbild des Spielerfensters.
+Mit zweitem Bildschirm startet das Spielerfenster dort im Vollbild, sonst als normales Fenster. Die Spieler sehen die Karte erst nach dem Aufdecken.
+
+Bedienung:
+- Mausrad zoomt, Ziehen auf der Karte verschiebt den Ausschnitt. Beide Fenster haben eine eigene Kamera.
+- Die Karte folgt der Fenstergröße, der Ausschnitt bleibt dabei gleich.
+- Ziehen am Token bewegt es (nur DM-Fenster).
+- Werkzeugleiste im DM-Fenster: „Sichtbarkeit umschalten (H)“ für markierte Tokens, „Alles aufdecken“, „Alles zudecken“.
+- `Esc` beendet das Vollbild des Spielerfensters. Schließen des DM-Fensters beendet die Anwendung.
+
+Die zwei Tokens beim Start (rot sichtbar, blau nur für den DM) sind ein Gerüst, bis Tokens angelegt werden können (T3).
 
 ## Tests und Lint
 
