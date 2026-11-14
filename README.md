@@ -23,7 +23,7 @@ Mit zweitem Bildschirm startet das Spielerfenster dort im Vollbild, sonst als no
 Bedienung:
 - Mausrad zoomt, Ziehen auf der Karte verschiebt den Ausschnitt. Beide Fenster haben eine eigene Kamera.
 - Die Karte folgt der Fenstergröße, der Ausschnitt bleibt dabei gleich.
-- Ziehen am Token bewegt es (nur DM-Fenster).
+- Ziehen am Token bewegt es (nur DM-Fenster). Die Spieler sehen die Bewegung live. Mit Grid rastet es beim Loslassen ein, auch mehrere markierte Tokens gemeinsam.
 - Werkzeugleiste im DM-Fenster: „Sichtbarkeit umschalten (H)“ für markierte Tokens, „Alles aufdecken“, „Alles zudecken“.
 - `Esc` beendet das Vollbild des Spielerfensters. Schließen des DM-Fensters beendet die Anwendung.
 

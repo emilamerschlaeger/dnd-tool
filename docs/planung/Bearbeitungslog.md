@@ -371,3 +371,16 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Tests: Anlegen versteckt, IDs, Löschen, Größe und Farbe, Durchmesser folgt dem Grid, gelöschtes Kennwort-Token hinterlässt nichts, Menüs, Entf. T3-Akzeptanz offscreen: 14 Tokens, 0,13 ms pro Bewegung. 198 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit, danach 5b (T5 Einrasten)
 - Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 6 bestanden (Hinweis ohne Grid, neues Token versteckt, Freigabe, Größe 2 Felder, Farbe und Löschen, Rechtsklick trifft Token). Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Einheit 5b T5 umgesetzt)
+- Freigabe: Commit 5a (a751926), 5b war mit Einheit 5 freigegeben
+- Umgesetzt: `Grid.snap()` (Größe ½, 1, 3 auf die Feldmitte, 2 und 4 auf den Kreuzungspunkt), `Scene.snapped()` und `place_token()`. Einrasten beim Anlegen, beim Größenwechsel und beim Loslassen nach dem Ziehen. Ohne Grid kein Einrasten
+- Verhaltensänderung laut Plan: Während des Ziehens erfährt das Modell nichts. Die Spieler sehen das Token nicht mehr mitgleiten, sondern nur die eingerastete Endposition. Bei Wunsch zurückdrehbar (Ziehen live, Einrasten erst beim Loslassen)
+- Tests: Einrasten pro Größe und mit Ursprung, echte Ziehvorgänge im DM-Fenster (Feldmitte, Kreuzungspunkt, frei ohne Grid, Ablegen im selben Feld), Modell und Spieler bekommen genau eine Position. 209 Tests grün, ruff ohne Fehler. README angepasst
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 3 bestanden. Punkt 4: Emil will, dass sich das Token bei den Spielern beim Ziehen live mitbewegt. Punkt 5 Fehler: Bei zwei markierten Tokens bewegte sich nur eines, das andere sprang zurück
+- Ursache Punkt 5: Beim Loslassen löste das Einrasten des ersten Tokens ein Neuzeichnen aus, das die übrigen auf ihre alte Modellposition zurücksetzte. Behoben: erst alle Positionen lesen, dann einrasten. Test für beide Reihenfolgen
+- Punkt 4 umgesetzt: Ziehen meldet die Position wieder live ans Modell, eingerastet wird beim Loslassen. Test, dass die Spieler das Token während des Ziehens sehen
+- 212 Tests grün, ruff ohne Fehler. README angepasst
+- Wartet auf Emil: erneuter Check von Punkt 4 und 5, dann Commit
+- Nachcheck Emil im Chat (2026-11-14): Live-Bewegung und gemeinsames Ziehen zweier Tokens bestanden. Commit freigegeben

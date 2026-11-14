@@ -35,11 +35,16 @@ class DmTokenItem(QGraphicsEllipseItem):
     """Verschiebbares Token. Meldet jede Positionsänderung ans Modell."""
 
     def __init__(
-        self, token: Token, diameter: float, on_moved: Callable[[str, float, float], None]
+        self,
+        token: Token,
+        diameter: float,
+        on_moved: Callable[[str, float, float], None],
+        renderer: DmRenderer | None = None,
     ) -> None:
         super().__init__()
         self.token_id = token.id
         self._on_moved = on_moved
+        self._renderer = renderer
         self.setZValue(Z_TOKENS)
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
@@ -61,6 +66,16 @@ class DmTokenItem(QGraphicsEllipseItem):
             pos = self.pos()
             self._on_moved(self.token_id, pos.x(), pos.y())
         return super().itemChange(change, value)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        super().mousePressEvent(event)
+        if self._renderer is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._renderer.drag_started()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        super().mouseReleaseEvent(event)
+        if self._renderer is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._renderer.drag_finished()
 
 
 class DmRenderer:
@@ -92,6 +107,9 @@ class DmRenderer:
         self.scene.addItem(self._grid)
         self._drawn_grid: Grid | None = None
         self.items: dict[str, DmTokenItem] = {}
+        # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
+        # (Wunsch Emil). Eingerastet wird erst beim Loslassen (T5).
+        self.dragging = False
         model.subscribe(self.sync)
         self.sync()
 
@@ -129,7 +147,7 @@ class DmRenderer:
             item = self.items.get(token_id)
             diameter = self.model.token_diameter(token)
             if item is None:
-                item = DmTokenItem(token, diameter, self.model.move_token)
+                item = DmTokenItem(token, diameter, self.model.move_token, self)
                 self.scene.addItem(item)
                 self.items[token_id] = item
             else:
@@ -137,6 +155,26 @@ class DmRenderer:
         self._fog.setVisible(self.model.fog.all_covered)
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
+
+    def drag_started(self) -> None:
+        self.dragging = True
+
+    def drag_finished(self) -> None:
+        """Alle gezogenen Tokens einrasten und ans Modell melden."""
+        if not self.dragging:
+            return
+        self.dragging = False
+        # Erst alle Positionen lesen, dann einrasten. Sonst setzt das Neuzeichnen
+        # nach dem ersten Einrasten die übrigen Tokens zurück (Fehler im Praxischeck).
+        drops = [
+            (i.token_id, i.pos().x(), i.pos().y())
+            for i in self.scene.selectedItems()
+            if isinstance(i, DmTokenItem)
+        ]
+        for token_id, x, y in drops:
+            self.model.place_token(token_id, x, y)
+        # Grafik auf die Modellposition zurücksetzen, auch wenn sich dort nichts änderte
+        self.sync()
 
     def selected_ids(self) -> list[str]:
         return [i.token_id for i in self.scene.selectedItems() if isinstance(i, DmTokenItem)]

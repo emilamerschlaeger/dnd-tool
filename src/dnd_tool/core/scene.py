@@ -117,6 +117,7 @@ class Scene:
         """Neues Token (T3). Immer zuerst nur für den DM sichtbar (Entscheidung Emil)."""
         if size_cells not in TOKEN_SIZES:
             raise ValueError(f"Unbekannte Token-Größe: {size_cells}")
+        x, y = self.snapped(x, y, size_cells)
         while f"t{self._next_token_number}" in self.tokens:
             self._next_token_number += 1
         token = Token(
@@ -142,6 +143,8 @@ class Scene:
         if token.size_cells == size_cells:
             return
         token.size_cells = size_cells
+        # Gerade und ungerade Größen rasten an verschiedenen Punkten ein
+        token.x, token.y = self.snapped(token.x, token.y, size_cells)
         self._changed()
 
     def set_token_color(self, token_id: str, color: str) -> None:
@@ -156,6 +159,17 @@ class Scene:
         if self.grid is None:
             return token.diameter
         return token.size_cells * self.grid.cell_size
+
+    def snapped(self, x: float, y: float, size_cells: float) -> tuple[float, float]:
+        """Position nach dem Einrasten (T5). Ohne Grid unverändert."""
+        if self.grid is None:
+            return (x, y)
+        return self.grid.snap(x, y, size_cells)
+
+    def place_token(self, token_id: str, x: float, y: float) -> None:
+        """Token absetzen: einrasten und bewegen (Ende eines Ziehvorgangs)."""
+        token = self.tokens[token_id]
+        self.move_token(token_id, *self.snapped(x, y, token.size_cells))
 
     def move_token(self, token_id: str, x: float, y: float) -> None:
         token = self.tokens[token_id]

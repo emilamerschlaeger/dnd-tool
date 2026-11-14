@@ -123,3 +123,40 @@ def test_grid_lines_cover_map():
     assert all(ln[1] == 0 and ln[3] == 120 for ln in vertical)
     with pytest.raises(ValueError):
         grid_lines(0, 0, 0, 10, 10)
+
+
+# --- Einrasten (T5) ---
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        (0.5, (75, 125)),  # Feldmitte
+        (1.0, (75, 125)),  # Feldmitte
+        (3.0, (75, 125)),  # Mitte des mittleren Felds
+        (2.0, (100, 100)),  # nächster Kreuzungspunkt
+        (4.0, (100, 100)),
+    ],
+)
+def test_snap_by_size(size, expected):
+    g = Grid(0, 0, 50)
+    assert g.snap(88, 112, size) == expected
+
+
+def test_snap_respects_origin():
+    g = Grid(10, 20, 50)
+    assert g.snap(12, 22, 1.0) == (35, 45)
+    assert g.snap(12, 22, 2.0) == (10, 20)
+
+
+def test_scene_snapping():
+    scene = Scene(400, 300)
+    t = scene.create_token(88, 112, "#000000")
+    assert (t.x, t.y) == (88, 112)  # ohne Grid kein Einrasten
+    scene.set_grid(Grid(0, 0, 50))
+    scene.place_token(t.id, 88, 112)
+    assert (t.x, t.y) == (75, 125)
+    scene.set_token_size(t.id, 2.0)  # gerade Größe: auf den Kreuzungspunkt
+    assert (t.x, t.y) in {(50, 100), (100, 100), (50, 150), (100, 150)}
+    u = scene.create_token(88, 112, "#000000", 2.0)
+    assert (u.x, u.y) == (100, 100)

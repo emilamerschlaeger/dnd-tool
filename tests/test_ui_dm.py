@@ -551,7 +551,8 @@ def test_create_token_via_menu_is_hidden_for_players(app):
     find_action(app.dm_window.map_menu(120, 80), "Grün").trigger()
     (new_id,) = set(app.scene.tokens) - before
     token = app.scene.tokens[new_id]
-    assert (token.x, token.y, token.color) == (120, 80, "#30a040")
+    # eingerastet auf die Feldmitte (T5, Einheit 5b): Feld (2, 1) bei 50 px
+    assert (token.x, token.y, token.color) == (125, 75, "#30a040")
     assert new_id in app.dm_renderer.items
     assert app.dm_renderer.items[new_id].opacity() == HIDDEN_OPACITY
     assert new_id not in app.player_renderer.items
@@ -616,3 +617,134 @@ def test_t3_fourteen_tokens_without_delay(app):
     per_move_ms = (time.perf_counter() - start) * 1000 / moves
     assert per_move_ms < 5, f"{per_move_ms:.2f} ms pro Bewegung"
     print(f"T3: {per_move_ms:.3f} ms pro Bewegung bei 14 Tokens")
+
+
+# --- Einrasten beim Ziehen (Einheit 5b: T5) ---
+
+
+def drag(view, start, end, steps=5):
+    """Echter Ziehvorgang mit gedrückter linker Taste (QTest.mouseMove kann das nicht)."""
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    vp = view.viewport()
+    a = view.mapFromScene(*start)
+    b = view.mapFromScene(*end)
+    QTest.mousePress(vp, Qt.MouseButton.LeftButton, pos=a)
+    positions = []
+    for i in range(1, steps + 1):
+        p = QPointF(a.x() + (b.x() - a.x()) * i / steps, a.y() + (b.y() - a.y()) * i / steps)
+        event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            p,
+            vp.mapToGlobal(p),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(vp, event)
+        positions.append(p)
+    QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=b)
+    QApplication.processEvents()
+
+
+@pytest.fixture
+def snap_app(shown_app):
+    from dnd_tool.core.grid import Grid
+
+    shown_app.scene.set_grid(Grid(0, 0, 50))
+    shown_app.dm_window._update_grid_actions()
+    shown_app.scene.reveal_all()
+    shown_app.scene.place_token("red", 125, 125)
+    shown_app.dm_window.view.resetTransform()
+    shown_app.dm_window.view.centerOn(200, 150)
+    QApplication.processEvents()
+    return shown_app
+
+
+def test_drag_snaps_to_cell_center(snap_app):
+    seen = []
+    snap_app.scene.subscribe(
+        lambda: seen.append((snap_app.scene.tokens["red"].x, snap_app.scene.tokens["red"].y))
+    )
+    drag(snap_app.dm_window.view, (125, 125), (232, 168))
+    red = snap_app.scene.tokens["red"]
+    assert (red.x, red.y) == (225, 175)
+    pos = snap_app.dm_renderer.items["red"].pos()
+    assert (pos.x(), pos.y()) == (225, 175)
+    pos = snap_app.player_renderer.items["red"].pos()
+    assert (pos.x(), pos.y()) == (225, 175)
+    # Live-Bewegung während des Ziehens (Wunsch Emil), zuletzt die eingerastete Position
+    assert len(seen) > 2
+    assert seen[-1] == (225, 175)
+    assert seen[-2] != (225, 175)
+
+
+def test_players_see_token_move_during_drag(snap_app):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    view = snap_app.dm_window.view
+    vp = view.viewport()
+    a = view.mapFromScene(125, 125)
+    QTest.mousePress(vp, Qt.MouseButton.LeftButton, pos=a)
+    p = QPointF(view.mapFromScene(180, 140))
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        p,
+        vp.mapToGlobal(p),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(vp, move)
+    mid = snap_app.player_renderer.items["red"].pos()
+    assert mid.x() == pytest.approx(180, abs=2) and mid.y() == pytest.approx(140, abs=2)
+    QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=p.toPoint())
+    end = snap_app.player_renderer.items["red"].pos()
+    assert (end.x(), end.y()) == (175, 125)
+
+
+@pytest.mark.parametrize("first", ["red", "blue"])
+def test_multi_drag_snaps_all_tokens(snap_app, first):
+    """Fehler aus dem Praxischeck: Bei zwei markierten Tokens sprang eines zurück."""
+    s = snap_app.scene
+    s.place_token("blue", 175, 125)
+    items = snap_app.dm_renderer.items
+    second = "blue" if first == "red" else "red"
+    items[first].setSelected(True)
+    items[second].setSelected(True)
+    start = (s.tokens[first].x, s.tokens[first].y)
+    drag(snap_app.dm_window.view, start, (start[0] + 103, start[1] + 98))
+    assert (s.tokens["red"].x, s.tokens["red"].y) == (225, 225)
+    assert (s.tokens["blue"].x, s.tokens["blue"].y) == (275, 225)
+    for token_id in ("red", "blue"):
+        pos = items[token_id].pos()
+        assert (pos.x(), pos.y()) == (s.tokens[token_id].x, s.tokens[token_id].y)
+
+
+def test_drag_large_token_snaps_to_intersection(snap_app):
+    snap_app.scene.set_token_size("red", 2.0)
+    start = (snap_app.scene.tokens["red"].x, snap_app.scene.tokens["red"].y)
+    drag(snap_app.dm_window.view, start, (start[0] + 108, start[1] + 41))
+    red = snap_app.scene.tokens["red"]
+    assert red.x % 50 == 0 and red.y % 50 == 0
+
+
+def test_drag_without_grid_is_free(shown_app):
+    shown_app.scene.reveal_all()
+    shown_app.dm_window.view.resetTransform()
+    shown_app.dm_window.view.centerOn(200, 150)
+    QApplication.processEvents()
+    red = shown_app.scene.tokens["red"]
+    start = (red.x, red.y)
+    drag(shown_app.dm_window.view, start, (start[0] + 37, start[1] + 21))
+    assert (red.x, red.y) != start
+    assert (red.x, red.y) == pytest.approx((start[0] + 37, start[1] + 21), abs=1.5)
+
+
+def test_drop_on_same_cell_resets_graphic(snap_app):
+    drag(snap_app.dm_window.view, (125, 125), (131, 118))
+    pos = snap_app.dm_renderer.items["red"].pos()
+    assert (pos.x(), pos.y()) == (125, 125)
+    assert not snap_app.dm_renderer.dragging

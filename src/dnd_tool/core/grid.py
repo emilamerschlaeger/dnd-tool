@@ -37,6 +37,14 @@ class Grid:
             self.origin_y + (row + 0.5) * self.cell_size,
         )
 
+    def snap(self, x: float, y: float, size_cells: float) -> tuple[float, float]:
+        """Einrasten (T5): gerade Größen (2, 4) auf den Kreuzungspunkt, sonst Feldmitte."""
+        if size_cells >= 2 and size_cells == int(size_cells) and int(size_cells) % 2 == 0:
+            col = round((x - self.origin_x) / self.cell_size)
+            row = round((y - self.origin_y) / self.cell_size)
+            return (self.origin_x + col * self.cell_size, self.origin_y + row * self.cell_size)
+        return self.cell_center(*self.cell_at(x, y))
+
 
 Line = tuple[float, float, float, float]
 
