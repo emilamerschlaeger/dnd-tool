@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from dnd_tool.core.player_snapshot import PlayerGrid, PlayerSnapshot, PlayerToken
+from dnd_tool.ui_common.images import TokenImageCache
 
 Z_MAP = 0
 Z_TOKENS = 10
@@ -38,21 +39,52 @@ GRID_COLOR = "black"
 GRID_WIDTH_FACTOR = 0.02
 
 
+class PlayerTokenImageItem(QGraphicsPixmapItem):
+    """Rundes Token-Bild (T1). Kind des Tokens, liegt unter dessen Rand."""
+
+    def __init__(self, parent: QGraphicsEllipseItem) -> None:
+        super().__init__(parent)
+        self.setFlag(QGraphicsPixmapItem.GraphicsItemFlag.ItemStacksBehindParent)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+
+
 class PlayerTokenItem(QGraphicsEllipseItem):
     """Token-Grafik nur zur Anzeige: nicht beweglich, nicht auswählbar."""
 
-    def __init__(self, token: PlayerToken) -> None:
+    def __init__(self, token: PlayerToken, images: TokenImageCache | None = None) -> None:
         super().__init__()
         self.setZValue(Z_TOKENS)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self._images = images or TokenImageCache()
+        self.image_item: PlayerTokenImageItem | None = None
         self.update_from(token)
 
     def update_from(self, token: PlayerToken) -> None:
         r = token.diameter / 2
         self.setRect(-r, -r, 2 * r, 2 * r)
-        self.setBrush(QBrush(QColor(token.color)))
-        # Randstärke relativ zur Token-Größe, keine festen Pixel
-        self.setPen(QPen(QColor("black"), token.diameter * 0.03))
+        pixmap = None
+        if token.image is not None and token.image_id is not None:
+            pixmap = self._images.pixmap(token.image_id, token.image, token.diameter)
+        if pixmap is None:
+            # Farbkreis (ohne Bild oder kaputtes Bild, Prüfung M1)
+            if self.image_item is not None:
+                self.image_item.setParentItem(None)
+                if self.scene() is not None:
+                    self.scene().removeItem(self.image_item)
+                self.image_item = None
+            self.setBrush(QBrush(QColor(token.color)))
+            # Randstärke relativ zur Token-Größe, keine festen Pixel
+            self.setPen(QPen(QColor("black"), token.diameter * 0.03))
+        else:
+            if self.image_item is None:
+                self.image_item = PlayerTokenImageItem(self)
+            self.image_item.setPixmap(pixmap)
+            # Pixmap auf genau den Durchmesser bringen (gerundete Pixelgröße ausgleichen)
+            self.image_item.setScale(token.diameter / max(pixmap.width(), 1))
+            self.image_item.setPos(-r, -r)
+            self.setBrush(Qt.BrushStyle.NoBrush)
+            self.setPen(QPen(QColor(token.color), token.diameter * 0.06))  # Rand in Token-Farbe
         self.setPos(token.x, token.y)
 
 
@@ -98,6 +130,7 @@ class PlayerRenderer:
                 self.scene.addItem(tile)
                 self._tiles[(tx, ty)] = tile
         self.items: dict[str, PlayerTokenItem] = {}
+        self.images = TokenImageCache()  # nur Bilder aus Snapshots (E-048)
         # Stand, mit dem die Kacheln zuletzt berechnet wurden (nicht nur die Version, M2)
         self._rendered_mask: np.ndarray | None = None
         self._rendered_grid: PlayerGrid | None = None
@@ -136,11 +169,13 @@ class PlayerRenderer:
         for token_id, token in wanted.items():
             item = self.items.get(token_id)
             if item is None:
-                item = PlayerTokenItem(token)
+                item = PlayerTokenItem(token, self.images)
                 self.scene.addItem(item)
                 self.items[token_id] = item
             else:
                 item.update_from(token)
+        # Bilder von Tokens, die nicht mehr im Snapshot stehen, sofort vergessen
+        self.images.keep_only({t.image_id for t in snapshot.tokens if t.image_id})
 
         self._grid = snapshot.grid
         fog = snapshot.fog

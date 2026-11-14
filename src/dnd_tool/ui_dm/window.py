@@ -219,12 +219,14 @@ class DmWindow(QMainWindow):
         on_save: Callable[[], bool] | None = None,
         on_save_as: Callable[[], bool] | None = None,
         on_load: Callable[[], None] | None = None,
+        on_choose_token_image: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
         self.renderer = renderer
         self._on_open_map = on_open_map
         self._on_before_leave = on_before_leave
+        self._on_choose_token_image = on_choose_token_image
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
         self.view = DmView(
@@ -560,6 +562,12 @@ class DmWindow(QMainWindow):
         name, ok = QInputDialog.getItem(self, "Szene laden", "Szene:", names, 0, False)
         return name if ok else None
 
+    def ask_token_image(self, start_dir: Path) -> Path | None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Token-Bild wählen", str(start_dir), self._filter
+        )
+        return Path(path) if path else None
+
     def ask_map_location(self, missing_name: str) -> Path | None:
         start = str(self._start_dir) if self._start_dir else ""
         path, _ = QFileDialog.getOpenFileName(
@@ -618,6 +626,14 @@ class DmWindow(QMainWindow):
             action.triggered.connect(
                 lambda _=False, c=color: self.renderer.model.set_token_color(token_id, c)
             )
+        image = menu.addAction("Bild wählen …")
+        image.setEnabled(self._on_choose_token_image is not None)
+        if self._on_choose_token_image is not None:
+            choose = self._on_choose_token_image
+            image.triggered.connect(lambda: choose(token_id))
+        remove_image = menu.addAction("Bild entfernen")
+        remove_image.setEnabled(token.image_path is not None)
+        remove_image.triggered.connect(lambda: self.renderer.model.clear_token_image(token_id))
         visible = menu.addAction("Für Spieler sichtbar")
         visible.setCheckable(True)
         visible.setChecked(token.visible_to_players)

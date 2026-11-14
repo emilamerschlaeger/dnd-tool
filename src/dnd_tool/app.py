@@ -27,6 +27,7 @@ from dnd_tool.storage.scene_file import (
     save_scene,
     scene_file,
 )
+from dnd_tool.ui_common.images import decode_image
 from dnd_tool.ui_dm.renderer import DmRenderer
 from dnd_tool.ui_dm.window import DmWindow, UnsavedChoice
 from dnd_tool.ui_player.renderer import PlayerRenderer
@@ -73,6 +74,7 @@ class App:
             on_save=self.save,
             on_save_as=self.save_as,
             on_load=self.load_interactive,
+            on_choose_token_image=self.choose_token_image,
         )
         self.player_window = PlayerWindow(self.player_renderer)
         self._autosaved_revision = self.scene.revision
@@ -130,6 +132,35 @@ class App:
             self.open_map(map_path)
         except ValueError as error:
             self.dm_window.show_error("Karte öffnen", str(error))
+
+    # --- Token-Bilder (T1, E-048) ---
+
+    def token_images_dir(self) -> Path:
+        folder = self.base_dir / "assets" / "tokens"
+        return folder if folder.is_dir() else self.base_dir / "assets"
+
+    def choose_token_image(self, token_id: str) -> None:
+        path = self.dm_window.ask_token_image(self.token_images_dir())
+        if path is None:
+            return
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            self.dm_window.show_error("Token-Bild", f"Datei nicht lesbar: {error}")
+            return
+        if decode_image(data) is None:  # Bildprüfung auf der Qt-Seite (Prüfung M1)
+            self.dm_window.show_error("Token-Bild", f"{path.name} ist kein lesbares Bild.")
+            return
+        self.scene.set_token_image(token_id, path.resolve().as_posix(), data)
+        try:
+            path.resolve().relative_to(self.base_dir.resolve())
+        except ValueError:
+            # Bilder außerhalb des Repos fallen aus dem Backup (Prüfung N5, Q-16)
+            self.dm_window.statusBar().showMessage(
+                "Hinweis: Das Bild liegt außerhalb von C:\\dnd-tool und ist nicht im Backup. "
+                "Besser nach assets\\tokens kopieren.",
+                8000,
+            )
 
     # --- Ungespeicherte Änderungen (Prüfung H2) ---
 
@@ -269,6 +300,13 @@ class App:
                 f"{scene.map_width} × {scene.map_height} px. Laden abgebrochen."
             )
         warnings = list(loaded.warnings)  # z. B. kaputte Fog-Maske (E-045)
+        for token in scene.tokens.values():  # Bildprüfung auf der Qt-Seite (M1)
+            data = scene.image_data(token)
+            if data is not None and decode_image(data) is None:
+                warnings.append(
+                    f"Token-Bild {Path(token.image_path or '').name} ist kein lesbares "
+                    "Bild. Das Token wird als Farbkreis gezeigt."
+                )
         if loaded.map_file_size is not None and map_path.stat().st_size != loaded.map_file_size:
             warnings.append(
                 "Die Kartendatei hat eine andere Größe als beim Speichern. "

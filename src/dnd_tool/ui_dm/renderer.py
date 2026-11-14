@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from dnd_tool.core.grid import Grid, grid_lines
 from dnd_tool.core.scene import Scene, Token
+from dnd_tool.ui_common.images import TokenImageCache
 
 Z_MAP = 0
 Z_GRID = 5
@@ -30,6 +31,16 @@ DM_FOG_ALPHA = 110
 # Rot, damit es sich vom schwarzen eingebrannten Raster abhebt (Wunsch Emil)
 DM_GRID_COLOR = "#e02020"
 DM_GRID_WIDTH_FACTOR = 0.02
+
+
+class DmTokenImageItem(QGraphicsPixmapItem):
+    """Rundes Token-Bild (T1) im DM-Fenster. Kind des Tokens, unter dessen Rand."""
+
+    def __init__(self, parent: QGraphicsEllipseItem) -> None:
+        super().__init__(parent)
+        self.setFlag(QGraphicsPixmapItem.GraphicsItemFlag.ItemStacksBehindParent)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
 
 
 class DmTokenItem(QGraphicsEllipseItem):
@@ -46,6 +57,7 @@ class DmTokenItem(QGraphicsEllipseItem):
         self.token_id = token.id
         self._on_moved = on_moved
         self._renderer = renderer
+        self.image_item: DmTokenImageItem | None = None
         self.setZValue(Z_TOKENS)
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
@@ -54,11 +66,25 @@ class DmTokenItem(QGraphicsEllipseItem):
         )
         self.update_from(token, diameter)
 
-    def update_from(self, token: Token, diameter: float) -> None:
+    def update_from(self, token: Token, diameter: float, pixmap: QPixmap | None = None) -> None:
         r = diameter / 2
         self.setRect(-r, -r, 2 * r, 2 * r)
-        self.setBrush(QBrush(QColor(token.color)))
-        self.setPen(QPen(QColor("black"), diameter * 0.03))
+        if pixmap is None:
+            if self.image_item is not None:
+                self.image_item.setParentItem(None)
+                if self.scene() is not None:
+                    self.scene().removeItem(self.image_item)
+                self.image_item = None
+            self.setBrush(QBrush(QColor(token.color)))
+            self.setPen(QPen(QColor("black"), diameter * 0.03))
+        else:
+            if self.image_item is None:
+                self.image_item = DmTokenImageItem(self)
+            self.image_item.setPixmap(pixmap)
+            self.image_item.setScale(diameter / max(pixmap.width(), 1))
+            self.image_item.setPos(-r, -r)
+            self.setBrush(Qt.BrushStyle.NoBrush)
+            self.setPen(QPen(QColor(token.color), diameter * 0.06))  # Rand in Token-Farbe
         self.setOpacity(1.0 if token.visible_to_players else HIDDEN_OPACITY)
         self.setPos(token.x, token.y)  # gleiche Position: Qt tut nichts
 
@@ -116,6 +142,7 @@ class DmRenderer:
         self.scene.addItem(self._grid)
         self._drawn_grid: Grid | None = None
         self.items: dict[str, DmTokenItem] = {}
+        self.images = TokenImageCache()
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
         # (Wunsch Emil). Eingerastet wird erst beim Loslassen (T5).
         self.dragging = False
@@ -155,12 +182,13 @@ class DmRenderer:
         for token_id, token in wanted.items():
             item = self.items.get(token_id)
             diameter = self.model.token_diameter(token)
+            pixmap = self.token_pixmap(token, diameter)
             if item is None:
                 item = DmTokenItem(token, diameter, self.model.move_token, self)
                 self.scene.addItem(item)
                 self.items[token_id] = item
-            else:
-                item.update_from(token, diameter)
+            item.update_from(token, diameter, pixmap)
+        self.images.keep_only({t.image_sha256 for t in wanted.values() if t.image_sha256})
         fog = self.model.fog
         self._fog.setVisible(not fog.all_revealed)
         if fog.version != self._fog_version:
@@ -168,6 +196,12 @@ class DmRenderer:
             self._fog_version = fog.version
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
+
+    def token_pixmap(self, token: Token, diameter: float) -> QPixmap | None:
+        data = self.model.image_data(token)
+        if data is None or token.image_sha256 is None:
+            return None
+        return self.images.pixmap(token.image_sha256, data, diameter)
 
     def drag_started(self) -> None:
         self.dragging = True

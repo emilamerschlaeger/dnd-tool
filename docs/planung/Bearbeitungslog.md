@@ -602,3 +602,15 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Tests: `tests/test_token_images.py` (20 neu), unter anderem Pfad nie im Snapshot (Kennwort im Dateinamen), verstecktes Token und Token unter Fog liefern keine Bilddaten, kein stiller Verlust bei fehlender Datei, Bild außerhalb des Repos. 387 Tests grün, ruff ohne Fehler
 - Kein Praxischeck, weil es noch keine Bedienung gibt (kommt mit 8b)
 - Freigabe Emil im Chat (2026-11-14): beide Commits, weiter mit 8b
+
+## Aktueller Stand (2026-11-14, Einheit 8b Token-Bilder in den Fenstern umgesetzt)
+- Freigabe Emil im Chat: Commits a0255f6 (Plan) und af254d1 (8a), Umsetzung 8b
+- `ui_common/images.py` (E-048): `decode_image()` (verkleinert große Bilder beim Dekodieren auf 1024 px), `round_pixmap()` (rund, mittig ausgefüllt), `TokenImageCache` (einmal dekodieren pro Bild-ID, einmal zuschneiden pro Größe). Kein Import aus `dnd_tool`
+- Beide Fenster: rundes Bild als Kind des Tokens unter dem Rand, Rand in Token-Farbe, Größe nach T2. Kaputtes Bild: Farbkreis. Spielerfenster vergisst Bilder sofort, wenn das Token nicht mehr im Snapshot steht. DM-Fenster zeigt Bilder auch bei versteckten Tokens (halbtransparent)
+- Rechtsklick auf Token: "Bild wählen …" (Dialog ab `assets/tokens/`, sonst `assets/`) und "Bild entfernen". Nicht-Bilder werden abgelehnt. Hinweis bei Bildern außerhalb des Repos (Backup, Q-16). Beim Laden Warnung für Bilder, die sich nicht dekodieren lassen
+- Tests: `tests/test_token_images_ui.py` (20 neu): Formate PNG, JPG, BMP, WebP, Verkleinern, runder Zuschnitt, einmal dekodieren, Bild nur bei sichtbaren Tokens, Speicher leer bei verstecktem Token, kaputtes Bild, kein Pfad in der Spieler-Szene, Menü, Ablehnung, Backup-Hinweis, Laden mit ausgetauschtem Bild. Leistung: 14 Bild-Tokens mit 4000 px, Bewegung 0,2 ms. 408 Tests grün, ruff ohne Fehler. README ergänzt
+- Mit 8b ist T1 fertig. Offen in M1a: Einheit 9 (Leistungstest, Probesession)
+- Wartet auf Emil: Praxischeck, Commit
+
+- Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 5 bestanden. Commit freigegeben
+- Neuer Befund Emil (Screenshot): schwarze, waagerechte Linienartefakte nur im Spielerfenster. Offscreen nicht nachstellbar (Szene direkt gerendert, Verschieben des Ausschnitts, Token ziehen, Kachelnähte auf einfarbiger Karte). Rückfragen an Emil im Chat, Behebung als eigener Schritt

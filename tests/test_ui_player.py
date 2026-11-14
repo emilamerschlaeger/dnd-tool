@@ -21,6 +21,7 @@ from dnd_tool.ui_player.renderer import (  # noqa: E402
     FogItem,
     PlayerRenderer,
     PlayerTileItem,
+    PlayerTokenImageItem,
     PlayerTokenItem,
 )  # noqa: E402
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen  # noqa: E402
@@ -128,7 +129,7 @@ def test_inventory_of_player_scene(renderer, scene):
     """Bestandsliste (H3): nur Karte, Tokens, Fog, Grid. Keine Texte, Tooltips, Item-Daten."""
     scene.reveal_all()
     scene.set_visibility("blue", True)
-    allowed = (PlayerTileItem, PlayerTokenItem, FogItem)
+    allowed = (PlayerTileItem, PlayerTokenItem, PlayerTokenImageItem, FogItem)
     for item in renderer.scene.items():
         assert type(item) in allowed, type(item)
         assert item.toolTip() == ""

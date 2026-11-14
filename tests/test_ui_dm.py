@@ -1386,7 +1386,12 @@ def test_preview_only_in_dm_scene(brush_app):
     assert preview.pen().color().name() == "#e02020"  # rot beim Zudecken
     for item in brush_app.player_renderer.scene.items():
         assert item is not preview
-        assert type(item).__name__ in {"PlayerTileItem", "PlayerTokenItem", "FogItem"}
+        assert type(item).__name__ in {
+            "PlayerTileItem",
+            "PlayerTokenItem",
+            "PlayerTokenImageItem",
+            "FogItem",
+        }
 
 
 def test_map_switch_and_calibration_end_brush(brush_app, tmp_path):
