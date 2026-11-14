@@ -475,3 +475,38 @@ Alternative: SQLite. Abgelehnt, weil JSON lesbar und per Git vergleichbar ist.
 - Dabei gefunden: Einige Tests liefen mit dem echten Repo-Ordner als Basis. Mit 6b hätte ein Test eine echte Sicherung in `szenen/_ungespeichert/` löschen können. Behoben mit `tests/conftest.py` (jeder Test bekommt einen leeren Basisordner) und einem Test, der das prüft. Gegenprobe mit echten Probedateien in `szenen/`: bleiben erhalten. Probedateien danach entfernt
 - 295 Tests grün
 - Emil im Chat (2026-11-14): Test-Szenen selbst gelöscht. Praxischeck 6b Punkte 1 bis 4 bestanden (Sicherung ohne Namen, Wiederherstellen nach hartem Beenden, Aufräumen nach Speichern, Sicherung beim Laden). Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Plan Einheit 7 F1, Vorschlag zur Prüfung)
+Status: Vorschlag Claude. Entscheidungen Emil im Chat: Maske 1/4 der Karte, Bedienung linke Maustaste aufdecken / Shift zudecken / Größe ½ bis 4 Felder, Format 2 mit eigener Maskendatei, Aufteilung 7a/7b, Prüfung in frischer Sitzung vor der Umsetzung (E-044).
+
+7a (nur `core` und `storage`, ohne Qt):
+- `core`: `Fog` hält eine Bitmaske (numpy, `bool`) mit Größe `ceil(Karte / 4)`. `MASK_SCALE = 4`. Startzustand alles zugedeckt (E-040). Methoden über `Scene`: `reveal_circle(x, y, r)`, `cover_circle(x, y, r)`, `reveal_all()`, `cover_all()`. `is_covered(x, y)` liest die Maske (Punkte außerhalb der Karte gelten als zugedeckt). `version` steigt bei jeder echten Änderung. `all_covered` bleibt als schnelle Abfrage
+- Kreis auf der Maske: alle Maskenpunkte, deren Mittelpunkt im Kreis liegt. Nur der betroffene Ausschnitt wird bearbeitet
+- Spielersicht: `PlayerFog` bekommt `mask` als schreibgeschützte Kopie (`flags.writeable = False`), zwischengespeichert pro Version. Tokens mit Mittelpunkt unter Fog werden weiter herausgefiltert (E-040). Ohne Freigabe (E-042) eine vollständig zugedeckte Maske
+- Offen zur Prüfung: Ist eine numpy-Maske im Snapshot mit dem Whitelist-Prinzip (E-039, unveränderlich, keine Modellreferenz) vereinbar? Alternative: `bytes` plus Breite und Höhe
+- `storage`: Format 2. `scene.json` enthält `"fog": {"mask": "fog-<revision>.png", "scale": 4}`. Ablauf beim Speichern (Regel M2): Maske unter neuem Namen sicher schreiben, dann `scene.json` sicher ersetzen, danach ältere `fog-*.png` desselben Ordners löschen. Format 1 lädt weiter (`all_covered` wird zur vollen Maske)
+- Maskendatei: PNG, 8 Bit Graustufen, über einen kleinen eigenen Schreiber/Leser mit `zlib` (keine neue Abhängigkeit). Alternative: `.npz` von numpy (weniger Code, aber nicht im Explorer ansehbar). Offen zur Prüfung
+- Autosave schreibt seine Maske als `autosave-fog.png` im selben Ablauf
+
+7b (Qt):
+- Spielerfenster: Kartenbild wird an zugedeckten Stellen wirklich geschwärzt (eigenes Bild aus Karte und Maske), nicht überdeckt. Neuberechnung nur bei neuer Fog-Version, nur im geänderten Bereich. Keine Kantenglättung am Maskenrand im Spielerbild
+- DM-Fenster: Maske als halbtransparente dunkle Ebene
+- Pinselmodus wie entschieden, Esc beendet, Tokens im Modus nicht ziehbar, Kreis-Vorschau unter dem Mauszeiger nur im DM-Fenster
+- Tests: Pixelvergleich am Spielerbild (kein Pixel aus zugedecktem Bereich), Kennwort-Test, Tokens am Fog-Rand, Speichern und Laden, Leistungstest großer Pinsel auf großer Karte
+
+Größtes Risiko: Karteninhalt an zugedeckten Stellen im Spielerbild (Kantenglättung, veraltete Maske, Zwischenstand beim Neuzeichnen).
+Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske braucht und schräge Wände grob würden.
+
+- Wartet auf Emil: Ergebnis der Prüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-14, Plan Einheit 7 nach Prüfung, freigegeben)
+- Prüfung in frischer Sitzung (Bericht `C:\Users\mrfeu\.claude\plans\lies-claude-md-architektur-md-entscheidu-twinkly-hanrahan.md`), Bewertung im Chat. Befunde H1 bis H4, M1 bis M5, N1 bis N4, N6, N7 übernommen
+- Entscheidungen Emil im Chat (E-045): Maske komprimiert in `scene.json` (N5, macht H1 und H2 gegenstandslos), fehlende oder kaputte Maske lädt vollständig zugedeckt mit Warnung (M6), Aufteilung in 7a1/7a2/7b1/7b2 (M7), Pinsel nur mit Grid (M8), keine zweite Prüfung (Kachelaufbau wird vor 7b1 als eigener Plan vorgelegt)
+- Der Plan im Abschnitt davor gilt mit diesen Änderungen:
+  - Snapshot: Maske als `bytes` mit Breite und Höhe, kein numpy-Objekt (H3)
+  - 7a1: Spielerfenster zeigt die Karte nur bei vollständig aufgedecktem Fog, sonst schwarz (H4)
+  - Renderer vergleicht den Inhalt der Maske, nicht nur die Version (M2)
+  - 7b1: Grid und Fog werden ins Spielerbild eingerechnet (M1), Kacheln von 512 px, Neuberechnung nur geänderter Kacheln, eigene Tests für das Zudecken (M3, M4), Pixeltest über `scene.render()` bei mehreren Zoomstufen, Original nie als Element in der Spieler-Szene (M5)
+  - 7a2: Format 2, Maske geprüft auf Maße und Skalierung (N2), Beispieldatei Format 2 eingecheckt (N3)
+- Nächster Schritt Claude: 7a1 umsetzen
+

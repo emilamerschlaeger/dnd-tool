@@ -52,6 +52,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-041 | 2026-11-14 | Akzeptanz K3: höchstens 2 % einer Zelle Abweichung bei Ecken, die mit mindestens 400 % Zoom gesetzt werden. Darunter Hinweis im DM-Fenster, Klick wird angenommen. Ursprung des Grids aus der Mitte zwischen beiden Ecken | Zwei Klicks mit 2 px Fehler auf der Karte erlauben grundsätzlich nur ca. 5 %. Variante A statt größerer Toleranz (B). Entscheidung Emil im Chat | gültig |
 | E-042 | 2026-11-14 | Geladene Szenen stellen den vollen Zustand her, auch den Fog (K7). Das Spielerfenster bleibt aber schwarz, bis der DM einmal "Szene zeigen" klickt | Widerspruch zwischen K7 ("Neustart stellt den Zustand vollständig her") und E-040 ("geladene Karten zugedeckt"). Variante b: Der DM prüft nach Absturz oder Vorbereitung, bevor die Spieler etwas sehen. Entscheidung Emil im Chat | gültig, schränkt E-040 für geladene Szenen ein |
 | E-043 | 2026-11-14 | Szenen liegen als Ordner unter `szenen/` im Repo, mit `scene.json` und Verweis auf die Karte (keine Kopie). Autosave alle 30 Sekunden bei Änderungen in eigene Datei `autosave.json`, die Git ignoriert | Verweis spart Speicher, bewusste Speicherungen sind per Git geschützt. Fehlt die Karte, fragt das Tool nach dem neuen Ort. Entscheidung Emil im Chat | gültig |
+| E-044 | 2026-11-14 | Fog-Pinsel (F1) über eine Bitmaske in `core` mit 1/4 der Kartenauflösung, unabhängig vom Grid. Bedienung: Pinselmodus, linke Maustaste deckt auf, Shift deckt zu, Größe ½/1/2/4 Felder. Speichern als eigene Maskendatei neben `scene.json`, Format Version 2. Umsetzung in 7a (ohne Qt) und 7b (Darstellung, Pinsel) | Pixelgenaue Maske wird für Phase 2 ohnehin gebraucht. Ein altes Programm würde die Maske übersehen und zu viel zeigen, deshalb neue Formatversion (Regel M2). Entscheidung Emil im Chat | gültig, Speicherort ersetzt durch E-045 |
+| E-045 | 2026-11-14 | Die Fog-Maske wird komprimiert (zlib, Base64) in `scene.json` gespeichert, nicht als eigene Datei. Eine fehlende oder kaputte Maske lädt die Szene vollständig zugedeckt mit Warnung. Fog-Pinsel nur mit Grid. Einheit 7 in vier Schritte geteilt (7a1 core und Snapshot, 7a2 Format 2, 7b1 Spielerbild in Kacheln, 7b2 Pinsel) | Ein einziger sicherer Schreibschritt beseitigt die Fehlerklasse aus Prüfbefund H1 und H2 (Namenskollision, gemischter Stand nach Absturz). Zugedeckt laden ist so sicher wie ein Abbruch, behält aber Tokens und Grid. Entscheidung Emil im Chat | gültig, ersetzt den Speicherort aus E-044 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -97,3 +99,7 @@ Umgesetzt (Claude, 2026-11-14): E-038 (`ui_common`), E-039 (Snapshot-Projektion)
 Umgesetzt (Claude, 2026-11-14): E-041 (Genauigkeit K3) neu.
 
 Umgesetzt (Claude, 2026-11-14): E-042 (Fog beim Laden) und E-043 (Szenenordner, Kartenverweis, Autosave) neu. Status E-040 unverändert, Einschränkung steht in E-042.
+
+Umgesetzt (Claude, 2026-11-14): E-044 (Fog-Maske) neu.
+
+Umgesetzt (Claude, 2026-11-14): E-045 neu, Status E-044 angepasst.
