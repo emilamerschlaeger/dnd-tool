@@ -362,3 +362,12 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Tests: Linien, Snapshot nur bei eingeschaltetem Grid, Ebenenreihenfolge, Bestandsliste erlaubt jetzt Grid, Schalter unabhängig, Rot im DM-Fenster, Rücksetzen beim Kartenwechsel. 185 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 5 bestanden (Raster deckungsgleich, Spieler ohne Raster bis eingeschaltet, Schalter getrennt, zugedeckt ohne Raster, Sichtbarkeit). Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Einheit 5a T3 und T2 umgesetzt)
+- Freigaben Emil im Chat: Commit 4b (6605867), Einheit 5 als 5a/5b, neue Tokens versteckt, Rechtsklick-Bedienung, Größen ½ bis 4 und Palette mit 8 Farben
+- Umgesetzt in `core/scene.py`: `TOKEN_SIZES`, `TOKEN_COLORS`, `Token.size_cells`, `create_token()` (immer versteckt, IDs t1, t2, …), `remove_token()`, `set_token_size()`, `set_token_color()`, `token_diameter()` (Felder mal Zellgröße, wächst bei neuer Kalibrierung mit)
+- DM-Fenster: Rechtsklick auf Karte "Token hier anlegen" mit Farben (nur mit Grid, sonst Hinweis). Rechtsklick auf Token: Größe, Farbe, Für Spieler sichtbar, Löschen. Taste Entf löscht markierte Tokens
+- Startgerüst (zwei Test-Tokens) entfernt, liegt jetzt nur noch in den Tests. README angepasst
+- Tests: Anlegen versteckt, IDs, Löschen, Größe und Farbe, Durchmesser folgt dem Grid, gelöschtes Kennwort-Token hinterlässt nichts, Menüs, Entf. T3-Akzeptanz offscreen: 14 Tokens, 0,13 ms pro Bewegung. 198 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit, danach 5b (T5 Einrasten)
+- Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 6 bestanden (Hinweis ohne Grid, neues Token versteckt, Freigabe, Größe 2 Felder, Farbe und Löschen, Rechtsklick trifft Token). Commit freigegeben

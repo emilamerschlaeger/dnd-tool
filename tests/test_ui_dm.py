@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QImage, QPixmap  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem  # noqa: E402
 
-from dnd_tool.app import App, demo_tokens  # noqa: E402
+from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
 from dnd_tool.storage.maps import find_first_map  # noqa: E402
 from dnd_tool.ui_dm.renderer import DM_FOG_ALPHA, HIDDEN_OPACITY, DmRenderer  # noqa: E402
@@ -35,9 +35,25 @@ def map_path(qapp, tmp_path):
     return path
 
 
+def demo_tokens(map_width: int, map_height: int) -> list[Token]:
+    """Test-Tokens (früher Startgerüst): rot für Spieler sichtbar, blau nur für den DM."""
+    diameter = max(map_width, map_height) / 32
+    y = map_height * 0.3
+    return [
+        Token("red", map_width * 0.2, y, "#d03030", True, diameter),
+        Token("blue", map_width * 0.3, y, "#3050d0", False, diameter),
+    ]
+
+
+def add_demo_tokens(app) -> None:
+    for token in demo_tokens(app.scene.map_width, app.scene.map_height):
+        app.scene.add_token(token)
+
+
 @pytest.fixture
 def app(map_path):
     a = App(map_path)
+    add_demo_tokens(a)
     yield a
     a.player_window.close()
     a.dm_window.hide()
@@ -251,6 +267,7 @@ def test_old_scene_cannot_reach_player_after_switch(app, tmp_path):
 
 def test_toolbar_acts_on_new_scene_after_switch(app, tmp_path):
     app.open_map(write_map(tmp_path, "neu.png"))
+    add_demo_tokens(app)
     app.dm_window.action_reveal.trigger()
     assert not app.scene.fog.all_covered
     assert set(app.player_renderer.items) == {"red"}
@@ -495,3 +512,107 @@ def test_map_switch_resets_grid(shown_app, monkeypatch, tmp_path):
     assert not win.action_grid_player.isChecked() and not win.action_grid_player.isEnabled()
     shown_app.scene.reveal_all()
     assert not shown_app.player_renderer.grid_shown
+
+
+# --- Tokens über Rechtsklick (Einheit 5a: T3, T2) ---
+
+
+def find_action(menu, text):
+    for action in menu.actions():
+        if action.text() == text:
+            return action
+        sub = action.menu()
+        if sub is not None:
+            found = find_action(sub, text)
+            if found is not None:
+                return found
+    return None
+
+
+def calibrated(app):
+    from dnd_tool.core.grid import Grid
+
+    app.scene.set_grid(Grid(0, 0, 50))
+    app.dm_window._update_grid_actions()
+    return app
+
+
+def test_map_menu_without_grid_only_hint(app):
+    menu = app.dm_window.map_menu(100, 100)
+    texts = [a.text() for a in menu.actions()]
+    assert texts == ["Token anlegen: erst Grid kalibrieren"]
+    assert not menu.actions()[0].isEnabled()
+
+
+def test_create_token_via_menu_is_hidden_for_players(app):
+    calibrated(app)
+    app.dm_window.action_reveal.trigger()
+    before = set(app.scene.tokens)
+    find_action(app.dm_window.map_menu(120, 80), "Grün").trigger()
+    (new_id,) = set(app.scene.tokens) - before
+    token = app.scene.tokens[new_id]
+    assert (token.x, token.y, token.color) == (120, 80, "#30a040")
+    assert new_id in app.dm_renderer.items
+    assert app.dm_renderer.items[new_id].opacity() == HIDDEN_OPACITY
+    assert new_id not in app.player_renderer.items
+    find_action(app.dm_window.token_menu(new_id), "Für Spieler sichtbar").trigger()
+    assert new_id in app.player_renderer.items
+
+
+def test_token_menu_size_color_delete(app):
+    calibrated(app)
+    app.dm_window.action_reveal.trigger()
+    menu = app.dm_window.token_menu("red")
+    find_action(menu, "Groß (2 Felder)").trigger()
+    assert app.scene.tokens["red"].size_cells == 2.0
+    assert app.dm_renderer.items["red"].rect().width() == pytest.approx(100)
+    assert app.player_renderer.items["red"].rect().width() == pytest.approx(100)
+    find_action(app.dm_window.token_menu("red"), "Lila").trigger()
+    assert app.player_renderer.items["red"].brush().color().name() == "#8040c0"
+    find_action(app.dm_window.token_menu("red"), "Löschen (Entf)").trigger()
+    assert "red" not in app.scene.tokens
+    assert "red" not in app.dm_renderer.items
+    assert "red" not in app.player_renderer.items
+
+
+def test_token_menu_marks_current_state(app):
+    calibrated(app)
+    menu = app.dm_window.token_menu("blue")
+    assert find_action(menu, "Mittel (1 Feld)").isChecked()
+    assert find_action(menu, "Blau").isChecked()
+    assert not find_action(menu, "Für Spieler sichtbar").isChecked()
+
+
+def test_delete_key_removes_selected(app):
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["red"].setSelected(True)
+    QTest.keyClick(app.dm_window.view, Qt.Key.Key_Delete)
+    assert "red" not in app.scene.tokens
+    assert "red" not in app.player_renderer.items
+    assert "blue" in app.scene.tokens
+
+
+def test_no_demo_tokens_at_start(map_path):
+    a = App(map_path)
+    assert a.scene.tokens == {}
+
+
+def test_t3_fourteen_tokens_without_delay(app):
+    """Akzeptanz T3/E-014: 14 Tokens anlegen und bewegen ohne spürbare Verzögerung."""
+    import time
+
+    calibrated(app)
+    app.dm_window.action_reveal.trigger()
+    ids = [app.dm_window.create_token(25 + 25 * i, 25, "#d03030") for i in range(12)]
+    for token_id in ids:
+        app.scene.set_visibility(token_id, True)
+    assert len(app.scene.tokens) == 14
+    start = time.perf_counter()
+    moves = 0
+    for step in range(20):
+        for token_id in ids:
+            app.dm_renderer.items[token_id].setPos(30 + step, 40 + step)
+            moves += 1
+    per_move_ms = (time.perf_counter() - start) * 1000 / moves
+    assert per_move_ms < 5, f"{per_move_ms:.2f} ms pro Bewegung"
+    print(f"T3: {per_move_ms:.3f} ms pro Bewegung bei 14 Tokens")

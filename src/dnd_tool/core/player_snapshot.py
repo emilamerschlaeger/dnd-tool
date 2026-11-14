@@ -68,7 +68,7 @@ def project(scene: Scene) -> PlayerSnapshot:
             x=float(t.x),
             y=float(t.y),
             color=str(t.color),
-            diameter=float(t.diameter),
+            diameter=float(scene.token_diameter(t)),
         )
         for t in sorted(scene.tokens.values(), key=lambda t: t.id)
         if t.visible_to_players and not fog.is_covered(t.x, t.y)

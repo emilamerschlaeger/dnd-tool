@@ -6,18 +6,27 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent, QMouseEvent
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QContextMenuEvent,
+    QKeyEvent,
+    QMouseEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QInputDialog,
     QMainWindow,
+    QMenu,
     QMessageBox,
 )
 
 from dnd_tool.core.grid import Calibration, grid_from_corners
+from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES
 from dnd_tool.ui_common.camera_view import CameraView
-from dnd_tool.ui_dm.renderer import DmRenderer
+from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 
 # Ab diesem Zoom sind 2 px Zittern auf dem Bildschirm nur 0,5 px auf der Karte.
 # Grundlage der Akzeptanz von K3 (Entscheidung Emil, Variante A).
@@ -28,9 +37,17 @@ ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
 class DmView(CameraView):
     """Kamera des DM. Taste H schaltet die Sichtbarkeit markierter Tokens (K6, vorläufig bis B2)."""
 
-    def __init__(self, renderer: DmRenderer, on_toggle: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        renderer: DmRenderer,
+        on_toggle: Callable[[], None],
+        on_delete: Callable[[], None] = lambda: None,
+        on_context: Callable[[float, float, str | None, QContextMenuEvent], None] | None = None,
+    ) -> None:
         super().__init__(renderer.scene, "DM")
         self._on_toggle = on_toggle
+        self._on_delete = on_delete
+        self._on_context = on_context
         self._on_pick: Callable[[float, float], None] | None = None
         self._on_pick_cancel: Callable[[], None] | None = None
 
@@ -73,7 +90,22 @@ class DmView(CameraView):
         if event.key() == Qt.Key.Key_H and not self.picking:
             self._on_toggle()
             return
+        if event.key() == Qt.Key.Key_Delete and not self.picking:
+            self._on_delete()
+            return
         super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt-Name)
+        """Rechtsklick: Menü für Token oder Karte (T3, T2)."""
+        if self.picking or self._on_context is None:
+            return
+        point = self.mapToScene(event.pos())
+        token_id = None
+        for item in self.items(event.pos()):
+            if isinstance(item, DmTokenItem):
+                token_id = item.token_id
+                break
+        self._on_context(point.x(), point.y(), token_id, event)
 
 
 def image_filter(suffixes: Iterable[str]) -> str:
@@ -102,7 +134,9 @@ class DmWindow(QMainWindow):
         self._on_open_map = on_open_map
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
-        self.view = DmView(renderer, self.toggle_selected)
+        self.view = DmView(
+            renderer, self.toggle_selected, self.delete_selected, self._show_context_menu
+        )
         self.setCentralWidget(self.view)
 
         toolbar = self.addToolBar("Werkzeuge")
@@ -254,6 +288,73 @@ class DmWindow(QMainWindow):
 
     def show_error(self, message: str) -> None:
         QMessageBox.warning(self, "Karte öffnen", message)
+
+    # --- Tokens (T3, T2) ---
+
+    def _show_context_menu(
+        self, x: float, y: float, token_id: str | None, event: QContextMenuEvent
+    ) -> None:
+        menu = self.token_menu(token_id) if token_id else self.map_menu(x, y)
+        menu.exec(event.globalPos())
+
+    def map_menu(self, x: float, y: float) -> QMenu:
+        """Rechtsklick auf die Karte: Token anlegen (nur mit Grid, T2)."""
+        menu = QMenu(self)
+        if self.renderer.model.grid is None:
+            hint = menu.addAction("Token anlegen: erst Grid kalibrieren")
+            hint.setEnabled(False)
+            return menu
+        create = menu.addMenu("Token hier anlegen")
+        for name, color in TOKEN_COLORS.items():
+            action = create.addAction(name)
+            action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
+        return menu
+
+    def token_menu(self, token_id: str) -> QMenu:
+        """Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Löschen."""
+        model = self.renderer.model
+        token = model.tokens[token_id]
+        menu = QMenu(self)
+        sizes = menu.addMenu("Größe")
+        size_group = QActionGroup(sizes)
+        for size, name in TOKEN_SIZES.items():
+            label = f"{name} ({size:g} Feld{'er' if size > 1 else ''})"
+            action = sizes.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(token.size_cells == size)
+            size_group.addAction(action)
+            action.triggered.connect(
+                lambda _=False, s=size: self.renderer.model.set_token_size(token_id, s)
+            )
+        colors = menu.addMenu("Farbe")
+        for name, color in TOKEN_COLORS.items():
+            action = colors.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(token.color == color)
+            action.triggered.connect(
+                lambda _=False, c=color: self.renderer.model.set_token_color(token_id, c)
+            )
+        visible = menu.addAction("Für Spieler sichtbar")
+        visible.setCheckable(True)
+        visible.setChecked(token.visible_to_players)
+        visible.triggered.connect(
+            lambda checked: self.renderer.model.set_visibility(token_id, checked)
+        )
+        menu.addSeparator()
+        delete = menu.addAction("Löschen (Entf)")
+        delete.triggered.connect(lambda: self.renderer.model.remove_token(token_id))
+        return menu
+
+    def create_token(self, x: float, y: float, color: str) -> str:
+        token = self.renderer.model.create_token(x, y, color)
+        self.statusBar().showMessage(
+            "Token angelegt, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
+        )
+        return token.id
+
+    def delete_selected(self) -> None:
+        for token_id in self.renderer.selected_ids():
+            self.renderer.model.remove_token(token_id)
 
     def toggle_selected(self) -> None:
         for token_id in self.renderer.selected_ids():

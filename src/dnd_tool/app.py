@@ -16,7 +16,7 @@ from PySide6.QtGui import QGuiApplication, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.player_snapshot import project
-from dnd_tool.core.scene import Scene, Token
+from dnd_tool.core.scene import Scene
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map
 from dnd_tool.ui_dm.renderer import DmRenderer
 from dnd_tool.ui_dm.window import DmWindow
@@ -26,16 +26,6 @@ from dnd_tool.ui_player.window import PlayerWindow
 DM_WINDOW_FRACTION = 0.8
 
 
-def demo_tokens(map_width: int, map_height: int) -> list[Token]:
-    """Gerüst bis T3 (Einheit 5): rot für Spieler sichtbar, blau nur für den DM."""
-    diameter = max(map_width, map_height) / 32
-    y = map_height * 0.3
-    return [
-        Token("red", map_width * 0.2, y, "#d03030", True, diameter),
-        Token("blue", map_width * 0.3, y, "#3050d0", False, diameter),
-    ]
-
-
 def default_assets_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "assets"
 
@@ -43,8 +33,7 @@ def default_assets_dir() -> Path:
 class App:
     """Hält Modell, Renderer und Fenster zusammen."""
 
-    def __init__(self, map_path: Path, with_demo_tokens: bool = True) -> None:
-        self._with_demo_tokens = with_demo_tokens
+    def __init__(self, map_path: Path) -> None:
         self.scene, self.dm_renderer, self.player_renderer = self._build(map_path)
         self.map_path = map_path
         self.dm_window = DmWindow(
@@ -61,9 +50,6 @@ class App:
         if pixmap.isNull():
             raise ValueError(f"Karte konnte nicht geladen werden: {map_path}")
         scene = Scene(pixmap.width(), pixmap.height())  # startet zugedeckt (E-040)
-        if self._with_demo_tokens:
-            for token in demo_tokens(pixmap.width(), pixmap.height()):
-                scene.add_token(token)
         dm_renderer = DmRenderer(scene, pixmap)
         player_renderer = PlayerRenderer(pixmap)
 

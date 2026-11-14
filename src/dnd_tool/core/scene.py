@@ -14,10 +14,35 @@ from dnd_tool.core.grid import Grid
 
 Listener = Callable[[], None]
 
+# D&D-Größen in Feldern (T2): Winzig, Mittel, Groß, Riesig, Gigantisch
+TOKEN_SIZES: dict[float, str] = {
+    0.5: "Winzig",
+    1.0: "Mittel",
+    2.0: "Groß",
+    3.0: "Riesig",
+    4.0: "Gigantisch",
+}
+
+# Feste Palette bis T1 (eigene Bilder)
+TOKEN_COLORS: dict[str, str] = {
+    "Rot": "#d03030",
+    "Blau": "#3050d0",
+    "Grün": "#30a040",
+    "Gelb": "#e0c020",
+    "Orange": "#e07020",
+    "Lila": "#8040c0",
+    "Weiß": "#f0f0f0",
+    "Schwarz": "#202020",
+}
+
 
 @dataclass
 class Token:
-    """Token in der Szene. Position in Bildpixeln der Karte (Mittelpunkt)."""
+    """Token in der Szene. Position in Bildpixeln der Karte (Mittelpunkt).
+
+    Die Größe zählt in Feldern (``size_cells``). ``diameter`` in Pixeln gilt nur,
+    solange die Szene kein Grid hat.
+    """
 
     id: str
     x: float
@@ -25,6 +50,7 @@ class Token:
     color: str
     visible_to_players: bool = True
     diameter: float = 100.0
+    size_cells: float = 1.0
 
 
 class Fog:
@@ -68,6 +94,7 @@ class Scene:
         self.grid: Grid | None = None  # erst nach Kalibrierung (K3)
         self.player_grid_visible = False  # Grid-Overlay im Spielerfenster (K4)
         self._listeners: list[Listener] = []
+        self._next_token_number = 1
 
     # --- Benachrichtigung ---
 
@@ -85,6 +112,50 @@ class Scene:
             raise ValueError(f"Token-ID existiert bereits: {token.id}")
         self.tokens[token.id] = token
         self._changed()
+
+    def create_token(self, x: float, y: float, color: str, size_cells: float = 1.0) -> Token:
+        """Neues Token (T3). Immer zuerst nur für den DM sichtbar (Entscheidung Emil)."""
+        if size_cells not in TOKEN_SIZES:
+            raise ValueError(f"Unbekannte Token-Größe: {size_cells}")
+        while f"t{self._next_token_number}" in self.tokens:
+            self._next_token_number += 1
+        token = Token(
+            id=f"t{self._next_token_number}",
+            x=x,
+            y=y,
+            color=color,
+            visible_to_players=False,
+            size_cells=size_cells,
+        )
+        self._next_token_number += 1
+        self.add_token(token)
+        return token
+
+    def remove_token(self, token_id: str) -> None:
+        if self.tokens.pop(token_id, None) is not None:
+            self._changed()
+
+    def set_token_size(self, token_id: str, size_cells: float) -> None:
+        if size_cells not in TOKEN_SIZES:
+            raise ValueError(f"Unbekannte Token-Größe: {size_cells}")
+        token = self.tokens[token_id]
+        if token.size_cells == size_cells:
+            return
+        token.size_cells = size_cells
+        self._changed()
+
+    def set_token_color(self, token_id: str, color: str) -> None:
+        token = self.tokens[token_id]
+        if token.color == color:
+            return
+        token.color = color
+        self._changed()
+
+    def token_diameter(self, token: Token) -> float:
+        """Durchmesser in Kartenpixeln: Felder mal Zellgröße, ohne Grid der Pixelwert."""
+        if self.grid is None:
+            return token.diameter
+        return token.size_cells * self.grid.cell_size
 
     def move_token(self, token_id: str, x: float, y: float) -> None:
         token = self.tokens[token_id]

@@ -34,7 +34,9 @@ DM_GRID_WIDTH_FACTOR = 0.02
 class DmTokenItem(QGraphicsEllipseItem):
     """Verschiebbares Token. Meldet jede Positionsänderung ans Modell."""
 
-    def __init__(self, token: Token, on_moved: Callable[[str, float, float], None]) -> None:
+    def __init__(
+        self, token: Token, diameter: float, on_moved: Callable[[str, float, float], None]
+    ) -> None:
         super().__init__()
         self.token_id = token.id
         self._on_moved = on_moved
@@ -44,13 +46,13 @@ class DmTokenItem(QGraphicsEllipseItem):
             | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
             | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
         )
-        self.update_from(token)
+        self.update_from(token, diameter)
 
-    def update_from(self, token: Token) -> None:
-        r = token.diameter / 2
+    def update_from(self, token: Token, diameter: float) -> None:
+        r = diameter / 2
         self.setRect(-r, -r, 2 * r, 2 * r)
         self.setBrush(QBrush(QColor(token.color)))
-        self.setPen(QPen(QColor("black"), token.diameter * 0.03))
+        self.setPen(QPen(QColor("black"), diameter * 0.03))
         self.setOpacity(1.0 if token.visible_to_players else HIDDEN_OPACITY)
         self.setPos(token.x, token.y)  # gleiche Position: Qt tut nichts
 
@@ -125,12 +127,13 @@ class DmRenderer:
             self.scene.removeItem(self.items.pop(token_id))
         for token_id, token in wanted.items():
             item = self.items.get(token_id)
+            diameter = self.model.token_diameter(token)
             if item is None:
-                item = DmTokenItem(token, self.model.move_token)
+                item = DmTokenItem(token, diameter, self.model.move_token)
                 self.scene.addItem(item)
                 self.items[token_id] = item
             else:
-                item.update_from(token)
+                item.update_from(token, diameter)
         self._fog.setVisible(self.model.fog.all_covered)
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)

@@ -27,7 +27,7 @@ Bedienung:
 - Werkzeugleiste im DM-Fenster: „Sichtbarkeit umschalten (H)“ für markierte Tokens, „Alles aufdecken“, „Alles zudecken“.
 - `Esc` beendet das Vollbild des Spielerfensters. Schließen des DM-Fensters beendet die Anwendung.
 
-Die zwei Tokens beim Start (rot sichtbar, blau nur für den DM) sind ein Gerüst, bis Tokens angelegt werden können (T3).
+Tokens: Erst „Grid kalibrieren“, dann Rechtsklick auf die Karte → „Token hier anlegen“. Neue Tokens sind für die Spieler zunächst versteckt. Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Löschen. `Entf` löscht markierte Tokens.
 
 ## Tests und Lint
 
