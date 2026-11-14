@@ -7,8 +7,11 @@ Die Spielersicht entsteht daraus nur über ``project()`` (E-039).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
+
+import numpy as np
 
 from dnd_tool.core.grid import Grid
 
@@ -53,31 +56,102 @@ class Token:
     size_cells: float = 1.0
 
 
-class Fog:
-    """Fog der Spielersicht.
+# Auflösung der Fog-Maske: ein Maskenpunkt deckt MASK_SCALE × MASK_SCALE Kartenpixel (E-044)
+MASK_SCALE = 4
 
-    Einheit 1a: nur "alles zugedeckt" oder "alles aufgedeckt". Der Pinsel (F1)
-    ersetzt den Inhalt später durch eine Maske, die Schnittstelle bleibt:
-    ``is_covered(x, y)`` und ``version``.
-    Startzustand ist immer vollständig zugedeckt (E-040).
+
+class Fog:
+    """Fog der Spielersicht als Bitmaske (F1, E-044).
+
+    ``True`` in der Maske heißt aufgedeckt. Startzustand ist immer vollständig
+    zugedeckt (E-040). Punkte außerhalb der Karte gelten als zugedeckt.
+    ``version`` steigt bei jeder echten Änderung.
     """
 
-    def __init__(self) -> None:
-        self._all_covered = True
+    def __init__(self, map_width: int, map_height: int) -> None:
+        self.mask_width = math.ceil(map_width / MASK_SCALE)
+        self.mask_height = math.ceil(map_height / MASK_SCALE)
+        self._revealed = np.zeros((self.mask_height, self.mask_width), dtype=bool)
         self.version = 0
+        self._count = 0  # Zahl der aufgedeckten Maskenpunkte
+        self._bytes_version = -1
+        self._bytes = b""
+
+    @property
+    def size(self) -> int:
+        return self.mask_width * self.mask_height
 
     @property
     def all_covered(self) -> bool:
-        return self._all_covered
+        return self._count == 0
+
+    @property
+    def all_revealed(self) -> bool:
+        return self._count == self.size
 
     def is_covered(self, x: float, y: float) -> bool:
-        return self._all_covered
+        mx = math.floor(x / MASK_SCALE)
+        my = math.floor(y / MASK_SCALE)
+        if not (0 <= mx < self.mask_width and 0 <= my < self.mask_height):
+            return True
+        return not bool(self._revealed[my, mx])
+
+    def mask_bytes(self) -> bytes:
+        """Maske als unveränderliche Bytes (1 = aufgedeckt), zwischengespeichert pro Version."""
+        if self._bytes_version != self.version:
+            self._bytes = self._revealed.astype(np.uint8).tobytes()
+            self._bytes_version = self.version
+        return self._bytes
+
+    def mask_copy(self) -> np.ndarray:
+        return self._revealed.copy()
+
+    def _commit(self) -> None:
+        self._count = int(np.count_nonzero(self._revealed))
+        self.version += 1
 
     def _set(self, covered: bool) -> bool:
-        if self._all_covered == covered:
+        if (covered and self.all_covered) or (not covered and self.all_revealed):
             return False
-        self._all_covered = covered
-        self.version += 1
+        self._revealed[:] = not covered
+        self._commit()
+        return True
+
+    def set_mask(self, revealed: np.ndarray) -> bool:
+        """Ganze Maske setzen (z. B. beim Laden). Form muss passen."""
+        if revealed.shape != self._revealed.shape:
+            raise ValueError(
+                f"Fog-Maske hat {revealed.shape[1]} × {revealed.shape[0]} Punkte, "
+                f"erwartet {self.mask_width} × {self.mask_height}."
+            )
+        new = revealed.astype(bool)
+        if np.array_equal(new, self._revealed):
+            return False
+        self._revealed[:] = new
+        self._commit()
+        return True
+
+    def paint_circle(self, x: float, y: float, radius: float, reveal: bool) -> bool:
+        """Kreis auf- oder zudecken. Betroffen sind alle Maskenpunkte, deren
+        Mittelpunkt im Kreis liegt. Bearbeitet nur den Ausschnitt um den Kreis."""
+        if radius <= 0:
+            return False
+        s = MASK_SCALE
+        x0 = max(0, math.floor((x - radius) / s))
+        x1 = min(self.mask_width, math.ceil((x + radius) / s) + 1)
+        y0 = max(0, math.floor((y - radius) / s))
+        y1 = min(self.mask_height, math.ceil((y + radius) / s) + 1)
+        if x0 >= x1 or y0 >= y1:
+            return False
+        cx = (np.arange(x0, x1) + 0.5) * s
+        cy = (np.arange(y0, y1) + 0.5) * s
+        inside = (cx[np.newaxis, :] - x) ** 2 + (cy[:, np.newaxis] - y) ** 2 <= radius**2
+        region = self._revealed[y0:y1, x0:x1]
+        new = region | inside if reveal else region & ~inside
+        if np.array_equal(new, region):
+            return False
+        self._revealed[y0:y1, x0:x1] = new
+        self._commit()
         return True
 
 
@@ -90,7 +164,7 @@ class Scene:
         self.map_width = map_width
         self.map_height = map_height
         self.tokens: dict[str, Token] = {}
-        self.fog = Fog()
+        self.fog = Fog(map_width, map_height)
         self.grid: Grid | None = None  # erst nach Kalibrierung (K3)
         self.player_grid_visible = False  # Grid-Overlay im Spielerfenster (K4)
         self._listeners: list[Listener] = []
@@ -255,4 +329,14 @@ class Scene:
 
     def reveal_all(self) -> None:
         if self.fog._set(False):
+            self._changed()
+
+    def reveal_circle(self, x: float, y: float, radius: float) -> None:
+        """Fog-Pinsel aufdecken (F1)."""
+        if self.fog.paint_circle(x, y, radius, reveal=True):
+            self._changed()
+
+    def cover_circle(self, x: float, y: float, radius: float) -> None:
+        """Fog-Pinsel zudecken (F1)."""
+        if self.fog.paint_circle(x, y, radius, reveal=False):
             self._changed()

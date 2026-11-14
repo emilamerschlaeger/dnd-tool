@@ -30,8 +30,15 @@ class PlayerToken:
 
 @dataclass(frozen=True, slots=True)
 class PlayerFog:
+    """Fog der Spieler. ``mask`` sind Bytes (1 = aufgedeckt), Zeile für Zeile,
+    ``mask_width`` × ``mask_height`` (E-039: unveränderlich, kein numpy-Objekt)."""
+
     version: int
     all_covered: bool
+    all_revealed: bool = False
+    mask_width: int = 0
+    mask_height: int = 0
+    mask: bytes = b""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +76,14 @@ def project(scene: Scene) -> PlayerSnapshot:
             map_width=int(scene.map_width),
             map_height=int(scene.map_height),
             tokens=(),
-            fog=PlayerFog(version=int(fog.version), all_covered=True),
+            fog=PlayerFog(
+                version=int(fog.version),
+                all_covered=True,
+                all_revealed=False,
+                mask_width=fog.mask_width,
+                mask_height=fog.mask_height,
+                mask=bytes(fog.size),  # alles zugedeckt
+            ),
             grid=None,
         )
     tokens = tuple(
@@ -94,6 +108,13 @@ def project(scene: Scene) -> PlayerSnapshot:
         map_width=int(scene.map_width),
         map_height=int(scene.map_height),
         tokens=tokens,
-        fog=PlayerFog(version=int(fog.version), all_covered=bool(fog.all_covered)),
+        fog=PlayerFog(
+            version=int(fog.version),
+            all_covered=bool(fog.all_covered),
+            all_revealed=bool(fog.all_revealed),
+            mask_width=fog.mask_width,
+            mask_height=fog.mask_height,
+            mask=fog.mask_bytes(),
+        ),
         grid=grid,
     )

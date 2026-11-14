@@ -123,7 +123,8 @@ def test_snapshot_holds_no_model_objects():
     """Kein Feld des Snapshots verweist auf Modellobjekte (H1)."""
     scene = make_scene()
     snap = project(scene)
-    allowed = (int, float, str, bool, tuple, type(None), PlayerToken, PlayerSnapshot)
+    # bytes für die Fog-Maske (F1): unveränderlich, kein numpy-Objekt (Prüfung H3)
+    allowed = (int, float, str, bool, bytes, tuple, type(None), PlayerToken, PlayerSnapshot)
 
     def walk(value):
         if dataclasses.is_dataclass(value):

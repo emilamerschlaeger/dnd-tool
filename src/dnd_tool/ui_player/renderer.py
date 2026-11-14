@@ -93,7 +93,7 @@ class PlayerRenderer:
         self._grid = PlayerGridItem()
         self.scene.addItem(self._grid)
         self.items: dict[str, PlayerTokenItem] = {}
-        self._fog_state: tuple[int, bool] | None = None
+        self._fog_state: tuple[bool, bytes] | None = None
         self._set_covered(True)
 
     @property
@@ -136,7 +136,9 @@ class PlayerRenderer:
         if snapshot.grid != self._grid.grid:
             self._grid.set_grid(snapshot.grid, rect.width(), rect.height())
 
-        fog_state = (snapshot.fog.version, snapshot.fog.all_covered)
+        # Inhalt vergleichen, nicht nur die Version (Prüfung M2). Bis 7b1 zeigt das
+        # Spielerfenster die Karte nur, wenn alles aufgedeckt ist (Prüfung H4).
+        fog_state = (snapshot.fog.all_revealed, snapshot.fog.mask)
         if fog_state != self._fog_state:
-            self._set_covered(snapshot.fog.all_covered)
+            self._set_covered(not snapshot.fog.all_revealed)
             self._fog_state = fog_state

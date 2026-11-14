@@ -152,7 +152,7 @@ class DmRenderer:
                 self.items[token_id] = item
             else:
                 item.update_from(token, diameter)
-        self._fog.setVisible(self.model.fog.all_covered)
+        self._fog.setVisible(not self.model.fog.all_revealed)
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
 

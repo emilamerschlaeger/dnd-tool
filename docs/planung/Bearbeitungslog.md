@@ -510,3 +510,11 @@ Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske brauc
   - 7a2: Format 2, Maske geprüft auf Maße und Skalierung (N2), Beispieldatei Format 2 eingecheckt (N3)
 - Nächster Schritt Claude: 7a1 umsetzen
 
+## Aktueller Stand (2026-11-14, Einheit 7a1 umgesetzt)
+- `core/scene.py`: `Fog` als Bitmaske (numpy, 1/4 der Karte, `MASK_SCALE = 4`), `paint_circle()` bearbeitet nur den Ausschnitt um den Kreis, `all_covered`, `all_revealed`, `is_covered()` (außerhalb der Karte zugedeckt), `set_mask()` mit Formprüfung, `mask_bytes()` zwischengespeichert pro Version. `Scene.reveal_circle()` und `cover_circle()`
+- Snapshot: `PlayerFog` mit `mask` als `bytes` plus Breite und Höhe (Prüfung H3). Gesperrte Szene liefert eine vollständig zugedeckte Maske
+- Spielerfenster zeigt die Karte nur bei vollständig aufgedecktem Fog, vergleicht den Inhalt der Maske statt nur die Version (Prüfung H4, M2). DM-Fenster zeigt die Fog-Ebene, solange nicht alles aufgedeckt ist
+- Speichern bleibt bis 7a2 im Format 1: teilweise Maske wird als zugedeckt gespeichert (sichere Richtung)
+- Tests: `tests/test_fog.py` (17 neu): Maskengröße, Kreis auf/zu, Version nur bei echter Änderung, Rand der Karte, Bytes vergleich- und hashbar, vom Modell gelöst, gesperrte Szene, Tokens am Fog-Rand, Kennwort-Test, Spielerfenster schwarz bei teilweiser Maske. Leistung: großer Pinsel auf 8000 × 8000 px 2,9 ms pro Tupfer inklusive `project()`. 312 Tests grün, ruff ohne Fehler
+- Kein Praxischeck, weil es noch keine Bedienung für den Pinsel gibt
+- Freigabe Emil im Chat (2026-11-14): beide Commits, danach Plan 7a2

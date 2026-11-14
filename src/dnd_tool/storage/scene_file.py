@@ -97,7 +97,8 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         if grid is None
         else {"origin_x": grid.origin_x, "origin_y": grid.origin_y, "cell_size": grid.cell_size},
         "player_grid_visible": scene.player_grid_visible,
-        "fog": {"all_covered": scene.fog.all_covered},
+        # Bis Format 2 (7a2): teilweise Maske wird als zugedeckt gespeichert (sichere Richtung)
+        "fog": {"all_covered": not scene.fog.all_revealed},
         "tokens": [
             {
                 "id": t.id,
