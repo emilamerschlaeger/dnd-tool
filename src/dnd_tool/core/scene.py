@@ -69,6 +69,7 @@ class Fog:
     """
 
     def __init__(self, map_width: int, map_height: int) -> None:
+        self.scale = MASK_SCALE
         self.mask_width = math.ceil(map_width / MASK_SCALE)
         self.mask_height = math.ceil(map_height / MASK_SCALE)
         self._revealed = np.zeros((self.mask_height, self.mask_width), dtype=bool)

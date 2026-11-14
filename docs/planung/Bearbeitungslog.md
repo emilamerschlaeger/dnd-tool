@@ -530,3 +530,15 @@ Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske brauc
 - Kein Praxischeck, weil es noch keinen Pinsel gibt. Speichern und Laden bestehender Szenen ohne Maske verhalten sich wie bisher
 - Wartet auf Emil: Commit, danach Plan 7b1 (Spielerbild in Kacheln)
 - Freigabe Emil im Chat (2026-11-14): Commit 7a2, danach Plan 7b1
+
+## Aktueller Stand (2026-11-14, Einheit 7b1 Spielerbild in Kacheln umgesetzt)
+- Freigabe Emil im Chat: Commit 7a2 (cfbb0d2), Plan 7b1
+- Spielerfenster (`ui_player/renderer.py`): Original-Kartenbild nur intern, nie in der Szene (M5). Spielerbild aus Kacheln von 512 px (`PlayerTileItem`), je Kachel Kartenausschnitt, Grid eingezeichnet (M1, separates Grid-Element entfällt), zugedeckte Stellen in 4 × 4-Blöcken auf reines Schwarz. Neuberechnung nur der Kacheln, deren Maske oder Grid sich seit der letzten Berechnung geändert hat, in beide Richtungen (M2, M3). Vollständig zugedeckt oder gesperrt: alle Kacheln aus, schwarze Fläche an. H4-Übergang aus 7a1 abgelöst
+- Snapshot: `PlayerFog.mask_scale` neu (`Fog.scale`), damit `ui_player` die Skalierung nicht erraten muss. Passt die Maske nicht zur Karte, bleibt das Spielerfenster schwarz
+- DM-Fenster: Fog als halbtransparentes Bild der Maske (scharfe Blöcke), sichtbar solange nicht alles aufgedeckt ist
+- Tests: Magenta-Karte bei 5 Zoomstufen mit Glättung über `scene.render()`, kein Magenta außerhalb des aufgedeckten Kreises. Zudecken über eine Kachelgrenze. Teil-Neuberechnung gezählt (1 bzw. 4 Kacheln). Original nie in der Szene. Grid nicht im Schwarzen. DM-Fog-Ebene folgt der Maske. Geänderte bestehende Tests: Kartenelement durch Kacheln ersetzt, Grid-Tests prüfen Pixel statt Grid-Element, Fog-Test aus 7a1 auf das neue Verhalten
+- Gegenproben: Schwärzen absichtlich abgeschaltet (8 Tests schlagen an), Zudecken absichtlich ignoriert (Zudecken-Test schlägt an)
+- Leistung 8000 × 8000 px: erste komplette Berechnung 256 ms, Pinseltupfer 11,6 ms
+- 351 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck (nur über die Beispieldatei Format 2 möglich, Pinsel kommt mit 7b2), Commit
+- Praxischeck Emil im Chat (2026-11-14) über die Beispieldatei Format 2: Laden mit neuem Kartenort, DM-Schleier mit Kreis, Spieler sehen nur den Kreis, Zoom ohne Durchscheinen, Alles auf-/zudecken bestanden. Keine Warnung zur Dateigröße, weil die Beispieldatei zufällig die Größe der Goblin-Ambush-Karte trägt. Commit freigegeben

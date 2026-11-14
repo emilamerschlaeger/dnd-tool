@@ -39,6 +39,7 @@ class PlayerFog:
     mask_width: int = 0
     mask_height: int = 0
     mask: bytes = b""
+    mask_scale: int = 4  # Kartenpixel pro Maskenpunkt
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +84,7 @@ def project(scene: Scene) -> PlayerSnapshot:
                 mask_width=fog.mask_width,
                 mask_height=fog.mask_height,
                 mask=bytes(fog.size),  # alles zugedeckt
+                mask_scale=fog.scale,
             ),
             grid=None,
         )
@@ -115,6 +117,7 @@ def project(scene: Scene) -> PlayerSnapshot:
             mask_width=fog.mask_width,
             mask_height=fog.mask_height,
             mask=fog.mask_bytes(),
+            mask_scale=fog.scale,
         ),
         grid=grid,
     )

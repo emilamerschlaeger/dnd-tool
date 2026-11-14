@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import numpy as np
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsPixmapItem,
-    QGraphicsRectItem,
     QGraphicsScene,
 )
 
@@ -94,12 +94,14 @@ class DmRenderer:
             max(model.map_height, pixmap.height()),
         )
         self.scene.setSceneRect(rect)
-        self._fog = QGraphicsRectItem(rect)
+        # Fog als halbtransparentes Bild der Maske (F1): Der DM sieht die Karte darunter
+        self._fog = QGraphicsPixmapItem()
         self._fog.setZValue(Z_FOG)
-        self._fog.setBrush(QBrush(QColor(0, 0, 0, DM_FOG_ALPHA)))
-        self._fog.setPen(Qt.PenStyle.NoPen)
+        self._fog.setScale(model.fog.scale)
+        self._fog.setTransformationMode(Qt.TransformationMode.FastTransformation)  # klare Blöcke
         self._fog.setAcceptedMouseButtons(Qt.MouseButton.NoButton)  # Tokens bleiben ziehbar
         self.scene.addItem(self._fog)
+        self._fog_version: int | None = None
         self._grid = QGraphicsPathItem()
         self._grid.setZValue(Z_GRID)
         self._grid.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
@@ -152,7 +154,11 @@ class DmRenderer:
                 self.items[token_id] = item
             else:
                 item.update_from(token, diameter)
-        self._fog.setVisible(not self.model.fog.all_revealed)
+        fog = self.model.fog
+        self._fog.setVisible(not fog.all_revealed)
+        if fog.version != self._fog_version:
+            self._draw_fog()
+            self._fog_version = fog.version
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
 
@@ -175,6 +181,22 @@ class DmRenderer:
             self.model.place_token(token_id, x, y)
         # Grafik auf die Modellposition zurücksetzen, auch wenn sich dort nichts änderte
         self.sync()
+
+    def _draw_fog(self) -> None:
+        """Zugedeckte Maskenpunkte halbtransparent schwarz, aufgedeckte durchsichtig."""
+        fog = self.model.fog
+        covered = ~fog.mask_copy()
+        argb = np.where(covered, np.uint32(DM_FOG_ALPHA) << 24, np.uint32(0)).astype(np.uint32)
+        h, w = argb.shape
+        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
+        self._fog.setPixmap(QPixmap.fromImage(image))
+
+    def covered_at(self, x: float, y: float) -> bool:
+        """Für Tests: ist die DM-Fog-Ebene an dieser Kartenstelle dunkel?"""
+        fog = self.model.fog
+        mx, my = int(x // fog.scale), int(y // fog.scale)
+        image = self._fog.pixmap().toImage()
+        return self._fog.isVisible() and QColor.fromRgba(image.pixel(mx, my)).alpha() > 0
 
     def selected_ids(self) -> list[str]:
         return [i.token_id for i in self.scene.selectedItems() if isinstance(i, DmTokenItem)]

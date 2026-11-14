@@ -73,7 +73,12 @@ def test_dm_scene_shows_all_tokens_and_map(qapp):
     assert set(r.items) == {"red", "blue"}
     assert r.items["blue"].opacity() == HIDDEN_OPACITY
     assert r.items["red"].opacity() == 1.0
-    maps = [i for i in r.scene.items() if isinstance(i, QGraphicsPixmapItem)]
+    # Kartenbild in voller Größe (die Fog-Ebene ist seit 7b1 ein eigenes, kleineres Bild)
+    maps = [
+        i
+        for i in r.scene.items()
+        if isinstance(i, QGraphicsPixmapItem) and i.pixmap().size() == pm.size()
+    ]
     assert len(maps) == 1 and maps[0].isVisible()
 
 
@@ -86,6 +91,21 @@ def test_dm_fog_is_translucent_and_follows_model(qapp):
     assert not r.fog_shown
     model.cover_all()
     assert r.fog_shown
+
+
+def test_dm_fog_layer_follows_mask(qapp):
+    """F1 (7b1): Das DM-Fenster zeigt genau die zugedeckten Stellen dunkel."""
+    model = Scene(400, 300)
+    r = DmRenderer(model, QPixmap(400, 300))
+    model.reveal_circle(200, 150, 40)
+    assert r.fog_shown
+    assert not r.covered_at(200, 150)
+    assert r.covered_at(20, 20)
+    model.cover_circle(200, 150, 10)
+    assert r.covered_at(200, 150)
+    assert not r.covered_at(230, 150)
+    model.reveal_all()
+    assert not r.fog_shown
 
 
 def test_dm_renderer_follows_model_changes(qapp):

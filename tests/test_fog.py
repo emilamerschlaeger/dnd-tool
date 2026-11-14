@@ -183,26 +183,28 @@ def test_large_map_brush_and_projection_are_fast():
     assert per_stroke < limit
 
 
-# --- Spielerfenster bis 7b1: Karte nur bei vollständig aufgedecktem Fog (Prüfung H4) ---
+# --- Spielerfenster: teilweise Maske (H4-Übergang aus 7a1 seit 7b1 abgelöst) ---
 
 
-def test_player_window_black_for_partial_mask():
+def test_player_window_shows_revealed_part_only():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtGui import QPixmap
-    from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem
+    from PySide6.QtGui import QColor, QPixmap
+    from PySide6.QtWidgets import QApplication
 
     from dnd_tool.ui_player.renderer import PlayerRenderer
 
     QApplication.instance() or QApplication([])
+    pm = QPixmap(400, 300)
+    pm.fill(QColor("gray"))
     scene = released()
     scene.add_token(Token("a", 200, 150, "#ffffff"))
-    r = PlayerRenderer(QPixmap(400, 300))
+    r = PlayerRenderer(pm)
     scene.subscribe(lambda: r.apply(project(scene)))
-    map_item = next(i for i in r.scene.items() if isinstance(i, QGraphicsPixmapItem))
     scene.reveal_circle(200, 150, 40)
-    assert r.covered and not map_item.isVisible()  # teilweise: schwarz
-    assert set(r.items) == {"a"}  # aufgedecktes Token ist sichtbar
-    scene.reveal_all()
-    assert not r.covered and map_item.isVisible()
-    scene.cover_circle(10, 10, 5)
-    assert r.covered and not map_item.isVisible()
+    assert r.map_shown and not r.covered  # teilweise: Kacheln sichtbar
+    image = r._tiles[(0, 0)].pixmap().toImage()
+    assert QColor(image.pixel(200, 150)).name() == "#808080"  # aufgedeckt: Karte
+    assert QColor(image.pixel(20, 20)).name() == "#000000"  # zugedeckt: schwarz
+    assert set(r.items) == {"a"}
+    scene.cover_all()
+    assert r.covered and not r.map_shown

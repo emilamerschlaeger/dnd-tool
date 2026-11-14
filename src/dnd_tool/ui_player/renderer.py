@@ -1,17 +1,24 @@
 """Spieler-Renderer: baut die Spieler-Szene nur aus PlayerSnapshots (E-039).
 
 Kennt das Modell nicht. Einzige Eingabe ist ``apply(snapshot)``.
-Whitelist der Szene: Kartenbild, Grid-Overlay, Token-Grafiken, Fog-Fläche. Keine Texte,
-keine Tooltips, keine Item-Daten.
+
+Whitelist der Szene: Kartenkacheln (mit eingerechnetem Grid und geschwärztem
+Fog), Token-Grafiken, Fog-Fläche. Keine Texte, keine Tooltips, keine Item-Daten.
+
+Fog (F1, Einheit 7b1): Zugedeckte Stellen sind in den Kacheln selbst reines
+Schwarz, nicht von einer Fläche überdeckt. Das Original-Kartenbild liegt nur
+intern im Renderer und kommt nie als Element in die Szene (Prüfung M5).
 """
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
-    QGraphicsPathItem,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
@@ -20,9 +27,11 @@ from PySide6.QtWidgets import (
 from dnd_tool.core.player_snapshot import PlayerGrid, PlayerSnapshot, PlayerToken
 
 Z_MAP = 0
-Z_GRID = 5
 Z_TOKENS = 10
 Z_FOG = 100
+
+TILE_SIZE = 512  # Kartenpixel pro Kachel (Prüfung M4), Vielfaches von MASK_SCALE
+BLACK = 0xFF000000
 
 # Startwerte bis B3 (Anzeige-Profil): Farbe und Stärke relativ zur Zellgröße
 GRID_COLOR = "black"
@@ -48,7 +57,7 @@ class PlayerTokenItem(QGraphicsEllipseItem):
 
 
 class FogItem(QGraphicsRectItem):
-    """Undurchsichtige Fog-Fläche. Im Spielerfenster immer voll deckend (E-040)."""
+    """Undurchsichtige Fog-Fläche für vollständig zugedeckt oder gesperrt (E-040, E-042)."""
 
     def __init__(self, rect: QRectF) -> None:
         super().__init__(rect)
@@ -58,69 +67,69 @@ class FogItem(QGraphicsRectItem):
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
 
 
-class PlayerGridItem(QGraphicsPathItem):
-    """Grid-Overlay der Spieler (K4). Liegt unter Tokens und Fog."""
+class PlayerTileItem(QGraphicsPixmapItem):
+    """Eine Kachel des Spielerbilds: Karte, Grid und geschwärzter Fog in einem Bild."""
 
-    def __init__(self) -> None:
+    def __init__(self, x: int, y: int) -> None:
         super().__init__()
-        self.setZValue(Z_GRID)
+        self.setZValue(Z_MAP)
+        self.setPos(x, y)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
-        self.grid: PlayerGrid | None = None
-
-    def set_grid(self, grid: PlayerGrid | None, width: float, height: float) -> None:
-        self.grid = grid
-        path = QPainterPath()
-        if grid is not None:
-            for x1, y1, x2, y2 in grid.lines(width, height):
-                path.moveTo(x1, y1)
-                path.lineTo(x2, y2)
-            self.setPen(QPen(QColor(GRID_COLOR), grid.cell_size * GRID_WIDTH_FACTOR))
-        self.setPath(path)
 
 
 class PlayerRenderer:
     """Hält die Spieler-Szene. Startzustand: vollständig zugedeckt."""
 
     def __init__(self, pixmap: QPixmap) -> None:
+        # Original nur intern, nie in der Szene (Prüfung M5)
+        self._source = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB32)
+        self._width = self._source.width()
+        self._height = self._source.height()
         self.scene = QGraphicsScene()
-        self._map = QGraphicsPixmapItem(pixmap)
-        self._map.setZValue(Z_MAP)
-        self.scene.addItem(self._map)
-        rect = pixmap.rect().toRectF()
+        rect = QRectF(0, 0, self._width, self._height)
         self.scene.setSceneRect(rect)
         self._fog = FogItem(rect)
         self.scene.addItem(self._fog)
-        self._grid = PlayerGridItem()
-        self.scene.addItem(self._grid)
+        self._tiles: dict[tuple[int, int], PlayerTileItem] = {}
+        for ty in range(math.ceil(self._height / TILE_SIZE)):
+            for tx in range(math.ceil(self._width / TILE_SIZE)):
+                tile = PlayerTileItem(tx * TILE_SIZE, ty * TILE_SIZE)
+                tile.setVisible(False)
+                self.scene.addItem(tile)
+                self._tiles[(tx, ty)] = tile
         self.items: dict[str, PlayerTokenItem] = {}
-        self._fog_state: tuple[bool, bytes] | None = None
+        # Stand, mit dem die Kacheln zuletzt berechnet wurden (nicht nur die Version, M2)
+        self._rendered_mask: np.ndarray | None = None
+        self._rendered_grid: PlayerGrid | None = None
+        self._grid: PlayerGrid | None = None
+        self.tiles_rendered = 0  # Zähler für Tests der Teil-Neuberechnung (M3)
         self._set_covered(True)
+
+    # --- Zustand ---
 
     @property
     def covered(self) -> bool:
+        """Vollständig zugedeckt: schwarze Fläche, keine Kacheln."""
         return self._fog.isVisible()
 
     @property
+    def map_shown(self) -> bool:
+        return any(tile.isVisible() for tile in self._tiles.values())
+
+    @property
     def grid_shown(self) -> bool:
-        return self._grid.isVisible() and self._grid.grid is not None
+        return self._grid is not None and not self.covered
 
     def _set_covered(self, covered: bool) -> None:
-        # Doppelt gesichert: Fog-Fläche sichtbar UND Kartenbild ausgeblendet.
+        # Doppelt gesichert: Fog-Fläche sichtbar UND alle Kacheln ausgeblendet.
         self._fog.setVisible(covered)
-        self._map.setVisible(not covered)
-        self._grid.setVisible(not covered)
+        for tile in self._tiles.values():
+            tile.setVisible(not covered)
+
+    # --- Abgleich ---
 
     def apply(self, snapshot: PlayerSnapshot) -> None:
-        """Gleicht die Szene über die Token-IDs mit dem Snapshot ab."""
-        rect = QRectF(
-            0,
-            0,
-            max(snapshot.map_width, self._map.pixmap().width()),
-            max(snapshot.map_height, self._map.pixmap().height()),
-        )
-        if self._fog.rect() != rect:
-            self._fog.setRect(rect)
-
+        """Gleicht Tokens über die IDs ab und berechnet geänderte Kacheln neu."""
         wanted = {t.id: t for t in snapshot.tokens}
         for token_id in [i for i in self.items if i not in wanted]:
             self.scene.removeItem(self.items.pop(token_id))
@@ -133,12 +142,70 @@ class PlayerRenderer:
             else:
                 item.update_from(token)
 
-        if snapshot.grid != self._grid.grid:
-            self._grid.set_grid(snapshot.grid, rect.width(), rect.height())
+        self._grid = snapshot.grid
+        fog = snapshot.fog
+        if fog.all_covered or not fog.mask:
+            self._set_covered(True)
+            return
+        mask = np.frombuffer(fog.mask, dtype=np.uint8).reshape(fog.mask_height, fog.mask_width)
+        scale = fog.mask_scale
+        if TILE_SIZE % scale or math.ceil(self._width / scale) != fog.mask_width:
+            self._set_covered(True)  # Maske passt nicht: lieber nichts zeigen
+            return
+        dirty = self._dirty_tiles(mask, snapshot.grid, scale)
+        for key in dirty:
+            self._render_tile(key, mask, snapshot.grid, scale)
+        if dirty or self._rendered_mask is None:
+            self._rendered_mask = mask.copy()
+            self._rendered_grid = snapshot.grid
+        self._set_covered(False)
 
-        # Inhalt vergleichen, nicht nur die Version (Prüfung M2). Bis 7b1 zeigt das
-        # Spielerfenster die Karte nur, wenn alles aufgedeckt ist (Prüfung H4).
-        fog_state = (snapshot.fog.all_revealed, snapshot.fog.mask)
-        if fog_state != self._fog_state:
-            self._set_covered(not snapshot.fog.all_revealed)
-            self._fog_state = fog_state
+    def _dirty_tiles(
+        self, mask: np.ndarray, grid: PlayerGrid | None, scale: int
+    ) -> list[tuple[int, int]]:
+        """Kacheln, deren Maske oder Grid sich seit der letzten Berechnung geändert hat.
+        Gilt für Aufdecken und Zudecken gleichermaßen (Prüfung M3)."""
+        old = self._rendered_mask
+        if old is None or old.shape != mask.shape or grid != self._rendered_grid:
+            return list(self._tiles)
+        diff = old != mask
+        if not diff.any():
+            return []
+        step = TILE_SIZE // scale
+        rows, cols = np.nonzero(diff)
+        return sorted({(int(c) // step, int(r) // step) for r, c in zip(rows, cols, strict=True)})
+
+    def _render_tile(
+        self,
+        key: tuple[int, int],
+        mask: np.ndarray,
+        grid: PlayerGrid | None,
+        scale: int,
+    ) -> None:
+        tx, ty = key
+        x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
+        w = min(TILE_SIZE, self._width - x0)
+        h = min(TILE_SIZE, self._height - y0)
+        image = self._source.copy(x0, y0, w, h)
+        if grid is not None:
+            painter = QPainter(image)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            painter.setPen(QPen(QColor(GRID_COLOR), grid.cell_size * GRID_WIDTH_FACTOR))
+            painter.translate(-x0, -y0)
+            for x1, y1, x2, y2 in grid.lines(self._width, self._height):
+                if x1 == x2 and not (x0 - 10 <= x1 <= x0 + w + 10):
+                    continue
+                if y1 == y2 and not (y0 - 10 <= y1 <= y0 + h + 10):
+                    continue
+                painter.drawLine(round(x1), round(y1), round(x2), round(y2))
+            painter.end()
+        # Zugedeckte Stellen auf reines Schwarz setzen, blockweise, ohne Glättung.
+        # Das geschieht nach dem Grid, damit keine Rasterlinie im Schwarzen bleibt (M1).
+        sub = mask[
+            y0 // scale : math.ceil((y0 + h) / scale), x0 // scale : math.ceil((x0 + w) / scale)
+        ]
+        covered = np.repeat(np.repeat(sub == 0, scale, axis=0), scale, axis=1)[:h, :w]
+        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
+        pixels[:, :w][covered] = BLACK
+        self._tiles[key].setPixmap(QPixmap.fromImage(image))
+        self.tiles_rendered += 1
