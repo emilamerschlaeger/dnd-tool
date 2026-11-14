@@ -336,3 +336,10 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-14): Punkt 1 (Wechsel, zugedeckt, eingepasst) und 3 (Abbrechen) bestanden. Punkt 2 nicht prüfbar, weil der Dialog nur Bildformate anbietet. Fehlerfall ist durch den automatischen Test abgedeckt
 - Emil hält eine Sicherheitsabfrage vor dem Kartenwechsel für sinnvoll. Steht nicht in [[Features und Integrationen]], Vorschlag im Chat
+
+## Aktueller Stand (2026-11-14, Sicherheitsabfrage vor Kartenwechsel)
+- Freigaben Emil im Chat: Commit Einheit 3 (e0babf4), Nachtrag K1 in [[Features und Integrationen]] (Sicherheitsabfrage), Umsetzung als kleiner Commit vor Einheit 4
+- Umgesetzt: `DmWindow.confirm_leave_map()` nach der Dateiauswahl und vor dem Laden. Standardknopf "Nein". Keine Abfrage bei Abbruch im Dialog
+- Tests: "Nein" lässt Szene, Fog und Token-Position unverändert, Abbruch fragt nicht, Standard ist "Nein". 77 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: kurzer Praxischeck, Commit, danach Plan Einheit 4 (K3, K4)
+- Praxischeck Emil im Chat (2026-11-14): Nein und Ja bestanden. Commit freigegeben

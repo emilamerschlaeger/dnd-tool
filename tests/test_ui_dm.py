@@ -281,15 +281,53 @@ def test_open_action_uses_dialog_path(app, tmp_path, monkeypatch):
         return str(path), file_filter
 
     monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", fake_dialog)
+    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: True)
     app.dm_window.action_open.trigger()
     assert app.map_path == path
     assert "*.webp" in calls[0] and "*.png" in calls[0] and "*.jpg" in calls[0]
 
 
-def test_cancelled_dialog_changes_nothing(app, monkeypatch):
+def test_cancelled_dialog_changes_nothing_and_asks_nothing(app, monkeypatch):
     import dnd_tool.ui_dm.window as dm_window_module
 
+    asked = []
     monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", lambda *a: ("", ""))
+    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: asked.append(1) or True)
     old_scene = app.scene
     app.dm_window.action_open.trigger()
     assert app.scene is old_scene
+    assert asked == []
+
+
+# --- Nachtrag K1: Sicherheitsabfrage ---
+
+
+def test_confirm_no_keeps_everything(app, tmp_path, monkeypatch):
+    import dnd_tool.ui_dm.window as dm_window_module
+
+    path = write_map(tmp_path, "neu.png")
+    monkeypatch.setattr(dm_window_module.QFileDialog, "getOpenFileName", lambda *a: (str(path), ""))
+    monkeypatch.setattr(app.dm_window, "confirm_leave_map", lambda: False)
+    app.dm_window.action_reveal.trigger()
+    app.dm_renderer.items["red"].setPos(111, 99)
+    old_scene, old_path = app.scene, app.map_path
+    app.dm_window.action_open.trigger()
+    assert app.scene is old_scene
+    assert app.map_path == old_path
+    assert not app.player_renderer.covered
+    assert (app.scene.tokens["red"].x, app.scene.tokens["red"].y) == (111, 99)
+
+
+def test_confirm_dialog_defaults_to_no(app, monkeypatch):
+    import dnd_tool.ui_dm.window as dm_window_module
+
+    seen = {}
+
+    def fake_question(parent, title, text, buttons, default):
+        seen.update(text=text, default=default)
+        return default  # Enter drücken = Standardknopf
+
+    monkeypatch.setattr(dm_window_module.QMessageBox, "question", fake_question)
+    assert app.dm_window.confirm_leave_map() is False
+    assert seen["default"] == dm_window_module.QMessageBox.StandardButton.No
+    assert "Fog und Tokens gehen verloren" in seen["text"]

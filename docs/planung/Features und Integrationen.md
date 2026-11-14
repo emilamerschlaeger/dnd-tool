@@ -120,3 +120,10 @@ Antwort Emil: Instanz (Emil im Chat, 2026-11-14)
 Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Q-14 mit ja beantwortet (E-028). B1 wird mit dem Monitor geprüft, die Rückfallebene M2 in der Akzeptanz von B1 entfällt. Q-12 entschieden (E-027): Features aus Phase 3 (F5, F6, W4, T4) sind Kür.
 
 Umgesetzt (Claude, 2026-11-14): T6 in Übersicht und Details übernommen, Notiz hängt an der Token-Instanz (E-032).
+
+## Nachtrag (Claude, 2026-11-14): K1 Sicherheitsabfrage vor Kartenwechsel
+Erweiterung von K1, kein neues Feature. Anlass: Beim Kartenwechsel gehen Fog und Tokens verloren, bis Speichern (K7) umgesetzt ist.
+- K1 (Ergänzung): Vor einem Kartenwechsel fragt das DM-Fenster "Aktuelle Karte verlassen? Fog und Tokens gehen verloren." Akzeptanz: Bei "Nein" bleibt alles unverändert. Die Abfrage kommt nach der Dateiauswahl und vor dem Laden. Beim Start und nach Abbruch im Dateidialog kommt keine Abfrage.
+- Mit K7 kann die Abfrage "Speichern / Verwerfen / Abbrechen" anbieten. Planung dort.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)

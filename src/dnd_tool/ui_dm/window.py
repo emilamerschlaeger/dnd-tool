@@ -80,8 +80,22 @@ class DmWindow(QMainWindow):
             return
         start = str(self._start_dir) if self._start_dir else ""
         path, _ = QFileDialog.getOpenFileName(self, "Karte öffnen", start, self._filter)
-        if path:
-            self._on_open_map(Path(path))
+        if not path:
+            return  # Abbruch im Dialog: keine Abfrage
+        if not self.confirm_leave_map():
+            return
+        self._on_open_map(Path(path))
+
+    def confirm_leave_map(self) -> bool:
+        """Sicherheitsabfrage vor dem Kartenwechsel (Nachtrag K1). Standard ist "Nein"."""
+        answer = QMessageBox.question(
+            self,
+            "Karte wechseln",
+            "Aktuelle Karte verlassen? Fog und Tokens gehen verloren.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def show_error(self, message: str) -> None:
         QMessageBox.warning(self, "Karte öffnen", message)
