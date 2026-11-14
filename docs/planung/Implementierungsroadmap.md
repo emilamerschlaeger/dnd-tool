@@ -36,7 +36,7 @@ Ziel: Annahmen prüfen, bevor Code entsteht.
 - [x] `CLAUDE.md` aus [[CLAUDE.md Entwurf]] in der aktuellen Fassung ins Repo kopiert
 - [x] Prototyp: zwei Views auf eine Szene, Spielerfenster als eigenes Fenster (Claude, 2026-11-14). Umgesetzt mit zwei Szenen statt einer (E-034)
 - Abnahme: Prototyp läuft unter Python 3.14 mit PySide6 auf Windows 11, Stack-Entscheidung E-005 bestätigt oder ersetzt
-- [ ] Phase 0 abgenommen (Emil)
+- [x] Phase 0 abgenommen (Emil) (Emil im Chat, 2026-11-14)
 
 ## Phase 1: Spielbarer MVP
 Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
@@ -97,3 +97,5 @@ Umgesetzt (Claude, 2026-11-14): Freigabe "Phasen und Reihenfolge" und die drei P
 Umgesetzt (Claude, 2026-11-14): T6 in Phase 1 und M1b eingetragen (E-032). Haken "Karte in `assets/`" nach Freigabe im Chat gesetzt. Vorschlag B1/M1a abgelehnt (E-033).
 
 Umgesetzt (Claude, 2026-11-14): Prototyp fertig, 19 Tests grün. Vor der Abnahme von Phase 0 fehlt dein Praxistest: Vollbild auf dem zweiten Bildschirm, Ruckeln, Taste H und Esc. Danach Freigabe E-034 und Abnahme M0 im Chat.
+
+Umgesetzt (Claude, 2026-11-14): Praxistest bestanden (Vollbild auf dem Monitor, Esc, kein Ruckeln), E-034 gültig, Phase 0 abgenommen. Nächste Phase: Phase 1, Meilenstein M1a.

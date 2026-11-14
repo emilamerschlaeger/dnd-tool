@@ -12,7 +12,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-001 | 2026-11-12 | Eigenbau eines abgespeckten VTT in Python | Kein kostenloses VTT bietet alle gewünschten Funktionen, Emil will kein Geld ausgeben | gültig, bestärkt durch E-012 |
 | E-002 | 2026-11-12 | Spielen vor Ort, Beamer an Wand oder Leinwand, kein Netzwerk | Emils Spielsituation, spart Netzwerkarchitektur | gültig |
 | E-003 | 2026-11-12 | Beamer läuft bei Kampf und Dungeon-Erkundung | Immer wenn eine Karte physisch nötig wäre. Damit wird Fog of War zum Kernfeature | gültig |
-| E-004 | 2026-11-12 | Eine Anwendung mit zwei Fenstern (DM, Spieler) | Einfachste Synchronisation ohne Netzwerk | gültig, im Prototyp am 2026-11-14 technisch bestätigt (Vollbild auf zweitem Bildschirm noch offen) |
+| E-004 | 2026-11-12 | Eine Anwendung mit zwei Fenstern (DM, Spieler) | Einfachste Synchronisation ohne Netzwerk | gültig, im Prototyp am 2026-11-14 technisch bestätigt, Vollbild auf dem Monitor als zweitem Bildschirm im Praxistest am 2026-11-14 bestätigt |
 | E-005 | 2026-11-12 | Stack PySide6 | Mehrere Views auf eine Szene, Multi-Screen-Unterstützung | im Prototyp bestätigt (Python 3.14, PySide6 6.12.0, Windows 11). Bleibt nach E-018 anpassbar |
 | E-006 | 2026-11-12 | Fertige Karten von Kreativen mit eingebranntem Grid, kein Kartenersteller | Kein Budget, unklare Spielhäufigkeit | gültig |
 | E-007 | 2026-11-12 | Wände werden manuell eingezeichnet, `.dd2vtt`-Import als Bonus | Fertige Karten haben meist keine Wanddaten | gültig |

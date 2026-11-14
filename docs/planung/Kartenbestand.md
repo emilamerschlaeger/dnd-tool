@@ -20,10 +20,10 @@ Noch offen. Sobald Daten stehen, erg채nzt Claude hier: Felder pro Bildschirm, n�
 
 ## Erledigt und Freigabe
 - [ ] Tabelle f체r alle Session-1-Karten ausgef체llt
-- [ ] Bildschirm-Test mit mindestens einer Karte durchgef체hrt
+- [x] Bildschirm-Test mit mindestens einer Karte durchgef체hrt (Emil im Chat, 2026-11-14)
 - [ ] Beamer-Test mit mindestens einer Karte durchgef체hrt (ab Mitte Januar)
 
-Ergebnis Bildschirm-Test (Emil):
+Ergebnis Bildschirm-Test (Emil): Karte "LMoP 1-01 Goblin Ambush" im Prototyp, Spielerfenster im Vollbild auf dem Monitor, Esc beendet das Vollbild, kein Ruckeln beim Ziehen und Zoomen (Emil im Chat, 2026-11-14)
 
 Ergebnis Beamer-Test (Emil):
 

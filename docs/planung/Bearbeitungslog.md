@@ -206,3 +206,16 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
 - Commit freigegeben (Emil im Chat, 2026-11-14)
 - Praxistest laut Emil: Vollbild auf dem Monitor, Esc beendet das Vollbild, Ruckeln beim Ziehen und Zoomen
 - Nächster Schritt Claude: Ergebnisse des Praxistests auswerten, danach Abnahme Phase 0 vorlegen
+
+## Aktueller Stand (2026-11-14, Praxistest Prototyp)
+- Ergebnis Emil im Chat: Spielerfenster startet im Vollbild auf dem Monitor (ja), Esc beendet das Vollbild (ja), kein Ruckeln beim Ziehen und Zoomen
+- Damit ist der offene Teil von E-004 bestätigt, Statusspalte angepasst. Taste H war nicht Teil des Praxistests
+- Alle Bedingungen der Phase-0-Abnahme aus der [[Implementierungsroadmap]] sind erfüllt: Prototyp läuft unter Python 3.14 mit PySide6 auf Windows 11, E-005 bestätigt
+- Wartet auf Emil: Abnahme Phase 0 im Chat
+- Nächster Schritt Claude: nach der Abnahme Haken setzen, dann Start von Phase 1 (M1a) planen
+
+## Aktueller Stand (2026-11-14, Abnahme Phase 0)
+- Freigaben Emil im Chat: Phase 0 abgenommen, Haken Bildschirm-Test in [[Kartenbestand]], Commit
+- Haken in [[Implementierungsroadmap]] und [[Kartenbestand]] gesetzt, Ergebnis Bildschirm-Test eingetragen
+- Phase: 1, Meilenstein M1a
+- Nächster Schritt Claude: Plan für den Start von Phase 1 (M1a) mit Feature-IDs, größtem Risiko und Alternative vorlegen. Hinweis an Emil: Architekturprüfung in frischer Sitzung
