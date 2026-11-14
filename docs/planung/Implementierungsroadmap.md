@@ -20,7 +20,7 @@ Anmerkungen Emil:
 | M0 Phase 0 abgenommen | Ende November 2026 | Repo, CLAUDE.md, Planung in `docs/`, Prototyp im Fenstermodus |
 | M1a Kern spielbar | ca. 17. Dezember 2026 | K1 bis K7, T1, T2, T3, T5, F1, B1 im Fenstermodus. Damit ließe sich theoretisch schon spielen |
 | Pause | ca. 18. Dezember bis 8. Januar | Engpass laut Q-13, keine Meilensteine |
-| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera), B3 (Anzeige-Profile) und T6 (Token-Notizen, E-032) |
+| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera), B3 (Anzeige-Profile), T6 (Token-Notizen, E-032) und F7 (Rückgängig für Fog, E-046) |
 | M2 Beamer-Abnahme | ca. 16. bis 23. Januar 2027 | Beamer verfügbar, B1 im Vollbild, Profil "Beamer" eingestellt, Lesbarkeit bestätigt |
 | M3 Session 1 (Wunsch) | Ende Januar 2027, realistisch auch Anfang Februar | M2 bestanden. Keine Pflicht (E-011) |
 | M4 Phase 2 fertig | Mitte März 2027 | Wände und automatische Sicht |
@@ -101,3 +101,5 @@ Umgesetzt (Claude, 2026-11-14): Prototyp fertig, 19 Tests grün. Vor der Abnahme
 Umgesetzt (Claude, 2026-11-14): Praxistest bestanden (Vollbild auf dem Monitor, Esc, kein Ruckeln), E-034 gültig, Phase 0 abgenommen. Nächste Phase: Phase 1, Meilenstein M1a.
 
 Umgesetzt (Claude, 2026-11-14): Phase 1 gestartet. Plan für M1a mit Einheiten 1a bis 9 im [[Bearbeitungslog]] (Abschnitt "Plan Phase 1, M1a, freigegeben").
+
+Umgesetzt (Claude, 2026-11-14): F7 in M1b eingetragen (E-046).

@@ -149,3 +149,14 @@ Ergänzt den Nachtrag "K7 Laden und Szene zeigen". Anlass: Prüfung in frischer 
 - Beim Laden wird neben Breite und Höhe die Dateigröße der Karte verglichen. Bei Abweichung nur Warnung.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-14): F7 Rückgängig für Fog-Striche
+Neues Feature, Anlass: Risiko versehentlichen Aufdeckens im Pinselmodus (Plan 7b2).
+
+| ID | Feature | Phase | Aufwand pro Karte |
+|---|---|---|---|
+| F7 | Rückgängig für Fog-Striche (Strg+Z) | 1, Meilenstein M1b | keiner |
+
+- F7: Strg+Z nimmt den letzten Fog-Strich zurück (Pinsel, Alles aufdecken, Alles zudecken), bis zu 20 Schritte. Akzeptanz: Nach Strg+Z zeigt das Spielerfenster sofort wieder den vorherigen Fog-Stand. Tokens und Grid sind davon nicht betroffen.
+
+- [x] F7 aufgenommen, Phase 1, M1b (Emil im Chat, 2026-11-14)
