@@ -137,7 +137,7 @@ Im Panel (Plan-Modus) senden, ohne dass etwas geändert werden darf:
 
 Erwartung: Claude nennt Phase 0, die Beamer-Anforderung, den Stack-Vorschlag und die offenen Freigaben, ohne Dateien anzufassen.
 
-- [ ] Test bestanden
+- [x] Test bestanden
 - [ ] Checkpoints getestet: Mauszeiger über eine Nachricht, Option "Code hier zurückspulen" ist sichtbar [Sicher] Damit kannst du Änderungen von Claude zurückrollen. Ergänzend zu Git, nicht als Ersatz.
 
 ## 10. Erster echter Auftrag: Prototyp Phase 0
@@ -168,7 +168,7 @@ Abnahmekriterium siehe [[Implementierungsroadmap]].
 
 ## Freigabe durch Emil
 - [ ] Anleitung verständlich und vollständig
-- [ ] Alle Schritte 1 bis 9 durchgeführt
+- [x] Alle Schritte 1 bis 9 durchgeführt
 
 Anmerkungen Emil:
 
@@ -199,7 +199,7 @@ Umgesetzt (Claude, 2026-11-14):
 **/.obsidian/workspace*
 ```
 
-- [ ] `.gitignore` angepasst
+- [x] `.gitignore` angepasst
 - Schritt 9 (Funktionstest) erst ausführen, wenn die neue `CLAUDE.md` im Repo liegt. Der Test prüft dann gleich, ob Claude Code die Pflichtlektüre findet.
 - Offen: Wunsch zum Schutz von `assets/` in Schritt 7.
 
@@ -221,3 +221,5 @@ Rename-Item -LiteralPath "D&D Tool" -NewName "planung"
 - [x] Ordner umbenannt und in Obsidian neu geöffnet
 
 Umgesetzt (Claude, 2026-11-14): Umbenennung geprüft, `docs/planung/` existiert, der alte Ordner ist weg. Offen bleiben: neue `CLAUDE.md` ins Repo kopieren und `.gitignore` korrigieren. [Sicher] `docs/planung/.obsidian/workspace.json` ist im ersten Commit enthalten, weil das alte Muster nicht greift. Nach der Korrektur der `.gitignore` muss die Datei zusätzlich aus Git entfernt werden: `git rm --cached "docs/planung/.obsidian/workspace.json"`. Die Datei auf der Platte bleibt dabei erhalten.
+
+Umgesetzt (Claude, 2026-11-14, Funktionstest): Test aus Schritt 9 bestanden. Claude Code fand `CLAUDE.md` und `docs/planung/`, nannte Phase 0, E-027 und die offenen Haken, ohne etwas zu ändern. Abgewählte Alternativen (Q-09, Q-15, Tasks-Plugin) hat es richtig als entschieden erkannt. Deine Haken zu Test, Schritten 1 bis 9 und `.gitignore` sind quittiert. Offen: Checkpoint-Test, "Anleitung verständlich", Schutz von `assets/`.

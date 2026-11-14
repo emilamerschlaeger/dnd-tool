@@ -12,8 +12,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-001 | 2026-11-12 | Eigenbau eines abgespeckten VTT in Python | Kein kostenloses VTT bietet alle gewünschten Funktionen, Emil will kein Geld ausgeben | gültig, bestärkt durch E-012 |
 | E-002 | 2026-11-12 | Spielen vor Ort, Beamer an Wand oder Leinwand, kein Netzwerk | Emils Spielsituation, spart Netzwerkarchitektur | gültig |
 | E-003 | 2026-11-12 | Beamer läuft bei Kampf und Dungeon-Erkundung | Immer wenn eine Karte physisch nötig wäre. Damit wird Fog of War zum Kernfeature | gültig |
-| E-004 | 2026-11-12 | Eine Anwendung mit zwei Fenstern (DM, Spieler) | Einfachste Synchronisation ohne Netzwerk | gültig, technisch bestätigt im Prototyp Phase 0 |
-| E-005 | 2026-11-12 | Stack PySide6 | Mehrere Views auf eine Szene, Multi-Screen-Unterstützung | vorläufig, siehe E-018 |
+| E-004 | 2026-11-12 | Eine Anwendung mit zwei Fenstern (DM, Spieler) | Einfachste Synchronisation ohne Netzwerk | gültig, im Prototyp am 2026-11-14 technisch bestätigt (Vollbild auf zweitem Bildschirm noch offen) |
+| E-005 | 2026-11-12 | Stack PySide6 | Mehrere Views auf eine Szene, Multi-Screen-Unterstützung | im Prototyp bestätigt (Python 3.14, PySide6 6.12.0, Windows 11). Bleibt nach E-018 anpassbar |
 | E-006 | 2026-11-12 | Fertige Karten von Kreativen mit eingebranntem Grid, kein Kartenersteller | Kein Budget, unklare Spielhäufigkeit | gültig |
 | E-007 | 2026-11-12 | Wände werden manuell eingezeichnet, `.dd2vtt`-Import als Bonus | Fertige Karten haben meist keine Wanddaten | gültig |
 | E-008 | 2026-11-12 | Manueller Fog-Pinsel vor automatischer Sichtberechnung | Spielbarkeit früh, Rückfallebene dauerhaft nötig | gültig |
@@ -36,9 +36,15 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-025 | 2026-11-14 | Planungsdateien liegen im Repo unter `docs/D&D Tool/` und werden dort als Obsidian-Vault geöffnet (Variante A, Q-07) | Antwort Emil in [[Einrichtung Claude Code]]. Eine Git-Historie für Code und Planung, Claude Code liest ohne Zusatzrechte | gültig. Ordner wird in `docs/planung` umbenannt (E-029) |
 | E-026 | 2026-11-14 | Neues Feature T6: Notizen pro Token, nur für den DM sichtbar | Antwort Emil auf die Rückfrage in [[Features und Integrationen]] | gültig. Phase und Details als Vorschlag dort |
 | E-027 | 2026-11-14 | "Fertig" Anfang April heißt: Phase 2 (Wände und automatische Sicht) abgeschlossen. Phase 3 ist Kür | Antwort Emil Q-12 | gültig |
-| E-028 | 2026-11-14 | Der Monitor läuft am Laptop als erweiterter Bildschirm. B1 im Vollbild wird damit schon vor dem Beamer getestet | Antwort Emil Q-14 | gültig. Zuordnung zu M1a als Vorschlag in der [[Implementierungsroadmap]] |
+| E-028 | 2026-11-14 | Der Monitor läuft am Laptop als erweiterter Bildschirm. B1 im Vollbild wird damit schon vor dem Beamer getestet | Antwort Emil Q-14 | gültig. Zuordnung zu M1a abgelehnt, bleibt M2 (E-033) |
 | E-029 | 2026-11-14 | Planungsordner heißt `docs/planung` statt `docs/D&D Tool` | `&` im Pfad bricht Werkzeuge, wie schon bei E-024. Antwort Emil Q-15 | gültig, umgesetzt am 2026-11-14 |
-| E-030 | 2026-11-14 | Claude schreibt freigegebene Fassungen des [[CLAUDE.md Entwurf]] selbst in die Repo-`CLAUDE.md`. Voraussetzung ist Emils Haken. Den Commit macht Emil | Spart den fehleranfälligen Kopierschritt (Anlass: alte Fassung im ersten Commit). Entscheidung Emil im Chat | gültig |
+| E-030 | 2026-11-14 | Claude schreibt freigegebene Fassungen des [[CLAUDE.md Entwurf]] selbst in die Repo-`CLAUDE.md`. Voraussetzung ist Emils Haken. Den Commit macht Emil | Spart den fehleranfälligen Kopierschritt (Anlass: alte Fassung im ersten Commit). Entscheidung Emil im Chat | ersetzt durch E-036 |
+| E-031 | 2026-11-14 | Freigaben und Antworten gibt Emil im Chat. Claude setzt die Haken und füllt die Antwortfelder mit Vermerk `(Emil im Chat, Datum)`. Obsidian nur zum Lesen | Obsidian überschreibt Claudes Änderungen mit alten Ständen, sobald Emil dort editiert. Entscheidung Emil im Chat | gültig, ersetzt Regeln 1, 2, 3, 5, 7 der Kommunikationsregeln. Seit E-035 ist der Chat der Chat mit Claude Code |
+| E-032 | 2026-11-14 | T6 Token-Notizen in Phase 1, Meilenstein M1b. Die Notiz hängt an der Token-Instanz in der Szene, nicht an der Vorlage | Antwort Emil im Chat | gültig |
+| E-033 | 2026-11-14 | Abnahme von B1 im Vollbild bleibt in der Beamer-Abnahme M2, nicht in M1a | Vorschlag Claude abgelehnt, Entscheidung Emil im Chat | gültig |
+| E-034 | 2026-11-14 | Zwei getrennte Szenen (DM, Spieler), befüllt von einem Renderer aus einem Qt-freien Modell. Die Spieler-Szene enthält nur, was der Renderer ausdrücklich hineinlegt | Ergebnis Prototyp Phase 0. Setzt die Whitelist technisch durch: Neue Elemente erscheinen nie von selbst bei den Spielern. Sync 7 µs pro Bewegung | Vorschlag, wartet auf Freigabe im Chat |
+| E-035 | 2026-11-14 | Alle Kommunikation, Planung, Freigaben und Dokupflege laufen über Claude Code. Rolle und Regeln im Abschnitt "Rolle und Kommunikation" der `CLAUDE.md` | Direkter Zugriff auf Repo, Tests und Git, kein Übertragen zwischen Chat und Rechner. Risiko: keine unabhängige Prüfung mehr, deshalb Risiko und Alternative zu jedem Plan. Entscheidung Emil im Chat | gültig |
+| E-036 | 2026-11-14 | [[CLAUDE.md Entwurf]] abgeschafft. Die `CLAUDE.md` im Repo ist die einzige Quelle der Arbeitsregeln. Änderungen nur nach Freigabe im Chat, Diff über Git. Emils Arbeitsstil steht projektbezogen dort, nicht global | Zwei Dateien synchron zu halten war eine Fehlerquelle. Entscheidung Emil im Chat | gültig, ersetzt E-030 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -55,7 +61,7 @@ Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von 
 - [x] E-019 Start ohne Beamer, Ersatztest, Beamer-Abnahme als Meilenstein
 - [x] E-020 Python 3.14
 
-(E-009 ist durch E-017 ersetzt. E-011 bis E-018 und E-021 bis E-029 stammen aus deinen Antworten oder Entscheidungen und brauchen keinen Haken.)
+(E-009 ist durch E-017 ersetzt. E-011 bis E-018 und E-021 bis E-036 stammen (E-034 ist noch ein Vorschlag) aus deinen Antworten oder Entscheidungen und brauchen keinen Haken.)
 
 Anmerkungen Emil:
 
@@ -68,3 +74,11 @@ Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): E-027 (Umfang April), E-028 (
 Umgesetzt (Claude, 2026-11-14, nach dem ersten Commit): Status von E-015 (Änderungslog geschlossen) und E-029 (Ordner umbenannt) aktualisiert.
 
 Umgesetzt (Claude, 2026-11-14): E-030 neu.
+
+Umgesetzt (Claude, 2026-11-14): E-031 neu. Haken in diesem Dokument setzt künftig Claude nach deiner Freigabe im Chat.
+
+Umgesetzt (Claude, 2026-11-14): E-032 (T6) und E-033 (B1 bleibt in M2) neu, Status E-028 angepasst.
+
+Umgesetzt (Claude, 2026-11-14): Status E-004 und E-005 nach dem Prototyp aktualisiert. E-034 (Szenenmodell) als Vorschlag neu.
+
+Umgesetzt (Claude, 2026-11-14): E-035 und E-036 neu, E-030 ersetzt, Hinweis zu E-031.

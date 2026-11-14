@@ -4,7 +4,7 @@ sichtbarkeit: intern - Claude und Emil bearbeiten gemeinsam. Emil beantwortet in
 ---
 # Offene Fragen
 
-Konvention: Antwort hinter `Antwort Emil:` schreiben und den Haken setzen. Regeln siehe [[Projektübersicht]].
+Konvention seit E-031: Antwort im Chat geben, Claude trägt sie hinter `Antwort Emil:` ein und setzt den Haken. Regeln siehe [[Projektübersicht]].
 Stand der Auswertung durch Claude: 2026-11-14, vierte Durchsicht.
 
 Noch offen: Q-03. Q-04 ist bis auf die Beamer-Daten erledigt, die erst im Januar nötig sind. Alle anderen Fragen sind beantwortet.

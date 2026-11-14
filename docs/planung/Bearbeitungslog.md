@@ -144,3 +144,50 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
 - Befund: [[CLAUDE.md Entwurf]] und [[Entscheidungslog]] wurden ein zweites Mal mit älteren Ständen überschrieben, diesmal vor dem Commit. Im Commit fehlen dort deshalb E-030 und der neue Änderungsabschnitt. [Wahrscheinlich] Beide Dateien waren in VS Code offen, und Autosave hat den alten Editorinhalt gespeichert. Claude hat die Einträge erneut geschrieben
 - Wartet auf Emil: Planungsdateien in VS Code schließen, Commit der beiden Dateien, Funktionstest Schritt 9 in [[Einrichtung Claude Code]]
 - Nächster Schritt Claude: Funktionstest auswerten, dann Prototyp Phase 0 planen
+
+## Aktueller Stand (2026-11-14, Funktionstest)
+- Funktionstest Schritt 9 bestanden: Claude Code liest `CLAUDE.md` und `docs/planung/` vollständig, die Pfade stimmen. Damit ist die Einrichtung technisch abgeschlossen
+- Hinweis aus dem Test: Viele Haken in Phase 0 der [[Implementierungsroadmap]] und in [[Einrichtung Claude Code]] sind erledigt, aber noch nicht gesetzt. Ohne Haken bleibt M0 formal offen
+- Wartet auf Emil: erledigte Haken setzen, eine Karte in `assets/`, Freigabe "Phasen und Reihenfolge"
+- Nächster Schritt Claude: Prototyp Phase 0, Auftrag für Claude Code im Chat geliefert
+
+## Aktueller Stand (2026-11-14, Funktionstest)
+- Funktionstest Schritt 9 bestanden: Claude Code liest `CLAUDE.md` und `docs/planung/` vollständig, die Pfade stimmen
+- Emil hat die erledigten Haken in [[Implementierungsroadmap]] (inklusive "Phasen und Reihenfolge") und [[Einrichtung Claude Code]] gesetzt
+
+## Aktueller Stand (2026-11-14, Prototyp-Plan von Claude Code)
+- Plan geprüft: passt zu Roadmap, E-022 und B1. Zwei Karten in `assets/`, geladen wird `LMoP 1-01 Goblin Ambush 32x20.jpg` (3200 × 2000 px, 100 px pro Feld)
+- Befund Claude Code: Qt sieht nur einen Bildschirm. Für den Vollbild-Test Laptop aufklappen und mit `Win+P` "Erweitern" wählen
+- Ergänzung Claude: Gemeinsame Szene widerspricht dem Whitelist-Prinzip aus der [[Architektur]]. Der Prototyp soll deshalb zusätzlich zwei getrennte Szenen mit Filter testen (verstecktes DM-Token). Antworttext im Chat geliefert
+- Befund Claude: Die Planungsdateien wurden erneut mit älteren Ständen überschrieben (Bearbeitungslog und Einrichtung). Ursache: Ein Editor speichert alte Inhalte, wenn Emil darin Haken setzt. Einträge neu geschrieben
+- Nächster Schritt Claude: Bericht des Prototyps auswerten, danach E-005 und Szenenmodell im [[Entscheidungslog]]
+
+## Aktueller Stand (2026-11-14, Freigaben im Chat)
+- Ursache des Überschreibens laut Emil: Obsidian. Sobald Emil dort Haken setzt, speichert es alte Stände über Claudes Änderungen
+- Entscheidung Emil im Chat: Freigaben und Antworten laufen ab jetzt über den Chat, Claude überträgt sie in die Dateien (E-031, neuer Abschnitt in [[Projektübersicht]])
+- Offen zur Freigabe im Chat: Regel "Claude Code ändert die `CLAUDE.md` nie selbst" ([[CLAUDE.md Entwurf]]), T6 (Features, Architektur, Rückfrage Instanz oder Vorlage), B1-Vollbild in M1a ([[Implementierungsroadmap]]), Phase 0 Haken "Karte in `assets/`"
+- Nächster Schritt Claude: Bericht des Prototyps auswerten
+
+## Aktueller Stand (2026-11-14, Freigaben im Chat umgesetzt)
+- Freigaben Emil im Chat: CLAUDE.md-Regel ja, T6 ja (Instanz, M1b, E-032), B1-Vollbild in M1a nein (E-033), Karte in `assets/` ja
+- Repo-`CLAUDE.md` neu geschrieben (Regel: Claude Code ändert sie nie selbst)
+- Befund: Um 01:09 wurden fast alle Planungsdateien gleichzeitig auf ältere Stände zurückgesetzt, auch Emils eigene Haken. Git war es nicht (kein Stash, keine Git-Aktion zu dem Zeitpunkt). Laut Emil hängt es mit dem Öffnen von Obsidian zusammen. Claude hat alle Dateien aus den eigenen Ständen wiederhergestellt
+- Wartet auf Emil: Obsidian geschlossen halten, Commit der Planungsdateien und der `CLAUDE.md`, Bericht des Prototyps
+
+## Aktueller Stand (2026-11-14, Prototyp Phase 0)
+- Prototyp in `src/dnd_tool/prototype.py`, Start: `.venv\Scripts\python -m dnd_tool.prototype`. Noch nicht committet
+- Umfang: Karte aus `assets/`, DM- und Spielerfenster mit getrennter Kamera (E-022), Modell ohne Qt (Token mit `visible_to_players`), zwei getrennte Szenen. Rotes Token für Spieler sichtbar, blaues nur DM. H schaltet die Sichtbarkeit um, Esc beendet das Vollbild
+- Ergebnis: E-004 und E-005 technisch bestätigt. Python 3.14, PySide6 6.12.0, Windows 11. 19 Tests grün, ruff ohne Fehler
+- Messwerte: Sync 7 µs pro Bewegung, Neuzeichnen beider Fenster 1,3 ms, Verschieben 0,8 bis 1,2 ms pro Bild. Kameras bleiben getrennt
+- Szenenmodell: zwei Szenen statt Filter, Vorschlag E-034, Nachtrag in [[Architektur]]
+- Offen (Praxistest Emil): Vollbild auf dem zweiten Bildschirm (Qt sah nur den Odyssey G65B), Ruckeln oder Flackern, Bedienung von H und Esc
+- Wartet auf Emil: Praxistest, Commit des Prototyps, Freigabe E-034 im Chat, danach Abnahme Phase 0
+
+## Aktueller Stand (2026-11-14, Übergabe an Claude Code)
+- Entscheidungen Emil im Chat: Kommunikation ab jetzt über Claude Code (E-035), CLAUDE.md Entwurf abgeschafft (E-036). Neuer Abschnitt "Rolle und Kommunikation" und erweiterter Arbeitsstil in der Repo-`CLAUDE.md`
+- Befund vor der Übergabe: Um 01:16 wurden genau die vier Planungsdateien, die Claude kurz vorher geschrieben hatte, auf ältere Stände zurückgesetzt. Ursache unklar (Obsidian oder ein offener Editor-Tab). Wiederhergestellt
+- Erste Aufgaben für Claude Code:
+  1. Prüfen, ob alle Planungsdateien diesen Abschnitt und E-034 bis E-036 enthalten. Fehlt etwas, Emil melden
+  2. `git rm "docs/planung/CLAUDE.md Entwurf.md"`, danach Haken dort ist mit der Datei erledigt
+  3. Offene Punkte im Chat auflisten: Freigabe E-034 und Nachtrag [[Architektur]] (Szenenmodell), Praxistest des Prototyps, Commit des Prototyps, Abnahme Phase 0
+- Nächster Schritt: Claude Code übernimmt

@@ -117,10 +117,20 @@ Umgesetzt (Claude, 2026-11-14, dritte Durchsicht): Haken zu "Ansichten und Kamer
 
 ## Nachtrag (Claude, 2026-11-14): Token-Notizen (T6), noch nicht freigegeben
 Nach Regel 6 als eigener Abschnitt. Grundlage: E-026.
-- `core`: Token bekommt ein Feld `notes` (Freitext). [Vermutung] Ob die Notiz an der Token-Instanz oder an der Vorlage in der Bibliothek hängt, klärt die Rückfrage in [[Features und Integrationen]].
+- `core`: Token bekommt ein Feld `notes` (Freitext). Die Notiz hängt an der Token-Instanz in der Szene, nicht an der Vorlage (E-032).
 - Informationsschutz: `notes` steht nicht auf der Whitelist. Das Spielerfenster bekommt die gefilterte Ansicht ohne Notizen. Der Whitelist-Test prüft das Feld ausdrücklich.
 - Persistenz: Notizen werden in `scene.json` gespeichert.
 
-- [ ] Nachtrag stimmt
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
 
 Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Q-14 mit ja beantwortet (E-028). Die Risiken "Vollbild erst mit Beamer prüfbar" und "Zweiter Bildschirm verhält sich anders als Beamer" lassen sich jetzt mit dem Monitor angehen. Teststrategie bleibt gültig, die Rückfallebene "sonst Abnahme in M2" entfällt.
+
+## Nachtrag (Claude, 2026-11-14): Szenenmodell nach Prototyp, noch nicht freigegeben
+Grundlage: E-034 (Vorschlag). Ersetzt bei Freigabe den Satz "Beide Fenster zeigen dieselbe Szene" im Grundprinzip.
+- Ein Modell in `core` ohne Qt (Szene, Tokens mit `visible_to_players`) ist die einzige Wahrheit.
+- Ein Renderer baut daraus zwei getrennte `QGraphicsScene`s: DM-Szene mit allem, Spieler-Szene nur mit Whitelist-Inhalten.
+- Änderungen laufen immer über das Modell. Beide Szenen hören auf Ereignisse des Modells (z. B. `moved`, `visibility`).
+- [Sicher] laut Prototyp: Sync 7 µs pro Bewegung, Neuzeichnen beider Fenster 1,3 ms. Die Karte teilen sich beide Szenen im Speicher.
+- Prototyp-Code (`src/dnd_tool/prototype.py`) ist Wegwerfcode. In Phase 1 wandert das Modell nach `core`, der Renderer nach `ui_dm`/`ui_player`.
+
+- [ ] Nachtrag stimmt

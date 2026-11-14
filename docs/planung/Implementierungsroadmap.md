@@ -7,7 +7,7 @@ sichtbarkeit: intern - dient Claude als Arbeitsdokument, zur Bearbeitung freigeg
 Feature-IDs siehe [[Features und Integrationen]]. Konvention der Haken siehe [[Projektübersicht]]: Zeilen mit `(Claude)` hakt Claude ab, alle anderen gehören Emil.
 
 ## Freigabe der Roadmap
-- [ ] Phasen und Reihenfolge von Emil geprüft und freigegeben
+- [x] Phasen und Reihenfolge von Emil geprüft und freigegeben
 - [x] Meilensteine geprüft (überarbeiteter Vorschlag vom 2026-11-13, siehe unten)
 
 Anmerkungen Emil:
@@ -20,7 +20,7 @@ Anmerkungen Emil:
 | M0 Phase 0 abgenommen | Ende November 2026 | Repo, CLAUDE.md, Planung in `docs/`, Prototyp im Fenstermodus |
 | M1a Kern spielbar | ca. 17. Dezember 2026 | K1 bis K7, T1, T2, T3, T5, F1, B1 im Fenstermodus. Damit ließe sich theoretisch schon spielen |
 | Pause | ca. 18. Dezember bis 8. Januar | Engpass laut Q-13, keine Meilensteine |
-| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera) und B3 (Anzeige-Profile) |
+| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera), B3 (Anzeige-Profile) und T6 (Token-Notizen, E-032) |
 | M2 Beamer-Abnahme | ca. 16. bis 23. Januar 2027 | Beamer verfügbar, B1 im Vollbild, Profil "Beamer" eingestellt, Lesbarkeit bestätigt |
 | M3 Session 1 (Wunsch) | Ende Januar 2027, realistisch auch Anfang Februar | M2 bestanden. Keine Pflicht (E-011) |
 | M4 Phase 2 fertig | Mitte März 2027 | Wände und automatische Sicht |
@@ -30,19 +30,19 @@ Begründung der Teilung: Der bisherige Meilenstein M1 "Anfang Januar" lag mitten
 
 ## Phase 0: Klärung und Prototyp
 Ziel: Annahmen prüfen, bevor Code entsteht.
-- [ ] Mindestens eine Karte in `assets/` für den Prototyp (vollständiger [[Kartenbestand]] erst für Phase 1)
-- [ ] Offene Fragen Q-07 und Q-14 beantworten. Q-01, Q-02, Q-04 (bis auf Beamer-Daten), Q-05, Q-06, Q-08 bis Q-11 und Q-13 sind erledigt
-- [ ] Repo angelegt, Struktur korrigiert, Git eingerichtet, erster Commit (siehe [[Einrichtung Claude Code]])
-- [ ] `CLAUDE.md` aus [[CLAUDE.md Entwurf]] in der aktuellen Fassung ins Repo kopiert
-- [ ] Prototyp: zwei Views auf eine Szene, Spielerfenster als eigenes Fenster (Claude)
+- [x] Mindestens eine Karte in `assets/` für den Prototyp (vollständiger [[Kartenbestand]] erst für Phase 1) (Emil im Chat, 2026-11-14)
+- [x] Offene Fragen Q-07 und Q-14 beantworten. Q-01, Q-02, Q-04 (bis auf Beamer-Daten), Q-05, Q-06, Q-08 bis Q-11 und Q-13 sind erledigt
+- [x] Repo angelegt, Struktur korrigiert, Git eingerichtet, erster Commit (siehe [[Einrichtung Claude Code]])
+- [x] `CLAUDE.md` aus [[CLAUDE.md Entwurf]] in der aktuellen Fassung ins Repo kopiert
+- [x] Prototyp: zwei Views auf eine Szene, Spielerfenster als eigenes Fenster (Claude, 2026-11-14). Umgesetzt mit zwei Szenen statt einer (E-034)
 - Abnahme: Prototyp läuft unter Python 3.14 mit PySide6 auf Windows 11, Stack-Entscheidung E-005 bestätigt oder ersetzt
 - [ ] Phase 0 abgenommen (Emil)
 
 ## Phase 1: Spielbarer MVP
-Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, F1
+Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 - Voraussetzung: [[Features und Integrationen]] freigegeben
 - Abnahme M1a: Probesession im Fenstermodus mit Session-1-Karte, 3 Stunden stabil, 14 Tokens, kein DM-Info-Leak im Spielerfenster
-- Abnahme M1b: Kürzel und Anzeige-Profile funktionieren, Spieler-Kamera unabhängig steuerbar
+- Abnahme M1b: Kürzel und Anzeige-Profile funktionieren, Spieler-Kamera unabhängig steuerbar, Token-Notizen nur im DM-Fenster sichtbar
 - Abnahme M2 (Beamer): B1 im Vollbild, Lesbarkeit aus 3 bis 4 Metern, Anzeige-Profil "Beamer" gespeichert
 - [ ] Phase 1 gestartet, freigegeben von Emil
 - [ ] M1a abgenommen (Emil)
@@ -88,4 +88,12 @@ Nach Regel 6 als eigener Abschnitt, weil die Meilensteine bereits freigegeben si
 
 - [ ] B1-Vollbild in M1a und verkürzte Beamer-Abnahme in M2 bestätigt
 
+Abgelehnt (Emil im Chat, 2026-11-14): B1-Vollbild bleibt in der Beamer-Abnahme M2 (E-033). Der Monitor darf trotzdem vorher für Tests genutzt werden.
+
 Umgesetzt (Claude, 2026-11-14, nach dem ersten Commit): Repo, Git und erster Commit sind erledigt, ebenso die Umbenennung des Planungsordners. Den Haken in Phase 0 setzt du. Für M0 offen: neue `CLAUDE.md` ins Repo, `.gitignore` korrigieren, Funktionstest, eine Karte in `assets/`, Prototyp.
+
+Umgesetzt (Claude, 2026-11-14): Freigabe "Phasen und Reihenfolge" und die drei Phase-0-Haken quittiert. Für M0 fehlen noch: Prototyp (läuft gerade über Claude Code) und deine Abnahme. Karten liegen in `assets/`, der Haken dazu gehört dir.
+
+Umgesetzt (Claude, 2026-11-14): T6 in Phase 1 und M1b eingetragen (E-032). Haken "Karte in `assets/`" nach Freigabe im Chat gesetzt. Vorschlag B1/M1a abgelehnt (E-033).
+
+Umgesetzt (Claude, 2026-11-14): Prototyp fertig, 19 Tests grün. Vor der Abnahme von Phase 0 fehlt dein Praxistest: Vollbild auf dem zweiten Bildschirm, Ruckeln, Taste H und Esc. Danach Freigabe E-034 und Abnahme M0 im Chat.

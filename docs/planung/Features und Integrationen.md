@@ -25,6 +25,7 @@ Phasen: siehe [[Implementierungsroadmap]]. Aufwand pro Karte: Vorbereitungszeit,
 | T3 | Token hinzufügen und löschen | 1 | keiner |
 | T4 | Token-Bibliothek (Größe und Bild speichern) | 3 | keiner |
 | T5 | Verschieben im Raster (Snap) | 1 | keiner |
+| T6 | Notizen pro Token, nur für den DM | 1 (M1b) | gering |
 | F1 | Manueller Fog-Pinsel | 1 | gering |
 | W1 | Wand-Editor manuell | 2 | hoch |
 | W2 | Türen und bewegliche Objekte | 2 | gering |
@@ -60,6 +61,7 @@ Phasen: siehe [[Implementierungsroadmap]]. Aufwand pro Karte: Vorbereitungszeit,
 - T3: nach Belieben hinzugefügt und gelöscht. Akzeptanz: 14 Tokens gleichzeitig ohne spürbare Verzögerung (E-014).
 - T4: Token mit Größe und Bild speichern.
 - T5: im Rahmen des Rasters auf der Karte verschiebbar.
+- T6: Freitext-Notiz am einzelnen Token in der Szene (Instanz, nicht Vorlage), z. B. Taktik, Zustände, Beute. Nur im DM-Fenster sichtbar. Akzeptanz: Notiz bleibt nach Speichern und Neustart erhalten (K7). Notiz erscheint nie im Spielerfenster (Whitelist-Test, K5).
 
 ### Fog of War und Sicht
 - F1: Pinsel zum manuellen Auf- und Zudecken in der Spieleransicht. Bleibt dauerhaft als Override.
@@ -109,10 +111,12 @@ Nach Regel 6 als eigener Abschnitt, damit deine Freigaben oben gültig bleiben. 
 - Phase: [Wahrscheinlich] geringer Aufwand, nur ein Textfeld am Token und eine Anzeige im DM-Fenster. M1b statt M1a, weil M1a vor dem Engpass bewusst knapp ist. Brauchst du T6 schon im Dezember, geht auch M1a.
 - Abgrenzung zu den Nicht-Zielen: reiner Freitext, kein HP- oder Regelsystem (siehe [[Vision und Ziele]]).
 
-- [ ] T6 so aufgenommen
-- [ ] Phase 1, M1b bestätigt (sonst Wunsch unten eintragen)
+- [x] T6 so aufgenommen (Emil im Chat, 2026-11-14)
+- [x] Phase 1, M1b bestätigt (sonst Wunsch unten eintragen) (Emil im Chat, 2026-11-14)
 
 Rückfrage Claude: Gehört die Notiz zum einzelnen Token in der Szene oder zur Vorlage in der Token-Bibliothek (T4), sodass z. B. jeder neue Goblin sie mitbringt?
-Antwort Emil:
+Antwort Emil: Instanz (Emil im Chat, 2026-11-14)
 
 Umgesetzt (Claude, 2026-11-14, vierte Durchsicht): Q-14 mit ja beantwortet (E-028). B1 wird mit dem Monitor geprüft, die Rückfallebene M2 in der Akzeptanz von B1 entfällt. Q-12 entschieden (E-027): Features aus Phase 3 (F5, F6, W4, T4) sind Kür.
+
+Umgesetzt (Claude, 2026-11-14): T6 in Übersicht und Details übernommen, Notiz hängt an der Token-Instanz (E-032).
