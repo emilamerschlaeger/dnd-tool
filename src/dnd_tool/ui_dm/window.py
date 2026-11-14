@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable
 from enum import Enum
 from pathlib import Path
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QToolButton,
 )
 
 from dnd_tool.core.grid import Calibration, grid_from_corners
@@ -34,6 +36,13 @@ from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 # Grundlage der Akzeptanz von K3 (Entscheidung Emil, Variante A).
 PRECISE_ZOOM = 4.0
 ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
+
+# Fog-Pinsel (F1, E-044): Durchmesser in Feldern
+BRUSH_SIZES: dict[float, str] = {0.5: "½ Feld", 1.0: "1 Feld", 2.0: "2 Felder", 4.0: "4 Felder"}
+BRUSH_HINT = "Fog-Pinsel aktiv: Ziehen deckt auf, Shift deckt zu, Esc beendet."
+
+# Pinsel-Rückruf: (x, y, zudecken, Strichbeginn)
+StrokeCallback = Callable[[float, float, bool, bool], None]
 
 
 class DmView(CameraView):
@@ -52,6 +61,10 @@ class DmView(CameraView):
         self._on_context = on_context
         self._on_pick: Callable[[float, float], None] | None = None
         self._on_pick_cancel: Callable[[], None] | None = None
+        self._on_stroke: StrokeCallback | None = None
+        self._on_hover: Callable[[float, float, bool], None] | None = None
+        self._on_brush_cancel: Callable[[], None] | None = None
+        self._stroking = False
 
     # --- Punktwahl (z. B. Grid-Kalibrierung, K3) ---
 
@@ -76,12 +89,71 @@ class DmView(CameraView):
         self.setDragMode(CameraView.DragMode.ScrollHandDrag)
         self.viewport().unsetCursor()
 
+    # --- Fog-Pinsel (F1) ---
+
+    @property
+    def brushing(self) -> bool:
+        return self._on_stroke is not None
+
+    def start_brushing(
+        self,
+        on_stroke: StrokeCallback,
+        on_hover: Callable[[float, float, bool], None],
+        on_cancel: Callable[[], None],
+    ) -> None:
+        """Linke Maustaste malt. Tokens, H, Entf und Rechtsklick sind solange aus."""
+        self._on_stroke = on_stroke
+        self._on_hover = on_hover
+        self._on_brush_cancel = on_cancel
+        self._stroking = False
+        self.setInteractive(False)
+        self.setDragMode(CameraView.DragMode.NoDrag)
+        self.setMouseTracking(True)
+        self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+
+    def stop_brushing(self) -> None:
+        self._on_stroke = None
+        self._on_hover = None
+        self._on_brush_cancel = None
+        self._stroking = False
+        self.setMouseTracking(False)
+        self.setInteractive(True)
+        self.setDragMode(CameraView.DragMode.ScrollHandDrag)
+        self.viewport().unsetCursor()
+
+    @staticmethod
+    def _cover(event) -> bool:
+        return bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
         if self._on_pick is not None and event.button() == Qt.MouseButton.LeftButton:
             point = self.mapToScene(event.position().toPoint())
             self._on_pick(point.x(), point.y())
             return
+        if self._on_stroke is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                point = self.mapToScene(event.position().toPoint())
+                self._stroking = True
+                self._on_stroke(point.x(), point.y(), self._cover(event), True)
+            return  # im Pinselmodus keine anderen Mausaktionen
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._on_stroke is not None:
+            point = self.mapToScene(event.position().toPoint())
+            if self._on_hover is not None:
+                self._on_hover(point.x(), point.y(), self._cover(event))
+            if self._stroking and event.buttons() & Qt.MouseButton.LeftButton:
+                self._on_stroke(point.x(), point.y(), self._cover(event), False)
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._on_stroke is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._stroking = False
+            return
+        super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
         if event.key() == Qt.Key.Key_Escape and self._on_pick_cancel is not None:
@@ -89,17 +161,25 @@ class DmView(CameraView):
             self.stop_picking()
             cancel()
             return
-        if event.key() == Qt.Key.Key_H and not self.picking:
+        if event.key() == Qt.Key.Key_Escape and self._on_brush_cancel is not None:
+            cancel = self._on_brush_cancel
+            self.stop_brushing()
+            cancel()
+            return
+        if self.picking or self.brushing:
+            if event.key() in (Qt.Key.Key_H, Qt.Key.Key_Delete):
+                return  # im Modus gesperrt
+        elif event.key() == Qt.Key.Key_H:
             self._on_toggle()
             return
-        if event.key() == Qt.Key.Key_Delete and not self.picking:
+        elif event.key() == Qt.Key.Key_Delete:
             self._on_delete()
             return
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt-Name)
         """Rechtsklick: Menü für Token oder Karte (T3, T2)."""
-        if self.picking or self._on_context is None:
+        if self.picking or self.brushing or self._on_context is None:
             return
         point = self.mapToScene(event.pos())
         token_id = None
@@ -190,6 +270,26 @@ class DmWindow(QMainWindow):
         self.action_grid_player.toggled.connect(
             lambda on: self.renderer.model.set_player_grid_visible(on)
         )
+        # Fog-Pinsel (F1, E-044): Schalter und Größe
+        self.action_brush = QAction("Fog-Pinsel", self)
+        self.action_brush.setCheckable(True)
+        self.action_brush.toggled.connect(self._brush_toggled)
+        self.brush_size = 1.0
+        self.brush_size_button = QToolButton(self)
+        self.brush_size_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        size_menu = QMenu(self.brush_size_button)
+        size_group = QActionGroup(size_menu)
+        self.brush_size_actions: dict[float, QAction] = {}
+        for size, label in BRUSH_SIZES.items():
+            action = size_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(size == self.brush_size)
+            size_group.addAction(action)
+            action.triggered.connect(lambda _=False, s=size: self.set_brush_size(s))
+            self.brush_size_actions[size] = action
+        self.brush_size_button.setMenu(size_menu)
+        self.brush_size_button.setText(f"Pinsel: {BRUSH_SIZES[self.brush_size]}")
+        self._last_dab: tuple[float, float] | None = None
         for action in (
             self.action_save,
             self.action_save_as,
@@ -202,16 +302,29 @@ class DmWindow(QMainWindow):
             self.action_toggle,
             self.action_reveal,
             self.action_cover,
+            self.action_brush,
         ):
             toolbar.addAction(action)
+        toolbar.addWidget(self.brush_size_button)
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
         self.last_calibration: Calibration | None = None
+        self._watch_model()
         self.refresh_actions()
+
+    def _watch_model(self) -> None:
+        """Schalter folgen jeder Änderung der aktuellen Szene, egal auf welchem Weg
+        (Kalibrieren, Laden, Wiederherstellen). Struktur statt Einzelaufrufe."""
+        model = self.renderer.model
+        model.subscribe(lambda: self.refresh_actions() if self.renderer.model is model else None)
 
     def refresh_actions(self) -> None:
         self._update_grid_actions()
         self.action_release.setEnabled(not self.renderer.model.players_released)
+        has_grid = self.renderer.model.grid is not None
+        if not has_grid and self.view.brushing:
+            self.stop_brush()
+        self.action_brush.setEnabled(has_grid)  # Pinsel nur mit Grid (E-045)
 
     def release_scene(self) -> None:
         """Szene zeigen: Spieler sehen ab jetzt den Stand der Szene (E-042)."""
@@ -241,13 +354,82 @@ class DmWindow(QMainWindow):
             self.view.stop_picking()
             self._corners = []
             self.statusBar().clearMessage()
+        if self.view.brushing:
+            self.stop_brush()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
+        self._watch_model()
         self.refresh_actions()
+
+    # --- Fog-Pinsel (F1, E-044, E-045) ---
+
+    def brush_radius(self) -> float:
+        grid = self.renderer.model.grid
+        return 0.0 if grid is None else self.brush_size * grid.cell_size / 2
+
+    def set_brush_size(self, size: float) -> None:
+        self.brush_size = size
+        self.brush_size_actions[size].setChecked(True)
+        self.brush_size_button.setText(f"Pinsel: {BRUSH_SIZES[size]}")
+
+    def _brush_toggled(self, on: bool) -> None:
+        if on:
+            self.start_brush()
+        else:
+            self.stop_brush()
+
+    def start_brush(self) -> None:
+        if self.renderer.model.grid is None:
+            self._set_brush_checked(False)
+            return
+        if self.view.picking:
+            self.view.stop_picking()
+            self._corners = []
+        self._last_dab = None
+        self.view.start_brushing(self._on_brush_stroke, self._on_brush_hover, self.stop_brush)
+        self._set_brush_checked(True)
+        self.statusBar().showMessage(BRUSH_HINT)
+
+    def stop_brush(self) -> None:
+        if self.view.brushing:
+            self.view.stop_brushing()
+        self.renderer.hide_brush_preview()
+        self._last_dab = None
+        self._set_brush_checked(False)
+        if self.statusBar().currentMessage() == BRUSH_HINT:
+            self.statusBar().clearMessage()
+
+    def _set_brush_checked(self, checked: bool) -> None:
+        self.action_brush.blockSignals(True)
+        self.action_brush.setChecked(checked)
+        self.action_brush.blockSignals(False)
+
+    def _on_brush_hover(self, x: float, y: float, cover: bool) -> None:
+        self.renderer.show_brush_preview(x, y, self.brush_radius(), cover)
+
+    def _on_brush_stroke(self, x: float, y: float, cover: bool, start: bool) -> None:
+        """Ein Strichpunkt. Zwischen zwei Punkten wird lückenlos aufgefüllt."""
+        radius = self.brush_radius()
+        if radius <= 0:
+            return
+        points = [(x, y)]
+        if not start and self._last_dab is not None:
+            lx, ly = self._last_dab
+            distance = math.hypot(x - lx, y - ly)
+            steps = max(1, math.ceil(distance / (radius / 2)))
+            points = [
+                (lx + (x - lx) * i / steps, ly + (y - ly) * i / steps) for i in range(1, steps + 1)
+            ]
+        # Alle Tupfer dieser Mausbewegung als eine Änderung: ein Neuzeichnen statt vieler
+        self.renderer.model.paint_circles(points, radius, reveal=not cover)
+        self._last_dab = (x, y)
+        self.renderer.show_brush_preview(x, y, radius, cover)
 
     # --- Grid-Kalibrierung (K3) ---
 
     def start_calibration(self) -> None:
+        if self.view.brushing:
+            self.stop_brush()
         self._corners = []
         self._imprecise = False
         self.view.start_picking(self._on_corner, self._on_calibration_cancelled)
@@ -286,7 +468,7 @@ class DmWindow(QMainWindow):
         self.renderer.model.set_grid(calibration.grid)
         # Nach dem Kalibrieren nur das DM-Grid einschalten, zur Kontrolle
         self.renderer.set_grid_visible(True)
-        self._update_grid_actions()
+        self.refresh_actions()  # auch den Pinsel-Schalter (Fehler im Praxischeck 7b2)
         text = (
             f"Grid gesetzt: {calibration.grid.cell_size:.1f} px pro Feld, "
             f"{calibration.cells_x} × {calibration.cells_y} Felder zwischen den Ecken."

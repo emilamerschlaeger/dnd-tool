@@ -135,6 +135,21 @@ class Fog:
     def paint_circle(self, x: float, y: float, radius: float, reveal: bool) -> bool:
         """Kreis auf- oder zudecken. Betroffen sind alle Maskenpunkte, deren
         Mittelpunkt im Kreis liegt. Bearbeitet nur den Ausschnitt um den Kreis."""
+        changed = self._paint(x, y, radius, reveal)
+        if changed:
+            self._commit()
+        return changed
+
+    def paint_circles(self, points: list[tuple[float, float]], radius: float, reveal: bool) -> bool:
+        """Mehrere Kreise als eine Änderung (ein Strichabschnitt des Pinsels)."""
+        changed = False
+        for x, y in points:
+            changed = self._paint(x, y, radius, reveal) or changed
+        if changed:
+            self._commit()
+        return changed
+
+    def _paint(self, x: float, y: float, radius: float, reveal: bool) -> bool:
         if radius <= 0:
             return False
         s = MASK_SCALE
@@ -152,7 +167,6 @@ class Fog:
         if np.array_equal(new, region):
             return False
         self._revealed[y0:y1, x0:x1] = new
-        self._commit()
         return True
 
 
@@ -335,6 +349,11 @@ class Scene:
     def reveal_circle(self, x: float, y: float, radius: float) -> None:
         """Fog-Pinsel aufdecken (F1)."""
         if self.fog.paint_circle(x, y, radius, reveal=True):
+            self._changed()
+
+    def paint_circles(self, points: list[tuple[float, float]], radius: float, reveal: bool) -> None:
+        """Fog-Pinsel: mehrere Tupfer als eine Änderung (F1)."""
+        if self.fog.paint_circles(points, radius, reveal):
             self._changed()
 
     def cover_circle(self, x: float, y: float, radius: float) -> None:

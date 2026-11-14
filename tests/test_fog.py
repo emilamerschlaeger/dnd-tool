@@ -208,3 +208,17 @@ def test_player_window_shows_revealed_part_only():
     assert set(r.items) == {"a"}
     scene.cover_all()
     assert r.covered and not r.map_shown
+
+
+def test_paint_circles_is_one_change():
+    scene = released()
+    calls = []
+    scene.subscribe(lambda: calls.append(1))
+    v = scene.fog.version
+    scene.paint_circles([(50, 50), (100, 50), (150, 50)], 20, reveal=True)
+    assert scene.fog.version == v + 1 and calls == [1]
+    assert not scene.fog.is_covered(100, 50)
+    scene.paint_circles([(50, 50), (100, 50)], 20, reveal=True)  # schon offen
+    assert calls == [1]
+    scene.paint_circles([(100, 50)], 20, reveal=False)
+    assert scene.fog.is_covered(100, 50) and calls == [1, 1]

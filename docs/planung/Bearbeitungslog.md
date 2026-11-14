@@ -542,3 +542,15 @@ Alternative: feldweiser Fog. Abgelehnt, weil Phase 2 die pixelgenaue Maske brauc
 - 351 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck (nur über die Beispieldatei Format 2 möglich, Pinsel kommt mit 7b2), Commit
 - Praxischeck Emil im Chat (2026-11-14) über die Beispieldatei Format 2: Laden mit neuem Kartenort, DM-Schleier mit Kreis, Spieler sehen nur den Kreis, Zoom ohne Durchscheinen, Alles auf-/zudecken bestanden. Keine Warnung zur Dateigröße, weil die Beispieldatei zufällig die Größe der Goblin-Ambush-Karte trägt. Commit freigegeben
+
+## Aktueller Stand (2026-11-14, Einheit 7b2 Fog-Pinsel umgesetzt)
+- Freigaben Emil im Chat: Commit 7b1 (16fe2c1), Plan 7b2, neues Feature F7 Rückgängig für Fog-Striche in Phase 1, M1b (E-046, Nachtrag in [[Features und Integrationen]], M1b in [[Implementierungsroadmap]])
+- Umgesetzt im DM-Fenster: Schalter "Fog-Pinsel" (nur mit Grid), Größenknopf ½/1/2/4 Felder Durchmesser. Linke Maustaste ziehen deckt auf, Shift deckt zu, lückenlos zwischen Mauspunkten. Kreis-Vorschau nur im DM-Fenster (hell, rot bei Shift). Im Modus Tokens, H, Entf und Rechtsklick gesperrt, Mausrad zoomt. Esc, zweiter Klick, Kalibrieren, Kartenwechsel und Laden beenden den Modus. Statuszeile zeigt den Modus
+- `core`: `Fog.paint_circles()` und `Scene.paint_circles()` fassen alle Tupfer einer Mausbewegung zu einer Änderung zusammen
+- Befund Leistung: Erst 44 ms pro Mausbewegung auf 6000 × 6000 px (jeder Tupfer zeichnete komplett neu). Nach dem Zusammenfassen 17,5 ms
+- Tests: echte Ziehvorgänge (Aufdecken lückenlos, schneller Sprung ohne Lücken, Shift deckt zu, Größen), gesperrt ohne Grid, Esc, Tokens/H/Entf/Menü gesperrt, Vorschau nie in der Spieler-Szene, Modus endet bei Kalibrieren und Kartenwechsel, verstecktes Token bleibt im aufgedeckten Bereich versteckt, Leistung. 363 Tests grün, ruff ohne Fehler
+- Mit 7b2 ist F1 vollständig. Offen in M1a: T1 (Einheit 8) und Leistungstest mit Probesession (Einheit 9)
+- Wartet auf Emil: Praxischeck, Commit
+- Fehler im Praxischeck (Emil im Chat, 2026-11-14): Pinsel-Schalter blieb nach dem Kalibrieren grau. Ursache: Das Kalibrieren aktualisierte nur die Grid-Schalter. Die Tests hatten das Grid direkt gesetzt und die Schalter von Hand aktualisiert, der echte Weg war ungetestet
+- Behoben strukturell: Das DM-Fenster beobachtet die aktuelle Szene und aktualisiert alle Schalter bei jeder Änderung, gleich auf welchem Weg (Kalibrieren, Laden, Wiederherstellen). Eine alte Szene beeinflusst die Schalter nicht. 4 neue Tests, darunter der echte Kalibrierweg über zwei Klicks. Gegenprobe mit dem alten Verhalten: Test schlägt an. 367 Tests grün
+- Praxischeck Emil im Chat (2026-11-14) nach der Korrektur: Punkte 1 bis 7 bestanden. Commits freigegeben

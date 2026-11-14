@@ -22,6 +22,7 @@ Z_MAP = 0
 Z_GRID = 5
 Z_TOKENS = 10
 Z_FOG = 100
+Z_BRUSH = 200  # Pinsel-Vorschau über allem, nur im DM-Fenster
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -102,6 +103,12 @@ class DmRenderer:
         self._fog.setAcceptedMouseButtons(Qt.MouseButton.NoButton)  # Tokens bleiben ziehbar
         self.scene.addItem(self._fog)
         self._fog_version: int | None = None
+        self.brush_preview = QGraphicsEllipseItem()
+        self.brush_preview.setZValue(Z_BRUSH)
+        self.brush_preview.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.brush_preview.setBrush(Qt.BrushStyle.NoBrush)
+        self.brush_preview.setVisible(False)
+        self.scene.addItem(self.brush_preview)
         self._grid = QGraphicsPathItem()
         self._grid.setZValue(Z_GRID)
         self._grid.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
@@ -197,6 +204,16 @@ class DmRenderer:
         mx, my = int(x // fog.scale), int(y // fog.scale)
         image = self._fog.pixmap().toImage()
         return self._fog.isVisible() and QColor.fromRgba(image.pixel(mx, my)).alpha() > 0
+
+    def show_brush_preview(self, x: float, y: float, radius: float, cover: bool) -> None:
+        """Kreis unter dem Mauszeiger: hell = aufdecken, rot = zudecken (Shift)."""
+        color = QColor("#e02020") if cover else QColor("#f0f0f0")
+        self.brush_preview.setPen(QPen(color, max(radius * 0.06, 1.0)))
+        self.brush_preview.setRect(x - radius, y - radius, 2 * radius, 2 * radius)
+        self.brush_preview.setVisible(True)
+
+    def hide_brush_preview(self) -> None:
+        self.brush_preview.setVisible(False)
 
     def selected_ids(self) -> list[str]:
         return [i.token_id for i in self.scene.selectedItems() if isinstance(i, DmTokenItem)]

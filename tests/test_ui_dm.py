@@ -1254,3 +1254,220 @@ def test_broken_mask_warns_in_dm_window_and_stays_covered(k7, monkeypatch):
     assert k7.scene.fog.all_covered
     k7.dm_window.action_release.trigger()
     assert k7.player_renderer.covered and k7.player_renderer.items == {}
+
+
+# --- Fog-Pinsel (Einheit 7b2, F1, E-044, E-045) ---
+
+
+def mouse(view, kind, x, y, buttons, modifiers=Qt.KeyboardModifier.NoModifier):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    vp = view.viewport()
+    p = QPointF(view.mapFromScene(x, y))
+    types = {
+        "press": QEvent.Type.MouseButtonPress,
+        "move": QEvent.Type.MouseMove,
+        "release": QEvent.Type.MouseButtonRelease,
+    }
+    button = Qt.MouseButton.NoButton if kind == "move" else Qt.MouseButton.LeftButton
+    event = QMouseEvent(types[kind], p, vp.mapToGlobal(p), button, buttons, modifiers)
+    QApplication.sendEvent(vp, event)
+
+
+def brush_stroke(view, points, shift=False):
+    mods = Qt.KeyboardModifier.ShiftModifier if shift else Qt.KeyboardModifier.NoModifier
+    held = Qt.MouseButton.LeftButton
+    mouse(view, "press", *points[0], held, mods)
+    for x, y in points[1:]:
+        mouse(view, "move", x, y, held, mods)
+    mouse(view, "release", *points[-1], Qt.MouseButton.NoButton, mods)
+
+
+@pytest.fixture
+def brush_app(shown_app):
+    from dnd_tool.core.grid import Grid
+
+    shown_app.scene.set_grid(Grid(0, 0, 50))
+    shown_app.dm_window.refresh_actions()
+    view = shown_app.dm_window.view
+    view.resetTransform()
+    view.centerOn(200, 150)
+    QApplication.processEvents()
+    return shown_app
+
+
+def test_brush_disabled_without_grid(shown_app):
+    win = shown_app.dm_window
+    assert not win.action_brush.isEnabled()
+    win.start_brush()
+    assert not win.view.brushing and not win.action_brush.isChecked()
+
+
+def test_brush_reveals_along_stroke(brush_app):
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    assert win.view.brushing and win.statusBar().currentMessage().startswith("Fog-Pinsel aktiv")
+    brush_stroke(win.view, [(100, 100), (300, 100)])
+    fog = brush_app.scene.fog
+    for x in range(100, 301, 10):  # lückenlos entlang des Strichs
+        assert not fog.is_covered(x, 100), x
+    assert fog.is_covered(100, 160)  # außerhalb des Radius (25 px bei 1 Feld)
+    assert not brush_app.player_renderer.covered  # Spieler sehen den Strich sofort
+
+
+def test_fast_stroke_has_no_gaps(brush_app):
+    win = brush_app.dm_window
+    win.set_brush_size(0.5)  # Radius 12,5 px
+    win.action_brush.trigger()
+    brush_stroke(win.view, [(40, 200), (360, 200)])  # ein einziger großer Sprung
+    for x in range(40, 361, 4):
+        assert not brush_app.scene.fog.is_covered(x, 200), x
+
+
+def test_shift_covers(brush_app):
+    brush_app.scene.reveal_all()
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    brush_stroke(win.view, [(200, 150), (240, 150)], shift=True)
+    fog = brush_app.scene.fog
+    assert fog.is_covered(200, 150) and fog.is_covered(240, 150)
+    assert not fog.is_covered(200, 220)
+
+
+def test_brush_size_sets_radius(brush_app):
+    win = brush_app.dm_window
+    for size, radius in [(0.5, 12.5), (1.0, 25), (2.0, 50), (4.0, 100)]:
+        win.set_brush_size(size)
+        assert win.brush_radius() == radius
+    assert win.brush_size_button.text() == "Pinsel: 4 Felder"
+    win.action_brush.trigger()
+    brush_stroke(win.view, [(200, 150)])
+    assert not brush_app.scene.fog.is_covered(290, 150)
+
+
+def test_escape_ends_brush_and_restores_tokens(brush_app):
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    assert not win.view.isInteractive()  # Tokens im Modus fest
+    QTest.keyClick(win.view, Qt.Key.Key_Escape)
+    assert not win.view.brushing and not win.action_brush.isChecked()
+    assert win.view.isInteractive()
+    assert not brush_app.dm_renderer.brush_preview.isVisible()
+
+
+def test_tokens_keys_and_menu_locked_while_brushing(brush_app, monkeypatch):
+    win = brush_app.dm_window
+    brush_app.dm_renderer.items["red"].setSelected(True)
+    win.action_brush.trigger()
+    QTest.keyClick(win.view, Qt.Key.Key_H)
+    QTest.keyClick(win.view, Qt.Key.Key_Delete)
+    assert "red" in brush_app.scene.tokens
+    assert brush_app.scene.tokens["red"].visible_to_players
+    red = brush_app.scene.tokens["red"]
+    start = (red.x, red.y)
+    brush_stroke(win.view, [start, (start[0] + 60, start[1])])  # malt statt zu ziehen
+    assert (red.x, red.y) == start
+    monkeypatch.setattr(win, "_show_context_menu", lambda *a: pytest.fail("Menü im Modus"))
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QContextMenuEvent
+
+    win.view.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5)))
+
+
+def test_preview_only_in_dm_scene(brush_app):
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    mouse(win.view, "move", 200, 150, Qt.MouseButton.NoButton)
+    preview = brush_app.dm_renderer.brush_preview
+    assert preview.isVisible() and preview.scene() is brush_app.dm_renderer.scene
+    assert preview.rect().width() == pytest.approx(50)
+    mouse(win.view, "move", 210, 150, Qt.MouseButton.NoButton, Qt.KeyboardModifier.ShiftModifier)
+    assert preview.pen().color().name() == "#e02020"  # rot beim Zudecken
+    for item in brush_app.player_renderer.scene.items():
+        assert item is not preview
+        assert type(item).__name__ in {"PlayerTileItem", "PlayerTokenItem", "FogItem"}
+
+
+def test_map_switch_and_calibration_end_brush(brush_app, tmp_path):
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    win.start_calibration()
+    assert not win.view.brushing and win.view.picking
+    QTest.keyClick(win.view, Qt.Key.Key_Escape)
+    win.action_brush.trigger()
+    brush_app.open_map(write_map(tmp_path, "neu.png"))
+    assert not win.view.brushing and not win.action_brush.isChecked()
+    assert not win.action_brush.isEnabled()  # neue Karte ohne Grid
+
+
+def test_hidden_token_stays_hidden_in_revealed_area(brush_app):
+    brush_app.scene.add_token(Token(SECRET, 200, 150, "#123456", visible_to_players=False))
+    win = brush_app.dm_window
+    win.action_brush.trigger()
+    brush_stroke(win.view, [(180, 150), (220, 150)])
+    assert not brush_app.scene.fog.is_covered(200, 150)
+    assert SECRET not in brush_app.player_renderer.items
+
+
+def test_long_stroke_on_large_map_is_fast(qapp, tmp_path):
+    import time
+
+    from dnd_tool.core.grid import Grid
+
+    path = write_map(tmp_path, "gross.png", size=(6000, 6000))
+    a = App(path, base_dir=tmp_path)
+    a.scene.set_grid(Grid(0, 0, 100))
+    a.dm_window.refresh_actions()
+    a.dm_window.set_brush_size(2.0)
+    a.dm_window.start_brush()
+    start = time.perf_counter()
+    a.dm_window._on_brush_stroke(500, 500, False, True)
+    for i in range(1, 41):
+        a.dm_window._on_brush_stroke(500 + 100 * i, 500 + 50 * i, False, False)
+    per_point = (time.perf_counter() - start) * 1000 / 41
+    print(f"Pinselstrich 6000 × 6000: {per_point:.1f} ms pro Mausbewegung")
+    assert per_point < 50  # vor dem Zusammenfassen der Tupfer: 44 ms
+    a.player_window.close()
+
+
+# --- Fehler aus dem Praxischeck 7b2: Pinsel-Schalter nach dem Kalibrieren grau ---
+
+
+def test_brush_enabled_after_real_calibration(shown_app, monkeypatch):
+    """Echter Weg über zwei Klicks und die Feldzahl, nicht über refresh_actions()."""
+    win = shown_app.dm_window
+    assert not win.action_brush.isEnabled()
+    monkeypatch.setattr(win, "ask_cells_x", lambda: 3)
+    win.action_grid.trigger()
+    click_scene(win.view, 100, 50)
+    click_scene(win.view, 400, 250)
+    assert shown_app.scene.grid is not None
+    assert win.action_brush.isEnabled()
+
+
+def test_brush_enabled_after_grid_set_on_model(shown_app):
+    """Jede Grid-Änderung am Modell aktualisiert die Schalter, ohne Extra-Aufruf."""
+    from dnd_tool.core.grid import Grid
+
+    win = shown_app.dm_window
+    shown_app.scene.set_grid(Grid(0, 0, 50))
+    assert win.action_brush.isEnabled()
+    assert win.action_grid_dm.isEnabled() and win.action_grid_player.isEnabled()
+
+
+def test_brush_enabled_after_loading_scene_with_grid(k7, tmp_path):
+    k7.dm_window.action_save.trigger()
+    k7.open_map(write_map(tmp_path, "neu.png"))
+    assert not k7.dm_window.action_brush.isEnabled()
+    k7.load("Hinterhalt")
+    assert k7.dm_window.action_brush.isEnabled()
+
+
+def test_old_scene_does_not_drive_buttons(shown_app, tmp_path):
+    from dnd_tool.core.grid import Grid
+
+    old = shown_app.scene
+    shown_app.open_map(write_map(tmp_path, "neu.png"))
+    old.set_grid(Grid(0, 0, 50))  # alte Szene: darf die Schalter nicht beeinflussen
+    assert not shown_app.dm_window.action_brush.isEnabled()
