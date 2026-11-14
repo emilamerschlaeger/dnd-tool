@@ -614,3 +614,14 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 
 - Praxischeck Emil im Chat (2026-11-14): Punkte 1 bis 5 bestanden. Commit freigegeben
 - Neuer Befund Emil (Screenshot): schwarze, waagerechte Linienartefakte nur im Spielerfenster. Offscreen nicht nachstellbar (Szene direkt gerendert, Verschieben des Ausschnitts, Token ziehen, Kachelnähte auf einfarbiger Karte). Rückfragen an Emil im Chat, Behebung als eigener Schritt
+
+## Aktueller Stand (2026-11-15, Linienartefakte im Spielerfenster)
+- Antworten Emil im Chat: Linien erscheinen beim Aufdecken und flackern beim Pinseln, verschwinden beim Zoomen sowie beim Minimieren und Wiederherstellen, Grid Spieler war aus, nur im Vollbild auf dem Monitor, nicht im Fenster
+- Deutung: Zeichenfehler bei Teil-Neuzeichnungen des Fensters, kein Fehler im Bild. [Vermutung] Ursache ist die Windows-Skalierung des Monitors (gebrochener Skalierungsfaktor), bei dem die Ränder der neu gezeichneten Teilbereiche mit Glättung nicht exakt passen
+- Abhilfe: Das Spielerfenster zeichnet immer komplett neu (`FullViewportUpdate`). Gemessen: ca. 3 ms pro Token-Bewegung bei 2560 × 1440 mit 14 Tokens. Test auf die Einstellung. 409 Tests grün
+- Offscreen nicht nachstellbar, Nachweis nur über Praxischeck am Monitor
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-15): Komplett-Neuzeichnen hilft nicht, eine senkrechte Linie kam hinzu. Kein Flackern, Ziehen flüssig. Emil nutzt als zweiten Bildschirm die drahtlose Anzeigeerweiterung auf ein Tablet
+- Neue Deutung [Wahrscheinlich]: Artefakte der drahtlosen Videoübertragung (überträgt nur geänderte Bereiche komprimiert), nicht des Programms. Passt zu allen Beobachtungen
+- Entscheidung Emil im Chat: Änderung zurückgenommen und nicht committet (Widerspruch Claude angenommen, kein Code mit falscher Begründung in der Chronik)
+- Status: offen, Verdacht drahtlose Anzeige. Gegenprobe durch Emil: Monitor oder Beamer per Kabel, oder fremdes Programm auf dem Tablet. Spätestens die Beamer-Abnahme (M2) klärt es
