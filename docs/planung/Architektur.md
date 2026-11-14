@@ -133,4 +133,6 @@ Grundlage: E-034 (Vorschlag). Ersetzt bei Freigabe den Satz "Beide Fenster zeige
 - [Sicher] laut Prototyp: Sync 7 µs pro Bewegung, Neuzeichnen beider Fenster 1,3 ms. Die Karte teilen sich beide Szenen im Speicher.
 - Prototyp-Code (`src/dnd_tool/prototype.py`) ist Wegwerfcode. In Phase 1 wandert das Modell nach `core`, der Renderer nach `ui_dm`/`ui_player`.
 
-- [ ] Nachtrag stimmt
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+Umgesetzt (Claude, 2026-11-14): E-034 gültig. Der Satz "Beide Fenster zeigen dieselbe Szene" im Grundprinzip ist damit durch diesen Nachtrag ersetzt.

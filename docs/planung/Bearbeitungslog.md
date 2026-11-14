@@ -64,7 +64,7 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
 - Befunde aus der Bestandsaufnahme von Claude Code: kein Git-Repo, alle Dateien leer (auch `CLAUDE.md`), `python` ist nur der Store-Alias, Repo liegt in OneDrive mit `&` im Pfad
 - Empfehlung Claude: Repo vor `git init` nach `C:\dev\dnd-tool` verschieben, `CLAUDE.md` vor dem ersten Commit befüllen, ruff-Vorgängerversion statt Release vom Vortag, `.claude/settings.local.json` ignorieren, Git-Identität vor dem Commit prüfen. Antworttext für Claude Code im Chat geliefert
 - Rückfrage Claude: Soll der [[CLAUDE.md Entwurf]] eine Regel bekommen, Python immer über `py -3.14` oder `.venv\Scripts\python.exe` aufzurufen, nie über `python`?
-- Antwort Emil:
+- Antwort Emil: Ja, Python immer über `.venv\Scripts\python`, nie über `python`. Ausnahme: `py -3.14` nur zum Anlegen der `.venv`. Werkzeuge wie in der README (E-037) (Emil im Chat, 2026-11-14)
 - Nächster Schritt Claude: Bericht nach Umsetzung auswerten, dann Prototyp Phase 0 planen
 
 ## Aktueller Stand (2026-11-13, zweiter Repo-Plan von Claude Code)
@@ -191,3 +191,18 @@ Umgesetzt (Claude, 2026-11-13): Entscheidung für `storage` kam im Chat (Regel 7
   2. `git rm "docs/planung/CLAUDE.md Entwurf.md"`, danach Haken dort ist mit der Datei erledigt
   3. Offene Punkte im Chat auflisten: Freigabe E-034 und Nachtrag [[Architektur]] (Szenenmodell), Praxistest des Prototyps, Commit des Prototyps, Abnahme Phase 0
 - Nächster Schritt: Claude Code übernimmt
+
+## Aktueller Stand (2026-11-14, erste Sitzung Claude Code)
+- Vollständigkeit geprüft: Übergabeabschnitt, E-034 bis E-036, Nachtrag Szenenmodell, Vermerke in Projektübersicht und Roadmap sind alle in Commit 09727a5. Nichts fehlt
+- Der Prototyp ist bereits in 09727a5 committet. Der Punkt "Commit des Prototyps" ist erledigt
+- `CLAUDE.md Entwurf.md` mit `git rm` entfernt (E-036). Wikilinks darauf in alten Abschnitten bleiben bewusst unverändert und sind jetzt tote Links
+- Freigaben Emil im Chat: E-034 und Nachtrag Szenenmodell in [[Architektur]], Regel 8 in [[Projektübersicht]] per Nachtrag hinfällig, Python-Aufrufregel (E-037)
+- Python-Aufrufregel: Zeile für die `CLAUDE.md` liegt Emil als Diff vor, wird nach Bestätigung geschrieben
+- Wartet auf Emil: Praxistest (nur Vollbild auf dem Monitor und Ruckeln), danach Abnahme Phase 0. Kleinkram: Q-03 Kartenbestand (für Phase 1), Q-04 Anschluss des Laptops, Schutz von `assets/`, Checkpoint-Test und Haken "Anleitung verständlich" in [[Einrichtung Claude Code]]
+- Nächster Schritt Claude: Commit nach Freigabe, dann Praxistest auswerten
+
+## Aktueller Stand (2026-11-14, CLAUDE.md-Regel und Commit)
+- Diff zur Python-Regel freigegeben (Emil im Chat, 2026-11-14). Regel in die `CLAUDE.md` geschrieben (E-037). Workflow Schritt 4 bleibt unverändert
+- Commit freigegeben (Emil im Chat, 2026-11-14)
+- Praxistest laut Emil: Vollbild auf dem Monitor, Esc beendet das Vollbild, Ruckeln beim Ziehen und Zoomen
+- Nächster Schritt Claude: Ergebnisse des Praxistests auswerten, danach Abnahme Phase 0 vorlegen

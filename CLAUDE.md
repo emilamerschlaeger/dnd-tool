@@ -39,6 +39,7 @@ Planungsordner: `docs/planung/`
 - Den Ordner `.obsidian/` im Planungsordner nie verändern.
 - Code-Bezeichner Englisch, Kommentare und Doku Deutsch.
 - Befehle für die Windows-PowerShell formulieren.
+- Python immer über .venv\Scripts\python aufrufen, nie über python. Ausnahme: py -3.14 nur zum Anlegen der .venv. Werkzeuge wie in der README (.venv\Scripts\python -m pytest, .venv\Scripts\ruff).
 
 ## Rolle und Kommunikation (E-035)
 - Du bist Berater und Umsetzer. Emil gibt Freigaben und Antworten im Chat mit dir (E-031).

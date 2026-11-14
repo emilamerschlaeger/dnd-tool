@@ -42,9 +42,10 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-031 | 2026-11-14 | Freigaben und Antworten gibt Emil im Chat. Claude setzt die Haken und füllt die Antwortfelder mit Vermerk `(Emil im Chat, Datum)`. Obsidian nur zum Lesen | Obsidian überschreibt Claudes Änderungen mit alten Ständen, sobald Emil dort editiert. Entscheidung Emil im Chat | gültig, ersetzt Regeln 1, 2, 3, 5, 7 der Kommunikationsregeln. Seit E-035 ist der Chat der Chat mit Claude Code |
 | E-032 | 2026-11-14 | T6 Token-Notizen in Phase 1, Meilenstein M1b. Die Notiz hängt an der Token-Instanz in der Szene, nicht an der Vorlage | Antwort Emil im Chat | gültig |
 | E-033 | 2026-11-14 | Abnahme von B1 im Vollbild bleibt in der Beamer-Abnahme M2, nicht in M1a | Vorschlag Claude abgelehnt, Entscheidung Emil im Chat | gültig |
-| E-034 | 2026-11-14 | Zwei getrennte Szenen (DM, Spieler), befüllt von einem Renderer aus einem Qt-freien Modell. Die Spieler-Szene enthält nur, was der Renderer ausdrücklich hineinlegt | Ergebnis Prototyp Phase 0. Setzt die Whitelist technisch durch: Neue Elemente erscheinen nie von selbst bei den Spielern. Sync 7 µs pro Bewegung | Vorschlag, wartet auf Freigabe im Chat |
+| E-034 | 2026-11-14 | Zwei getrennte Szenen (DM, Spieler), befüllt von einem Renderer aus einem Qt-freien Modell. Die Spieler-Szene enthält nur, was der Renderer ausdrücklich hineinlegt | Ergebnis Prototyp Phase 0. Setzt die Whitelist technisch durch: Neue Elemente erscheinen nie von selbst bei den Spielern. Sync 7 µs pro Bewegung | gültig (Emil im Chat, 2026-11-14) |
 | E-035 | 2026-11-14 | Alle Kommunikation, Planung, Freigaben und Dokupflege laufen über Claude Code. Rolle und Regeln im Abschnitt "Rolle und Kommunikation" der `CLAUDE.md` | Direkter Zugriff auf Repo, Tests und Git, kein Übertragen zwischen Chat und Rechner. Risiko: keine unabhängige Prüfung mehr, deshalb Risiko und Alternative zu jedem Plan. Entscheidung Emil im Chat | gültig |
 | E-036 | 2026-11-14 | [[CLAUDE.md Entwurf]] abgeschafft. Die `CLAUDE.md` im Repo ist die einzige Quelle der Arbeitsregeln. Änderungen nur nach Freigabe im Chat, Diff über Git. Emils Arbeitsstil steht projektbezogen dort, nicht global | Zwei Dateien synchron zu halten war eine Fehlerquelle. Entscheidung Emil im Chat | gültig, ersetzt E-030 |
+| E-037 | 2026-11-14 | Python immer über `.venv\Scripts\python` aufrufen, nie über `python`. Ausnahme: `py -3.14` nur zum Anlegen der `.venv`. Werkzeuge wie in der README (`.venv\Scripts\python -m pytest`, `.venv\Scripts\ruff`). Regel in der `CLAUDE.md` | `python` ist auf dem Laptop nur der Store-Alias. Beantwortet die Rückfrage vom 2026-11-13. Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -82,3 +83,5 @@ Umgesetzt (Claude, 2026-11-14): E-032 (T6) und E-033 (B1 bleibt in M2) neu, Stat
 Umgesetzt (Claude, 2026-11-14): Status E-004 und E-005 nach dem Prototyp aktualisiert. E-034 (Szenenmodell) als Vorschlag neu.
 
 Umgesetzt (Claude, 2026-11-14): E-035 und E-036 neu, E-030 ersetzt, Hinweis zu E-031.
+
+Umgesetzt (Claude, 2026-11-14): E-034 nach Freigabe im Chat auf gültig gesetzt. E-037 (Python-Aufruf) neu.

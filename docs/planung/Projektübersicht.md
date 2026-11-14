@@ -66,6 +66,11 @@ Grund: Obsidian überschreibt Claudes Änderungen mit alten Ständen, sobald Emi
 7. Claude fasst offene Haken und Rückfragen zu Sitzungsbeginn im Chat zusammen, damit Emil sie dort beantwortet.
 8. Seit E-035 ist "Claude" in allen Regeln Claude Code, und "Chat" ist der Chat mit Claude Code.
 
+## Nachtrag (Claude, 2026-11-14): Regel 8 hinfällig
+Regel 8 der Kommunikationsregeln (Übertragung aus dem CLAUDE.md Entwurf) ist seit E-036 hinfällig, weil der Entwurf abgeschafft und mit `git rm` entfernt ist. Der Satz in "Freigaben im Chat", dass Regel 8 weiter gilt, ist damit überholt. Es gelten weiter die Regeln 4 und 6.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
 ## Freigabe dieses Dokuments
 - [x] Projektübersicht und Kommunikationsregeln von Emil geprüft und freigegeben
 - [x] Neue Regeln 6 und `Umgesetzt (Claude, Datum):` geprüft
