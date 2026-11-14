@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtGui import QBrush, QColor, QPainter, QWheelEvent
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtGui import QBrush, QColor, QPainter, QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 
 
@@ -21,6 +22,10 @@ class CameraView(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setBackgroundBrush(QBrush(QColor("black")))
+        # Keine Scrollbalken: Verschieben läuft per Ziehen. Scrollbalken würden die
+        # Ansichtsfläche ändern und das Mitskalieren beim Größenwechsel verfälschen.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def zoom(self) -> float:
         return self.transform().m11()
@@ -37,3 +42,37 @@ class CameraView(QGraphicsView):
         steps = event.angleDelta().y() / 120
         if steps:
             self.zoom_by(self.ZOOM_STEP**steps)
+
+    def _fit_zoom(self, size: QSize) -> float | None:
+        """Zoom, bei dem die ganze Szene in ein Fenster dieser Größe passt."""
+        rect = self.sceneRect()
+        if rect.isEmpty() or size.width() <= 0 or size.height() <= 0:
+            return None
+        return min(size.width() / rect.width(), size.height() / rect.height())
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt-Name)
+        """Karte folgt der Fenstergröße, Ausschnitt bleibt gleich (Entscheidung Emil, Variante A).
+
+        Der Zoom bleibt relativ zur eingepassten Karte gleich. Eine eingepasste
+        Karte bleibt also eingepasst, ein hineingezoomter Ausschnitt bleibt
+        erhalten. Die Mitte des Ausschnitts bleibt stehen.
+        """
+        if not event.oldSize().isValid():
+            super().resizeEvent(event)
+            return  # erstes Anzeigen: das Einpassen übernimmt der Startpunkt
+        # Qt hat die Ansichtsfläche hier schon umgestellt. Die alte Fläche ergibt
+        # sich aus der alten Fenstergröße abzüglich des (gleichbleibenden) Rahmens.
+        new_size = self.viewport().size()
+        frame = event.size() - new_size
+        old_size = event.oldSize() - frame
+        # Mitte des Ausschnitts, bezogen auf die alte Fläche
+        old_center = QPoint(old_size.width() // 2, old_size.height() // 2)
+        center = self.mapToScene(old_center)
+        super().resizeEvent(event)
+        old_fit = self._fit_zoom(old_size)
+        new_fit = self._fit_zoom(new_size)
+        if old_fit is None or new_fit is None:
+            return
+        factor = new_fit / old_fit
+        self.scale(factor, factor)  # bewusst ohne Zoom-Grenzen, sonst wäre es nicht umkehrbar
+        self.centerOn(center)

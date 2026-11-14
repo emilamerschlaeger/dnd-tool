@@ -214,3 +214,54 @@ def test_single_screen_runs_windowed(app, renderer):
     available = app.primaryScreen().availableGeometry()
     assert window.width() < available.width()
     window.close()
+
+
+# --- Karte folgt der Fenstergröße (K2, B1, Variante A) ---
+
+
+@pytest.fixture
+def shown_view(renderer):
+    view = CameraView(renderer.scene, "Test")
+    view.show()
+    view.resize(400, 300)
+    QApplication.processEvents()
+    view.fitInView(renderer.scene.sceneRect())
+    yield view
+    view.close()
+
+
+def relative_zoom(view) -> float:
+    """Zoom im Verhältnis zur eingepassten Karte (1.0 = ganze Karte passt genau)."""
+    return view.zoom() / view._fit_zoom(view.viewport().size())
+
+
+def test_fitted_map_stays_fitted_on_resize(shown_view):
+    r1 = relative_zoom(shown_view)
+    z1 = shown_view.zoom()
+    shown_view.resize(800, 600)
+    QApplication.processEvents()
+    assert shown_view.zoom() > 1.9 * z1  # Karte ist mitgewachsen
+    assert relative_zoom(shown_view) == pytest.approx(r1, rel=1e-6)
+    shown_view.resize(400, 300)
+    QApplication.processEvents()
+    assert shown_view.zoom() == pytest.approx(z1, rel=1e-6)
+
+
+def test_zoomed_view_keeps_center_and_relative_zoom(shown_view):
+    shown_view.zoom_by(3)
+    shown_view.centerOn(120, 90)
+    r = relative_zoom(shown_view)
+    shown_view.resize(800, 600)
+    QApplication.processEvents()
+    assert relative_zoom(shown_view) == pytest.approx(r, rel=1e-6)
+    center = shown_view.mapToScene(shown_view.viewport().rect().center())
+    assert center.x() == pytest.approx(120, abs=2)
+    assert center.y() == pytest.approx(90, abs=2)
+
+
+def test_resize_back_and_forth_does_not_drift(shown_view):
+    z1 = shown_view.zoom()
+    for w, h in [(900, 300), (300, 700), (640, 480), (400, 300)]:
+        shown_view.resize(w, h)
+        QApplication.processEvents()
+    assert shown_view.zoom() == pytest.approx(z1, rel=1e-6)

@@ -309,3 +309,11 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 - Wartet auf Emil: Praxistest Einheit 1c, Commit, danach Einheit 2 (Prototyp löschen)
 - Praxistest Emil im Chat (2026-11-14): Punkte 1 bis 7 bestanden (Vollbild auf Monitor, Fog, Aufdecken, Ziehen ohne Ruckeln, H und Knopf, Esc, Schließen, Fenstermodus ohne Monitor). Befund: Die Karte folgt einer Änderung der Fenstergröße nicht, soll es aber immer tun. Rückfrage zum genauen Verhalten im Chat
 - Commit Einheit 1c freigegeben (Emil im Chat, 2026-11-14)
+
+## Aktueller Stand (2026-11-14, Karte folgt der Fenstergröße)
+- Entscheidung Emil im Chat (2026-11-14): Variante A, beide Fenster. Beim Größenwechsel bleibt der Zoom relativ zur eingepassten Karte gleich, die Mitte des Ausschnitts bleibt stehen. Zuordnung K2, B1. Eigener Commit vor Einheit 2 freigegeben
+- Umgesetzt in `ui_common/camera_view.py` (`resizeEvent`). Dazu Scrollbalken abgeschaltet: Sie änderten die Ansichtsfläche und verfälschten das Mitskalieren, Verschieben läuft per Ziehen
+- Befund beim Bau: Qt stellt die Ansichtsfläche vor `resizeEvent` um. Die alte Fläche wird aus der alten Fenstergröße minus Rahmen berechnet
+- Tests: Eingepasste Karte bleibt eingepasst, gezoomter Ausschnitt behält Mitte und relativen Zoom, Hin- und Herziehen ohne Drift. 77 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: kurzer Praxischeck, dann Commit
+- Praxischeck Emil im Chat (2026-11-14): Fenster ziehen, gezoomter Ausschnitt, Esc und Maximieren mit Monitor bestanden
