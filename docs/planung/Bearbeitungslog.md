@@ -281,3 +281,10 @@ Alternative bei Zeitnot: T1 nach M1b, danach K4 (Grid-Overlay) zurückstellen.
 
 - Wartet auf Emil: Freigabe Einheit 1a, Commit der Planungsdateien, Diff zur `CLAUDE.md` (Modulliste um `ui_common`), Q-03 bis ca. Anfang Dezember
 - Nächster Schritt Claude: Einheit 1a umsetzen nach Freigabe
+
+## Aktueller Stand (2026-11-14, Einheit 1a umgesetzt)
+- Freigaben Emil im Chat: Diff `CLAUDE.md` (`ui_common`), Commit d1df7c0, Einheit 1a
+- Umgesetzt: `core/scene.py` (`Scene`, `Token`, `Fog` mit Startzustand zugedeckt, Listener), `core/player_snapshot.py` (`PlayerToken`, `PlayerFog`, `PlayerSnapshot`, `project()`), Tests in `tests/test_core.py`
+- Fog in 1a nur "alles zu" oder "alles auf". Schnittstelle für den Pinsel (F1): `is_covered(x, y)` und `version`
+- Ergebnis: 35 Tests grün (16 neu), ruff ohne Fehler. Prototyp unverändert
+- Wartet auf Emil: Commit Einheit 1a, danach Freigabe Einheit 1b
