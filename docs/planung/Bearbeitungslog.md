@@ -633,6 +633,7 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Lücke: Dateien wie "LMoP 1-02 Cragmaw Hideout Map.jpg" ohne "DM" im Namen werden nicht erkannt. Umbenennen liegt bei Emil
 - 425 Tests grün, ruff ohne Fehler
 - Freigegeben als Nächstes: Einheit 9a (Leistungs- und Dauertest) und 9b (Probesession)
+- Praxischeck Emil im Chat (2026-11-15): Warnung bei DM-Fassung, Abbrechen, Trotzdem öffnen, keine Warnung bei normaler Karte bestanden. Commit freigegeben
 
 ## Aktueller Stand (2026-11-15, Start ohne Kartenpfad)
 - Fehler Emil im Chat: Start ohne Kartenpfad stürzte ab ("Keine Kartendatei in assets"), weil seit dem Umräumen keine Karte mehr direkt in `assets/` liegt. Die Suche ging nur in `assets/` selbst
