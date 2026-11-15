@@ -29,9 +29,9 @@ Umgesetzt (Claude): E-012, [[Vision und Ziele]] angepasst. Alternativen werden n
 ## Q-03 Karten für Session 1
 Welche Karten brauchst du? Bitte in [[Kartenbestand]] eintragen.
 Blockiert: Abnahme Phase 0.
-- [ ] Kartenbestand ausgefüllt
+- [x] Kartenbestand ausgefüllt (Emil im Chat, 2026-11-15)
 
-Antwort Emil:
+Antwort Emil: Karten liegen in `assets/`, Ordner entsprechen den Sessions, Session 1 = Chapter 1. Quelle irrelevant, Lizenz frei verfügbar zum Download (Emil im Chat, 2026-11-15)
 
 Hinweis (Claude, 2026-11-13): Für den Prototyp in Phase 0 reicht eine einzige Karte in `assets/`. Die vollständige Tabelle wird erst für die Abnahme von Phase 1 gebraucht.
 

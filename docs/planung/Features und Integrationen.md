@@ -160,3 +160,10 @@ Neues Feature, Anlass: Risiko versehentlichen Aufdeckens im Pinselmodus (Plan 7b
 - F7: Strg+Z nimmt den letzten Fog-Strich zurück (Pinsel, Alles aufdecken, Alles zudecken), bis zu 20 Schritte. Akzeptanz: Nach Strg+Z zeigt das Spielerfenster sofort wieder den vorherigen Fog-Stand. Tokens und Grid sind davon nicht betroffen.
 
 - [x] F7 aufgenommen, Phase 1, M1b (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-15): K1 Warnung bei DM-Fassungen
+Erweiterung von K1, kein neues Feature. Anlass: Mehrere Karten in `assets/` sind DM-Fassungen mit Beschriftungen ([[Kartenbestand]]).
+- K1 (Ergänzung): Enthält der Dateiname einer Karte "DM" als eigenes Wort (z. B. `Cragmaw Hideout_DM.webp`, Groß- und Kleinschreibung egal), warnt das DM-Fenster vor dem Öffnen: "Das sieht nach einer DM-Fassung aus. Spieler sehen nach dem Aufdecken ihren Inhalt." Knöpfe "Trotzdem öffnen" und "Abbrechen", Standard "Abbrechen". Gilt für "Karte öffnen …" und für einen neu gewählten Kartenort beim Laden einer Szene.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-15)
+

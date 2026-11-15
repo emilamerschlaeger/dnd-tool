@@ -190,6 +190,22 @@ class DmView(CameraView):
         self._on_context(point.x(), point.y(), token_id, event)
 
 
+def ask_open_dm_version(parent, name: str) -> bool:
+    """Warnung bei DM-Fassungen (Nachtrag K1). Standard ist "Abbrechen"."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle("Mögliche DM-Fassung")
+    box.setText(
+        f"„{name}“ sieht nach einer DM-Fassung aus. Spieler sehen nach dem Aufdecken ihren Inhalt."
+    )
+    open_anyway = box.addButton("Trotzdem öffnen", QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    box.exec()
+    return box.clickedButton() is open_anyway
+
+
 def image_filter(suffixes: Iterable[str]) -> str:
     """Filter für den Dateidialog, z. B. ``Bilder (*.jpg *.png)``."""
     patterns = " ".join(f"*{s}" for s in sorted(suffixes))
@@ -220,6 +236,7 @@ class DmWindow(QMainWindow):
         on_save_as: Callable[[], bool] | None = None,
         on_load: Callable[[], None] | None = None,
         on_choose_token_image: Callable[[str], None] | None = None,
+        is_dm_version: Callable[[Path], bool] = lambda path: False,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -227,6 +244,7 @@ class DmWindow(QMainWindow):
         self._on_open_map = on_open_map
         self._on_before_leave = on_before_leave
         self._on_choose_token_image = on_choose_token_image
+        self._is_dm_version = is_dm_version  # Prüfung kommt vom Startpunkt
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
         self.view = DmView(
@@ -502,11 +520,23 @@ class DmWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Karte öffnen", start, self._filter)
         if not path:
             return  # Abbruch im Dialog: keine Abfrage
+        if not self.confirm_map_file(Path(path)):
+            return
         if not self._on_before_leave():  # nur bei ungespeicherten Änderungen (Prüfung H2)
             return
         self._on_open_map(Path(path))
 
+    def confirm_map_file(self, path: Path) -> bool:
+        """Warnung bei DM-Fassungen (Nachtrag K1). True, wenn geöffnet werden darf."""
+        if not self._is_dm_version(path):
+            return True
+        return self.ask_open_dm_version(path.name)
+
     # --- Dialoge (in Tests ersetzbar) ---
+
+    def ask_open_dm_version(self, name: str) -> bool:
+        """Standard ist "Abbrechen"."""
+        return ask_open_dm_version(self, name)
 
     def ask_unsaved(self) -> UnsavedChoice:
         """Speichern / Verwerfen / Abbrechen. Standard ist Abbrechen."""

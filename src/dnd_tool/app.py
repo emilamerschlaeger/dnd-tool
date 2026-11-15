@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
-from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map
+from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
     list_scenes,
@@ -75,6 +75,7 @@ class App:
             on_save_as=self.save_as,
             on_load=self.load_interactive,
             on_choose_token_image=self.choose_token_image,
+            is_dm_version=looks_like_dm_version,
         )
         self.player_window = PlayerWindow(self.player_renderer)
         self._autosaved_revision = self.scene.revision
@@ -292,6 +293,8 @@ class App:
             new_path = self.dm_window.ask_map_location(map_path.name)
             if new_path is None:
                 raise ValueError(f"Karte nicht gefunden: {map_path}. Laden abgebrochen.")
+            if not self.dm_window.confirm_map_file(new_path):  # Warnung DM-Fassung (K1)
+                raise ValueError("Laden abgebrochen.")
             map_path, moved = new_path, True
         pixmap = load_pixmap(map_path)
         if (pixmap.width(), pixmap.height()) != (scene.map_width, scene.map_height):

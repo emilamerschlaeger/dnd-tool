@@ -1476,3 +1476,94 @@ def test_old_scene_does_not_drive_buttons(shown_app, tmp_path):
     shown_app.open_map(write_map(tmp_path, "neu.png"))
     old.set_grid(Grid(0, 0, 50))  # alte Szene: darf die Schalter nicht beeinflussen
     assert not shown_app.dm_window.action_brush.isEnabled()
+
+
+# --- Warnung bei DM-Fassungen (Nachtrag K1, 2026-11-15) ---
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Cragmaw Hideout_DM.webp", True),
+        ("The Sword Coast_DM.webp", True),
+        ("DM_Karte.png", True),
+        ("Karte DM Fassung.jpg", True),
+        ("karte-dm.png", True),
+        ("LMoP 2-04 Edermath Orchard 32x20.jpg", False),
+        ("Admiral.png", False),
+        ("LMoP 1-02 Cragmaw Hideout Map.jpg", False),
+        ("DMZ.png", False),
+    ],
+)
+def test_looks_like_dm_version(name, expected):
+    from dnd_tool.storage.maps import looks_like_dm_version
+
+    assert looks_like_dm_version(Path(name)) is expected
+
+
+def test_dm_version_cancel_keeps_scene(app, tmp_path, monkeypatch):
+    path = write_map(tmp_path, "Hoehle_DM.png")
+    asked = []
+    monkeypatch.setattr(
+        app.dm_window, "ask_open_dm_version", lambda name: asked.append(name) or False
+    )
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: pytest.fail("erst nach Warnung"))
+    old = app.scene
+    open_via_dialog(app, monkeypatch, path)
+    assert asked == ["Hoehle_DM.png"]
+    assert app.scene is old
+
+
+def test_dm_version_open_anyway(app, tmp_path, monkeypatch):
+    path = write_map(tmp_path, "Hoehle_DM.png")
+    monkeypatch.setattr(app.dm_window, "ask_open_dm_version", lambda name: True)
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
+    open_via_dialog(app, monkeypatch, path)
+    assert app.map_path == path
+    assert app.player_renderer.covered  # wie jede neue Karte zugedeckt (E-040)
+
+
+def test_normal_map_no_dm_warning(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.dm_window, "ask_open_dm_version", lambda n: pytest.fail("Warnung"))
+    monkeypatch.setattr(app.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
+    open_via_dialog(app, monkeypatch, write_map(tmp_path, "LMoP 2-04 Edermath Orchard.png"))
+    assert app.map_path.name == "LMoP 2-04 Edermath Orchard.png"
+
+
+def test_dm_warning_dialog_defaults_to_cancel(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    seen = {}
+
+    def fake_exec(box):
+        seen["default"] = box.defaultButton().text()
+        seen["escape"] = box.escapeButton().text()
+        seen["text"] = box.text()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    assert app.dm_window.ask_open_dm_version("X_DM.png") is False
+    assert seen["default"] == "Abbrechen" and seen["escape"] == "Abbrechen"
+    assert "DM-Fassung" in seen["text"]
+
+
+def test_dm_warning_when_relocating_map_on_load(k7, monkeypatch, tmp_path):
+    k7.dm_window.action_save.trigger()
+    k7.map_path.unlink()
+    dm_copy = write_map(tmp_path, "karte_DM.png", size=(400, 300))
+    monkeypatch.setattr(k7.dm_window, "ask_map_location", lambda name: dm_copy)
+    monkeypatch.setattr(k7.dm_window, "ask_open_dm_version", lambda name: False)
+    old = k7.scene
+    with pytest.raises(ValueError, match="abgebrochen"):
+        k7.load("Hinterhalt")
+    assert k7.scene is old
+
+
+@pytest.mark.parametrize("path", sorted((SRC / "ui_dm").glob("*.py")), ids=lambda p: p.name)
+def test_ui_dm_depends_only_on_core_and_ui_common(path: Path):
+    """Modultabelle: ui_dm hängt von core und PySide6 ab, gemeinsam genutzt ui_common (E-038)."""
+    for name in imported_modules(path):
+        if name.startswith("dnd_tool"):
+            assert name.startswith(("dnd_tool.core", "dnd_tool.ui_common", "dnd_tool.ui_dm")), (
+                f"{path.name}: {name}"
+            )

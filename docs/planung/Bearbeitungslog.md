@@ -625,3 +625,12 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Neue Deutung [Wahrscheinlich]: Artefakte der drahtlosen Videoübertragung (überträgt nur geänderte Bereiche komprimiert), nicht des Programms. Passt zu allen Beobachtungen
 - Entscheidung Emil im Chat: Änderung zurückgenommen und nicht committet (Widerspruch Claude angenommen, kein Code mit falscher Begründung in der Chronik)
 - Status: offen, Verdacht drahtlose Anzeige. Gegenprobe durch Emil: Monitor oder Beamer per Kabel, oder fremdes Programm auf dem Tablet. Spätestens die Beamer-Abnahme (M2) klärt es
+
+## Aktueller Stand (2026-11-15, Kartenbestand und Warnung bei DM-Fassungen)
+- Emil hat alle Karten nach `assets/` kopiert, Ordner entsprechen den Sessions. Bestand ausgelesen und ausgewertet ([[Kartenbestand]], Commit e569b20). Q-03 beantwortet. Alle Rasterkarten haben 100 px pro Feld, größte Rasterkarte Town Square 4800 × 4000. Sword-Coast-Map_HighRes lädt nicht, wird laut Emil nicht gebraucht
+- Startkarte ohne Kartenpfad ist seit dem Umräumen "LMoP 0-01 Region Map Player Version.jpg" (erste Datei direkt in `assets/`)
+- Entscheidung Emil im Chat: Warnung bei DM-Fassungen (Nachtrag K1). Umgesetzt: `storage.maps.looks_like_dm_version()` ("DM" als eigenes Wort im Dateinamen), Dialog "Trotzdem öffnen / Abbrechen" (Standard Abbrechen) bei "Karte öffnen …" und bei neuem Kartenort beim Laden. Die Prüfung reicht der Startpunkt ins DM-Fenster, damit `ui_dm` nicht von `storage` abhängt (neuer Test zur Modultabelle)
+- Lücke: Dateien wie "LMoP 1-02 Cragmaw Hideout Map.jpg" ohne "DM" im Namen werden nicht erkannt. Umbenennen liegt bei Emil
+- 425 Tests grün, ruff ohne Fehler
+- Freigegeben als Nächstes: Einheit 9a (Leistungs- und Dauertest) und 9b (Probesession)
+- Praxischeck Emil im Chat (2026-11-15): Warnung bei DM-Fassung, Abbrechen, Trotzdem öffnen, keine Warnung bei normaler Karte bestanden. Commit freigegeben
