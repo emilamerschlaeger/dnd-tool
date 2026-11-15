@@ -641,3 +641,18 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Umgesetzt: `app.start_app()` (Kartenpfad aus dem Aufruf oder Dialog ab `assets/`, Warnung bei DM-Fassung wie beim Öffnen, unlesbare Datei wird gemeldet und erneut gefragt, Abbrechen beendet mit Rückgabe 0 ohne Absturz). Dialoge als Funktionen in `ui_dm/window.py`. README angepasst
 - Tests: 7 neu (mit Pfad, Dialog, Abbruch, DM-Fassung, unlesbare Datei, ungültiger Pfad fällt auf Dialog zurück, `main` ohne Absturz). 432 Tests grün, ruff ohne Fehler
 - Praxischeck Emil im Chat (2026-11-15): Dialog beim Start, Abbrechen ohne Fehler, Warnung bei DM-Fassung mit erneutem Dialog, normaler Start bestanden. Commit freigegeben
+
+## Aktueller Stand (2026-11-15, Einheit 9a Leistungs- und Dauertest)
+- Grenzwerte vor dem Messen festgelegt und freigegeben (Emil im Chat, 2026-11-15). Aufbau: Town Square 4800 × 4000 px, Grid, 14 Tokens mit Bildern (4000 px), Fog teilweise, beide Fenster 1920 × 1080, offscreen
+- Ergebnisse (alle unter der Grenze):
+  - Token ziehen inkl. Neuzeichnen beider Fenster: 6,2 ms (Grenze 16)
+  - Kamera DM: 3,5 ms, Spieler: 1,8 ms (Grenze 33)
+  - Pinselstrich: 15,8 ms (Grenze 33)
+  - Speichern 9,0 ms, Autosave 9,1 ms (Grenze 200)
+  - Karte öffnen und anzeigen: 0,20 s (Grenze 2)
+- Dauertest: 20.000 zufällige Aktionen in 1,7 min, keine Ausnahme, Whitelist alle 500 Aktionen geprüft (keine versteckten Tokens, keine Tokens unter Fog, keine Pfade). Speicher nach Einschwingen 723 MB, am Ende 720 MB (Wachstum -3 MB, Grenze 50). Langsamste Einzelaktion 317 ms: "Alles aufdecken" nach teilweisem Fog berechnet alle 80 Kacheln neu (gemessen 226 ms), danach 5 ms
+- Befund beim Bau: Die Speichermessung über die Windows-API war zuerst falsch aufgerufen (64-Bit-Handle ohne Typangabe). Messfunktion korrigiert, Grenze unverändert
+- `tests/test_m1a_performance.py`: Leistungstests laufen mit (übersprungen, wenn Town Square fehlt), Dauertest nur mit `DND_LANGTEST=1`. 438 Tests grün, 1 übersprungen
+- Hinweis: offscreen gemessen, ohne Zeichnen am echten Bildschirm. Belastbar ist erst die Probesession (9b)
+- Wartet auf Emil: Commit, Probesession 9b
+- Commit freigegeben (Emil im Chat, 2026-11-15). Emil meldet sich nach der Probesession (9b, Checkliste im Chat)
