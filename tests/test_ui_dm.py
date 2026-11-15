@@ -1567,3 +1567,73 @@ def test_ui_dm_depends_only_on_core_and_ui_common(path: Path):
             assert name.startswith(("dnd_tool.core", "dnd_tool.ui_common", "dnd_tool.ui_dm")), (
                 f"{path.name}: {name}"
             )
+
+
+# --- Start ohne Kartenpfad: Dialog (Entscheidung Emil, 2026-11-15) ---
+
+
+def start_with(answers, args=(), confirm=lambda name: True):
+    from dnd_tool.app import start_app
+
+    asked, errors, dm = [], [], []
+    queue = list(answers)
+
+    def ask_map():
+        asked.append(1)
+        return queue.pop(0) if queue else None
+
+    def confirm_dm(name):
+        dm.append(name)
+        return confirm(name)
+
+    app = start_app(list(args), ask_map, confirm_dm, errors.append)
+    return app, asked, errors, dm
+
+
+def test_start_with_path_argument_asks_nothing(map_path):
+    a, asked, errors, _ = start_with([], args=[str(map_path)])
+    assert a is not None and a.map_path == map_path
+    assert asked == [] and errors == []
+    a.player_window.close()
+
+
+def test_start_without_path_opens_dialog(map_path):
+    a, asked, _, _ = start_with([map_path])
+    assert a is not None and a.map_path == map_path and asked == [1]
+    a.player_window.close()
+
+
+def test_start_cancelled_returns_none_without_crash():
+    a, asked, errors, _ = start_with([])
+    assert a is None and asked == [1] and errors == []
+
+
+def test_start_dm_version_warns_and_asks_again(tmp_path, map_path):
+    dm_file = write_map(tmp_path, "Hoehle_DM.png")
+    a, asked, _, dm = start_with([dm_file, map_path], confirm=lambda name: False)
+    assert dm == ["Hoehle_DM.png"]
+    assert a is not None and a.map_path == map_path and len(asked) == 2
+    a.player_window.close()
+
+
+def test_start_unreadable_file_reports_and_asks_again(tmp_path, map_path):
+    bad = tmp_path / "kaputt.png"
+    bad.write_bytes(b"kein Bild")
+    a, asked, errors, _ = start_with([bad, map_path])
+    assert len(errors) == 1 and "kaputt.png" in errors[0]
+    assert a is not None and a.map_path == map_path
+    a.player_window.close()
+
+
+def test_start_bad_argument_falls_back_to_dialog(tmp_path, map_path):
+    a, asked, errors, _ = start_with([map_path], args=[str(tmp_path / "fehlt.png")])
+    assert len(errors) == 1 and asked == [1]
+    assert a.map_path == map_path
+    a.player_window.close()
+
+
+def test_main_returns_zero_when_start_cancelled(monkeypatch):
+    import dnd_tool.app as app_module
+
+    monkeypatch.setattr(app_module, "ask_start_map", lambda start, suffixes: None)
+    assert app_module.main([]) == 0

@@ -12,7 +12,7 @@ py -3.14 -m venv .venv
 
 ## Starten
 
-DM-Fenster und Spielerfenster. Ohne Kartenpfad wird die erste Bilddatei in `assets/` geladen:
+DM-Fenster und Spielerfenster. Ohne Kartenpfad fragt beim Start ein Dateidialog nach der Karte (Abbrechen beendet ohne Fehler):
 
 ```powershell
 .venv\Scripts\python -m dnd_tool [Kartenpfad]

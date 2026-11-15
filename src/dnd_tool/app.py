@@ -9,6 +9,7 @@ Start: ``.venv\\Scripts\\python -m dnd_tool [Kartenpfad]``
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
-from dnd_tool.storage.maps import IMAGE_SUFFIXES, find_first_map, looks_like_dm_version
+from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
     list_scenes,
@@ -29,7 +30,13 @@ from dnd_tool.storage.scene_file import (
 )
 from dnd_tool.ui_common.images import decode_image
 from dnd_tool.ui_dm.renderer import DmRenderer
-from dnd_tool.ui_dm.window import DmWindow, UnsavedChoice
+from dnd_tool.ui_dm.window import (
+    DmWindow,
+    UnsavedChoice,
+    ask_open_dm_version,
+    ask_start_map,
+    show_start_error,
+)
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow
 
@@ -354,11 +361,43 @@ class App:
         self.player_window.fit_map()
 
 
+def start_app(
+    args: list[str],
+    ask_map: Callable[[], Path | None],
+    confirm_dm: Callable[[str], bool],
+    show_error: Callable[[str], None],
+) -> App | None:
+    """Startkarte bestimmen und App bauen. None, wenn der DM den Start abbricht.
+
+    Mit Kartenpfad wird dieser genommen. Ohne Kartenpfad fragt ein Dateidialog
+    (Entscheidung Emil, 2026-11-15). DM-Fassungen werden wie beim Öffnen gewarnt,
+    unlesbare Dateien gemeldet, danach wird erneut gefragt.
+    """
+    given = Path(args[0]) if args else None
+    while True:
+        map_path = given if given is not None else ask_map()
+        given = None
+        if map_path is None:
+            return None
+        if looks_like_dm_version(map_path) and not confirm_dm(map_path.name):
+            continue
+        try:
+            return App(map_path)
+        except ValueError as error:
+            show_error(str(error))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     qt_app = QApplication.instance() or QApplication(sys.argv)
-    map_path = Path(args[0]) if args else find_first_map(default_assets_dir())
-    app = App(map_path)
+    app = start_app(
+        args,
+        ask_map=lambda: ask_start_map(default_assets_dir(), IMAGE_SUFFIXES),
+        confirm_dm=lambda name: ask_open_dm_version(None, name),
+        show_error=show_start_error,
+    )
+    if app is None:
+        return 0  # Start abgebrochen, kein Absturz
     app.show(qt_app)
     QTimer.singleShot(0, app.offer_unsaved_restore)
     return qt_app.exec()

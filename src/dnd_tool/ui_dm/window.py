@@ -206,6 +206,18 @@ def ask_open_dm_version(parent, name: str) -> bool:
     return box.clickedButton() is open_anyway
 
 
+def ask_start_map(start_dir: Path, suffixes: Iterable[str]) -> Path | None:
+    """Dateidialog beim Programmstart ohne Kartenpfad. None bei Abbruch."""
+    path, _ = QFileDialog.getOpenFileName(
+        None, "Karte für den Start wählen", str(start_dir), image_filter(suffixes)
+    )
+    return Path(path) if path else None
+
+
+def show_start_error(message: str) -> None:
+    QMessageBox.warning(None, "Karte öffnen", message)
+
+
 def image_filter(suffixes: Iterable[str]) -> str:
     """Filter für den Dateidialog, z. B. ``Bilder (*.jpg *.png)``."""
     patterns = " ".join(f"*{s}" for s in sorted(suffixes))
