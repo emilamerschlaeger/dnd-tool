@@ -675,3 +675,16 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Offen ohne Termin: Q-16 Backup (vor der ersten echten Session klären)
 - Nächster Schritt Claude: Plan für M1b mit Reihenfolge der Einheiten vorlegen
 
+## Aktueller Stand (2026-11-16, Plan M1b freigegeben)
+- Freigabe Emil im Chat (2026-11-16): Reihenfolge und Zuschnitt, Prüfung in frischer Sitzung bei 12, 15 und 17
+- Einheiten: 10 Token kopieren und Token-Farbe hinter durchsichtigen Bildstellen (T7, Nachtrag T1). 11 Rückgängig für Fog und Strg-Achsensperre (F7, Nachtrag F1). 12 Token-Notizen (T6, Prüfung). 13 Gleiten beim Einrasten (Nachtrag T5). 14 Szenen beim Öffnen einer Karte anbieten (Nachtrag K7). 15 Spieler-Kamera vom DM-Fenster aus mit Rahmen (B2 Kamera, Prüfung). 16 Kürzelsystem mit Übersicht (B2 Kürzel). 17 Anzeige-Profile (B3, Prüfung). 18 Abnahme M1b
+- Größtes Risiko: B3. Helligkeit und Kontrast müssen vor der Schwärzung wirken, unbekannte Bereiche bleiben reines Schwarz bzw. voll deckend (E-040)
+- Nächster Schritt Claude: Detailplan Einheit 10
+
+## Aktueller Stand (2026-11-16, Einheit 10 umgesetzt)
+- Freigabe Emil im Chat: Detailplan Einheit 10
+- T7: `Scene.duplicate_token()` übernimmt Größe, Farbe, Bild (Verweis und Daten) und Sichtbarkeit, neue ID, eine einzige Änderung. Platzierung im nächsten freien Feld, ringförmig bis 3 Ringe (rechts, unten, links, oben, dann Diagonalen), Abstand bei großen Tokens in Token-Größe, nie außerhalb der Karte. Ohne Grid um einen Durchmesser versetzt. Rechtsklick "Duplizieren" mit Hinweis in der Statuszeile, ob die Kopie versteckt ist. Kürzel folgt mit Einheit 16
+- Nachtrag T1: `round_pixmap()` füllt den Kreis vor dem Bild mit der Token-Farbe. Farbe ist Teil des Zwischenspeicher-Schlüssels, ein Farbwechsel zeichnet sofort neu, ohne neu zu dekodieren
+- Tests: `tests/test_duplicate.py` (11 neu) und Menütest. Kopie eines versteckten Tokens bleibt bei den Spielern unsichtbar. 452 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Commit freigegeben. Änderungswünsche: Kopien immer versteckt, Bild-Tokens mit schwarzem Rand und vollständig sichtbarem Bild (Rückfrage im Chat)

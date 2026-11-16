@@ -201,7 +201,7 @@ class DmRenderer:
         data = self.model.image_data(token)
         if data is None or token.image_sha256 is None:
             return None
-        return self.images.pixmap(token.image_sha256, data, diameter)
+        return self.images.pixmap(token.image_sha256, data, diameter, token.color)
 
     def drag_started(self) -> None:
         self.dragging = True

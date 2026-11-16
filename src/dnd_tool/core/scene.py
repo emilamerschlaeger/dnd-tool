@@ -60,6 +60,30 @@ class Token:
     image_sha256: str | None = None
 
 
+def _sign(value: int) -> int:
+    return (value > 0) - (value < 0)
+
+
+# Suchreihenfolge um ein Feld (T7): rechts, unten, links, oben, danach Diagonalen
+_DIRECTION_ORDER = {(1, 0): 0, (0, 1): 1, (-1, 0): 2, (0, -1): 3}
+
+
+def _ring_offsets(ring: int) -> list[tuple[int, int]]:
+    """Alle Feldversätze mit Abstand ``ring``, gerade Nachbarn vor Diagonalen."""
+    offsets = [
+        (dx, dy)
+        for dx in range(-ring, ring + 1)
+        for dy in range(-ring, ring + 1)
+        if max(abs(dx), abs(dy)) == ring
+    ]
+
+    def priority(offset: tuple[int, int]) -> tuple[int, int]:
+        dx, dy = offset
+        return (abs(dx) + abs(dy), _DIRECTION_ORDER.get((_sign(dx), _sign(dy)), 4))
+
+    return sorted(offsets, key=priority)
+
+
 # Auflösung der Fog-Maske: ein Maskenpunkt deckt MASK_SCALE × MASK_SCALE Kartenpixel (E-044)
 MASK_SCALE = 4
 
@@ -257,19 +281,62 @@ class Scene:
         if size_cells not in TOKEN_SIZES:
             raise ValueError(f"Unbekannte Token-Größe: {size_cells}")
         x, y = self.snapped(x, y, size_cells)
-        while f"t{self._next_token_number}" in self.tokens:
-            self._next_token_number += 1
         token = Token(
-            id=f"t{self._next_token_number}",
+            id=self._new_token_id(),
             x=x,
             y=y,
             color=color,
             visible_to_players=False,
             size_cells=size_cells,
         )
-        self._next_token_number += 1
         self.add_token(token)
         return token
+
+    def _new_token_id(self) -> str:
+        while f"t{self._next_token_number}" in self.tokens:
+            self._next_token_number += 1
+        token_id = f"t{self._next_token_number}"
+        self._next_token_number += 1
+        return token_id
+
+    def duplicate_token(self, token_id: str) -> Token:
+        """Kopie mit Größe, Farbe, Bild und Sichtbarkeit im nächsten freien Feld (T7).
+
+        Die Sichtbarkeit wird übernommen: Die Kopie eines versteckten Tokens bleibt
+        versteckt. Eine einzige Änderung, also nur eine Benachrichtigung.
+        """
+        source = self.tokens[token_id]
+        x, y = self._free_spot_near(source)
+        copy = Token(
+            id=self._new_token_id(),
+            x=x,
+            y=y,
+            color=source.color,
+            visible_to_players=source.visible_to_players,
+            diameter=source.diameter,
+            size_cells=source.size_cells,
+            image_path=source.image_path,
+            image_sha256=source.image_sha256,
+        )
+        self.add_token(copy)
+        return copy
+
+    def _free_spot_near(self, source: Token) -> tuple[float, float]:
+        """Nächstes freies Nachbarfeld, ringförmig gesucht (rechts, unten, links, oben,
+        dann Diagonalen, bis 3 Ringe). Frei heißt: kein Token-Mittelpunkt im Feld."""
+        grid = self.grid
+        if grid is None:
+            return (source.x + self.token_diameter(source), source.y)
+        step = grid.cell_size * max(1.0, source.size_cells)
+        occupied = {grid.cell_at(t.x, t.y) for t in self.tokens.values()}
+        for ring in range(1, 4):
+            for dx, dy in _ring_offsets(ring):
+                x, y = self.snapped(source.x + dx * step, source.y + dy * step, source.size_cells)
+                if not (0 <= x < self.map_width and 0 <= y < self.map_height):
+                    continue
+                if grid.cell_at(x, y) not in occupied:
+                    return (x, y)
+        return self.snapped(source.x + step, source.y, source.size_cells)
 
     def remove_token(self, token_id: str) -> None:
         if self.tokens.pop(token_id, None) is not None:

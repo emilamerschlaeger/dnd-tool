@@ -1637,3 +1637,18 @@ def test_main_returns_zero_when_start_cancelled(monkeypatch):
 
     monkeypatch.setattr(app_module, "ask_start_map", lambda start, suffixes: None)
     assert app_module.main([]) == 0
+
+
+# --- Einheit 10: Duplizieren über das Menü (T7) ---
+
+
+def test_duplicate_via_menu(app):
+    calibrated(app)
+    app.dm_window.action_reveal.trigger()
+    before = set(app.scene.tokens)
+    find_action(app.dm_window.token_menu("blue"), "Duplizieren").trigger()
+    (new_id,) = set(app.scene.tokens) - before
+    assert not app.scene.tokens[new_id].visible_to_players
+    assert new_id in app.dm_renderer.items
+    assert new_id not in app.player_renderer.items
+    assert "versteckt" in app.dm_window.statusBar().currentMessage()

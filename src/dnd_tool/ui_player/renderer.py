@@ -69,7 +69,7 @@ class PlayerTokenItem(QGraphicsEllipseItem):
         self.setRect(-r, -r, 2 * r, 2 * r)
         pixmap = None
         if token.image is not None and token.image_id is not None:
-            pixmap = self._images.pixmap(token.image_id, token.image, token.diameter)
+            pixmap = self._images.pixmap(token.image_id, token.image, token.diameter, token.color)
         if pixmap is None:
             # Farbkreis (ohne Bild oder kaputtes Bild, Prüfung M1)
             if self.image_item is not None:

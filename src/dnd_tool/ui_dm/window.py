@@ -668,6 +668,8 @@ class DmWindow(QMainWindow):
             action.triggered.connect(
                 lambda _=False, c=color: self.renderer.model.set_token_color(token_id, c)
             )
+        duplicate = menu.addAction("Duplizieren")
+        duplicate.triggered.connect(lambda: self.duplicate_token(token_id))
         image = menu.addAction("Bild wählen …")
         image.setEnabled(self._on_choose_token_image is not None)
         if self._on_choose_token_image is not None:
@@ -693,6 +695,13 @@ class DmWindow(QMainWindow):
             "Token angelegt, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
         )
         return token.id
+
+    def duplicate_token(self, token_id: str) -> str:
+        """Kopie im nächsten freien Feld (T7). Sichtbarkeit wird übernommen."""
+        copy = self.renderer.model.duplicate_token(token_id)
+        hint = "" if copy.visible_to_players else ", für Spieler versteckt wie das Original"
+        self.statusBar().showMessage(f"Token dupliziert{hint}.", 5000)
+        return copy.id
 
     def delete_selected(self) -> None:
         for token_id in self.renderer.selected_ids():
