@@ -843,3 +843,36 @@ Alternative: Rahmen ohne Rückkanal aus einer fest angenommenen Spielerfenstergr
 - Umgesetzt in `core/camera.py`: Zielbereich und sichtbarer Bereich liegen ganz auf der Karte, solange sie kleiner als die Karte sind, sonst mittig. Ersetzt die Regel "Mitte bleibt auf der Karte" (P8). Ein bestehender Test darauf angepasst (geplante Änderung), 14 neue Tests (vier Ecken in drei Seitenverhältnissen, größer als die Karte, im Programm). 560 Tests grün
 - Offene Prüfpunkte für die Abnahme M1b (Einheit 18): Vollbild-Knopf mit angeschlossenem Monitor, Rahmen bei Windows-Skalierung 125 % und 150 %, Bedienung mit dem Touchpad
 - Check Emil im Chat (2026-11-16): bestanden, Commit freigegeben
+
+## Aktueller Stand (2026-11-16, Übergabe an neue Sitzung)
+Anlass: Kontextgrenze, Emil wechselt die Sitzung. Letzter Commit: f02b365. Arbeitsbaum sauber bis auf diesen Abschnitt und den Ordner `szenen/` (Emils Test-Szenen, bleiben unversioniert, Entscheidung Emil).
+
+Stand Phase 1:
+- M1a abgenommen (2026-11-16). M1b läuft, Ziel ca. 16. Januar 2027
+- M1b fertig: Einheiten 10 (T7 Kopieren, T1 Token-Farbe/Bild ganz sichtbar), 11 (F7 Rückgängig, F1 Strg-Achsensperre, durchsichtige Ränder), 12a/12b (Feldliste Spielersicht, T6 Notizen), 13 (T5 Gleiten), 14 (K7 Szenen beim Öffnen anbieten, Hinweis bei gesperrter Szene), 15 (B2 Spieler-Kamera mit Rahmen, B1 Vollbild-Knopf, Rahmen bleibt auf der Karte)
+- M1b offen: Einheit 16 (B2 Kürzelsystem mit Übersicht), Einheit 17 (B3 Anzeige-Profile, vorher Prüfung in frischer Sitzung), Einheit 18 (Abnahme M1b)
+- Danach: Beamer-Abnahme M2 ab Mitte Januar (mit Nachtrag "Windows: Erweitern, Laptop Hauptbildschirm")
+- 560 Tests grün, 1 übersprungen (Dauertest, nur mit `$env:DND_LANGTEST = "1"`)
+
+Wartet auf Emil (erste Fragen der neuen Sitzung):
+1. Einheit 16: Belegung der Kürzel bestätigen oder ändern, dann Freigabe. Vorschlag von Claude (2026-11-16), Grundsatz: Aktionen, die den Spielern etwas zeigen, nur mit Strg+Umschalt, harmlose Aktionen mit Einzeltasten:
+   - H Sichtbarkeit umschalten (vorhanden), Entf löschen (vorhanden), Strg+D duplizieren, N Notiz bearbeiten, Pfeiltasten markierte Tokens um ein Feld (mit Gleiten, ohne Markierung oder ohne Grid keine Wirkung)
+   - F Fog-Pinsel an/aus, [ und ] sowie Bild ab und Bild auf Pinsel kleiner/größer, Strg+Z/Strg+Y Fog (vorhanden), Strg+Umschalt+A alles aufdecken, Strg+Umschalt+V alles zudecken
+   - G Grid DM, Umschalt+G Grid Spieler, K Grid kalibrieren
+   - S Spieler: hierher, Umschalt+S Spieler: ganze Karte, F11 Spieler: Vollbild, Strg+Umschalt+Eingabe Szene zeigen
+   - Strg+S/Strg+Umschalt+S speichern/speichern unter, Strg+O Karte öffnen, Strg+L Szene laden, Esc Modus abbrechen (vorhanden), F1 Kürzel-Übersicht
+   - Umsetzung: zentrale Liste (Aktion, Kürzel, Beschreibung) im DM-Fenster, daraus Tastenbelegung, Tooltips und Übersicht F1. Test gegen doppelte Kürzel. Im Pinsel- und Kalibriermodus nur passende Kürzel aktiv. Kürzel nur bei aktivem DM-Fenster
+   - Größtes Risiko: versehentlich ausgelöste Kürzel. Alternative: nur wenige Kürzel, Rest über Knöpfe
+2. Commit dieses Übergabe-Abschnitts ("Bearbeitungslog: Übergabe an neue Sitzung")
+
+Offene Prüfpunkte für die Abnahme M1b (Einheit 18): Vollbild-Knopf mit angeschlossenem Monitor, Rahmen des Spieler-Ausschnitts bei Windows-Skalierung 125 % und 150 %, Bedienung mit dem Touchpad (Zwei-Finger-Zoom zoomt DM, Umschalt + Scrollen zoomt Spieler).
+
+Offen ohne Termin: Q-16 Backup von Repo und Karten (vor der ersten echten Session klären).
+
+Arbeitsweise, die sich bewährt hat (für die neue Sitzung):
+- Pro Einheit: Detailplan mit größtem Risiko und Alternative, Freigabe, Umsetzung mit Tests, Gegenprobe (absichtliche Sabotage, Test muss anschlagen), Bearbeitungslog, Praxischeck durch Emil, Commit nach Freigabe. Änderungswünsche nach dem Praxischeck als eigener kleiner Commit mit Nachtrag in [[Features und Integrationen]]
+- Bei Architekturfragen und Informationsschutz: Plan in den Bearbeitungslog, Prüfung in frischer Sitzung, Bewertung der Befunde als Tabelle, Entscheidungen im Entscheidungslog
+- Code und Doku-Text nur mit dem Editor oder über Skriptdateien im Scratchpad schreiben, nicht per Bash-Heredoc oder Inline-Text in `python -c`: Backslashes und Backticks gingen dort mehrfach kaputt
+- Tests mit `.venv\Scripts\python -W error::SyntaxWarning -m pytest -q -p no:cacheprovider`. Dialoge in Tests immer ersetzen (sonst hängt der Testlauf), bei Bedarf einzeln mit Zeitlimit eingrenzen
+- Neue Tests nicht abschwächen. Geplante Verhaltensänderungen in bestehenden Tests ausdrücklich nennen
+- Feste Feldliste der Spielersicht (`tests/test_whitelist_fields.py`): Jedes neue Snapshot-Feld nur nach Prüfung auf DM-Wissen eintragen
