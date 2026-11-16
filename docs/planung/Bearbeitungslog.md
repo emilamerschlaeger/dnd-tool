@@ -755,3 +755,12 @@ Alternative: Notizen getrennt vom Token in einer eigenen DM-Tabelle (Token-ID zu
 - Bestehende Ziehtests warten jetzt das Gleiten ab (geplante Verhaltensänderung, Erwartungen unverändert). Neue Tests `tests/test_glide.py` (9): exakte Endposition, Zwischenpositionen bei den Spielern, Speichern und Autosave während des Gleitens, Greifen, mehrere Tokens, kein Gleiten ohne Grid, verstecktes Token bleibt unsichtbar, Löschen während des Gleitens. 507 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Dauer 0,15 s passt. Commit freigegeben
+
+## Aktueller Stand (2026-11-16, Einheit 14 Szenen beim Öffnen einer Karte anbieten)
+- Freigaben Emil im Chat: Commit Einheit 13 (a243f05), Einheit 14 mit Zuordnung Variante a (gleicher Pfad oder gleicher Dateiname mit gleicher Größe)
+- `storage.scene_file.scenes_for_map()`: passende Szenen, zuletzt gespeicherte zuerst, unlesbare Szenendateien übersprungen
+- "Karte öffnen …": nach DM-Warnung und Abfrage zu ungespeicherten Änderungen Auswahl "Neu beginnen" oder eine Szene (zuletzt gespeicherte vorausgewählt). Abbrechen öffnet die Karte nicht. Laden über den gewohnten Weg (Sicherung anbieten, gesperrt bis "Szene zeigen")
+- Programmstart: `offer_start_choices()` bietet zuerst die Sicherung einer ungespeicherten Szene an. Wird sie wiederhergestellt, kein zweites Angebot. Sonst gespeicherte Szenen zur Startkarte. `offer_unsaved_restore()` gibt jetzt zurück, ob wiederhergestellt wurde
+- Tests: `tests/test_scene_offer.py` (12 neu): Zuordnung über Pfad, nach Verschieben über Name und Größe, nicht bei anderer Größe, Sortierung, kaputte Dateien, Laden gesperrt, Neu beginnen, Abbrechen, ohne Szenen keine Frage, Start mit und ohne Sicherung, Vorauswahl. 519 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Commit freigegeben. Beobachtung: geladene Szene bleibt nach Aufdecken schwarz (Rückfrage im Chat: Sperre bis Szene zeigen oder Fehler)

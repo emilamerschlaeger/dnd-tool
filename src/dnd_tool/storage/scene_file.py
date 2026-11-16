@@ -452,3 +452,32 @@ def remove_file(file: Path) -> None:
         file.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def scenes_for_map(scenes_dir: Path, base_dir: Path, map_path: Path) -> list[str]:
+    """Gespeicherte Szenen zu dieser Karte, zuletzt gespeicherte zuerst (Nachtrag K7).
+
+    Zuordnung (Entscheidung Emil, Variante a): gleicher Pfad oder gleicher Dateiname mit
+    gleicher Dateigröße. So werden Szenen auch nach dem Verschieben einer Karte gefunden.
+    Unlesbare Szenendateien werden übersprungen.
+    """
+    try:
+        target = map_path.resolve()
+        size = map_path.stat().st_size
+    except OSError:
+        return []
+    found: list[tuple[float, str]] = []
+    for name in list_scenes(scenes_dir):
+        file = scenes_dir / name / SCENE_FILE_NAME
+        try:
+            data = json.loads(file.read_text(encoding=ENCODING))
+            map_data = data["map"]
+            reference = map_data["path"]
+            stored = resolve_map(reference, base_dir).resolve()
+            same_path = stored == target
+            same_file = Path(reference).name == map_path.name and map_data.get("file_size") == size
+            if same_path or same_file:
+                found.append((file.stat().st_mtime, name))
+        except OSError, ValueError, KeyError, TypeError:
+            continue
+    return [name for _, name in sorted(found, reverse=True)]

@@ -283,6 +283,11 @@ def image_filter(suffixes: Iterable[str]) -> str:
     return f"Bilder ({patterns})"
 
 
+# Auswahl "Neu beginnen" beim Angebot gespeicherter Szenen (Nachtrag K7)
+NEW_SCENE = ""
+NEW_SCENE_LABEL = "Neu beginnen (leere Szene)"
+
+
 class UnsavedChoice(Enum):
     SAVE = "save"
     DISCARD = "discard"
@@ -717,6 +722,25 @@ class DmWindow(QMainWindow):
             QMessageBox.StandardButton.No,
         )
         return answer == QMessageBox.StandardButton.Yes
+
+    def ask_scene_for_map(self, names: list[str]) -> str | None:
+        """Szene zur Karte laden oder neu beginnen (Nachtrag K7).
+
+        Rückgabe: Szenenname, NEW_SCENE für "Neu beginnen" oder None bei Abbruch.
+        Die zuletzt gespeicherte Szene ist vorausgewählt.
+        """
+        items = [NEW_SCENE_LABEL, *names]
+        choice, ok = QInputDialog.getItem(
+            self,
+            "Gespeicherte Szenen",
+            "Zu dieser Karte gibt es gespeicherte Szenen:",
+            items,
+            1,
+            False,
+        )
+        if not ok:
+            return None
+        return NEW_SCENE if choice == NEW_SCENE_LABEL else choice
 
     def choose_scene(self, names: list[str]) -> str | None:
         name, ok = QInputDialog.getItem(self, "Szene laden", "Szene:", names, 0, False)

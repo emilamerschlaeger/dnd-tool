@@ -27,10 +27,12 @@ from dnd_tool.storage.scene_file import (
     remove_file,
     save_scene,
     scene_file,
+    scenes_for_map,
 )
 from dnd_tool.ui_common.images import decode_image
 from dnd_tool.ui_dm.renderer import DmRenderer
 from dnd_tool.ui_dm.window import (
+    NEW_SCENE,
     DmWindow,
     UnsavedChoice,
     ask_open_dm_version,
@@ -136,10 +138,37 @@ class App:
         self._attach(self._new_scene(pixmap), pixmap, map_path, None)
 
     def open_map_interactive(self, map_path: Path) -> None:
+        """Karte öffnen (K1). Gibt es gespeicherte Szenen dazu, werden sie angeboten (K7)."""
+        names = scenes_for_map(self.scenes_dir, self.base_dir, map_path)
+        if names:
+            choice = self.dm_window.ask_scene_for_map(names)
+            if choice is None:
+                return  # Abbrechen: Karte nicht öffnen
+            if choice != NEW_SCENE:
+                try:
+                    self.load(choice)
+                except ValueError as error:
+                    self.dm_window.show_error("Szene laden", str(error))
+                return
         try:
             self.open_map(map_path)
         except ValueError as error:
             self.dm_window.show_error("Karte öffnen", str(error))
+
+    def offer_start_choices(self) -> None:
+        """Programmstart: zuerst die Sicherung einer ungespeicherten Szene, sonst
+        gespeicherte Szenen zur Startkarte (nie zwei Angebote hintereinander)."""
+        if self.offer_unsaved_restore():
+            return
+        names = scenes_for_map(self.scenes_dir, self.base_dir, self.map_path)
+        if not names:
+            return
+        choice = self.dm_window.ask_scene_for_map(names)
+        if choice:  # None (Abbrechen) und NEW_SCENE behalten die neue Szene
+            try:
+                self.load(choice)
+            except ValueError as error:
+                self.dm_window.show_error("Szene laden", str(error))
 
     # --- Token-Bilder (T1, E-048) ---
 
@@ -280,18 +309,21 @@ class App:
             remove_file(backup)
         self._load_file(file, name, restored=False)
 
-    def offer_unsaved_restore(self) -> None:
-        """Programmstart: Gibt es eine Sicherung einer Szene ohne Namen? (Variante a)"""
+    def offer_unsaved_restore(self) -> bool:
+        """Programmstart: Gibt es eine Sicherung einer Szene ohne Namen? (Variante a)
+        Rückgabe True, wenn sie wiederhergestellt wurde."""
         backup = autosave_file(self.scenes_dir, None)
         if not backup.is_file():
-            return
+            return False
         if not self.dm_window.ask_restore(_time_of(backup), None):
             remove_file(backup)
-            return
+            return False
         try:
             self._load_file(backup, None, restored=True)
         except ValueError as error:
             self.dm_window.show_error("Automatische Sicherung", str(error))
+            return False
+        return True
 
     def _load_file(self, file: Path, name: str | None, restored: bool) -> None:
         loaded = load_scene(file, self.base_dir)
@@ -401,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     if app is None:
         return 0  # Start abgebrochen, kein Absturz
     app.show(qt_app)
-    QTimer.singleShot(0, app.offer_unsaved_restore)
+    QTimer.singleShot(0, app.offer_start_choices)
     return qt_app.exec()
 
 
