@@ -194,3 +194,19 @@ Anlass: Praxischeck Einheit 14. Nach dem Laden blieb das Spielerfenster trotz "A
 - K7 (Ergänzung): Solange eine Szene gesperrt ist, ist der Knopf "Szene zeigen" farbig hervorgehoben. Deckt der DM in dieser Zeit Fog auf, erinnert die Statuszeile: "Spieler sehen noch nichts – erst ‚Szene zeigen‘ klicken." Die Sperre selbst bleibt unverändert.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
+## Nachtrag (Claude, 2026-11-16): B2 Spieler-Kamera vom DM-Fenster aus, B1 Vollbild-Knopf
+Anlass: Prüfung des Plans zu Einheit 15 (Befund M4: für Rahmen, Knöpfe und Mausbedienung fehlte eine Akzeptanz). Die Kürzel aus B2 folgen mit Einheit 16.
+- B2 (Ergänzung, Kamera): Der DM steuert den Ausschnitt des Spielerfensters vom DM-Fenster aus. Der Ausschnitt ist ein Zielbereich auf der Karte ("mindestens dieser Bereich ist sichtbar"), unabhängig von Fenster- und Beamergröße. Das DM-Fenster zeigt den tatsächlich sichtbaren Ausschnitt der Spieler als Rahmen, nur dort. Bedienung: mittlere Maustaste ziehen verschiebt den Rahmen, Strg+Mausrad zoomt die Spieler um die Rahmenmitte, Knöpfe "Spieler: hierher" und "Spieler: ganze Karte". Im Pinsel- und Kalibriermodus gesperrt. Das Spielerfenster selbst ist nicht mehr bedienbar (kein Mausrad, kein Ziehen). Akzeptanz: Der Rahmen weicht nach Vollbild, Esc und Größenänderung des Spielerfensters höchstens 1 Kartenpixel vom sichtbaren Ausschnitt ab. "Ganze Karte" zeigt auch Hochformat-Karten vollständig. Der Rahmen erscheint nie im Spielerfenster.
+- B1 (Ergänzung): Knopf "Spieler: Vollbild" im DM-Fenster schaltet das Spielerfenster zwischen Vollbild auf dem zweiten Bildschirm und normalem Fenster um, ohne dass das Spielerfenster den Fokus braucht. Akzeptanz: Der Zielbereich bleibt beim Umschalten erhalten.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
+## Nachtrag (Claude, 2026-11-16): B2 Genauigkeit und Bedienung nach der zweiten Prüfung
+Ändert den Nachtrag "B2 Spieler-Kamera vom DM-Fenster aus" in zwei Punkten. Der ältere Text bleibt stehen, bei Widerspruch gilt dieser Nachtrag.
+- Akzeptanz (Änderung, Prüfbefund P3): Der Rahmen weicht höchstens 1 Pixel des Spielerfensters ab, umgerechnet in Kartenpixel. "1 Kartenpixel" ist bei herausgezoomter Karte technisch nicht erreichbar.
+- Bedienung (Änderung, Prüfbefund P6): Primär Maus, Touchpad muss auch gehen. Statt Strg+Mausrad zoomt Umschalt+Mausrad die Spieler (Strg+Mausrad ist unter Windows der Zwei-Finger-Zoom des Touchpads und bleibt beim DM-Fenster). Den Rahmen verschieben: mittlere Maustaste ziehen oder Umschalt+Linksziehen (Touchpad). Der Rahmen geht beim Ziehen mit.
+- Knopf "Spieler: Vollbild" ohne zweiten Bildschirm gesperrt, nach dem Umschalten bleibt der Fokus beim DM-Fenster.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+

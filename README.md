@@ -21,7 +21,8 @@ DM-Fenster und Spielerfenster. Ohne Kartenpfad fragt beim Start ein Dateidialog 
 Mit zweitem Bildschirm startet das Spielerfenster dort im Vollbild, sonst als normales Fenster. Die Spieler sehen die Karte erst nach dem Aufdecken.
 
 Bedienung:
-- Mausrad zoomt, Ziehen auf der Karte verschiebt den Ausschnitt. Beide Fenster haben eine eigene Kamera.
+- Mausrad zoomt, Ziehen auf der Karte verschiebt den Ausschnitt des DM-Fensters.
+- Spieler-Ausschnitt (blauer Rahmen im DM-Fenster): mittlere Maustaste oder Umschalt+Linksziehen verschiebt ihn, Umschalt+Mausrad zoomt die Spieler. Knöpfe „Spieler: hierher“, „Spieler: ganze Karte“, „Spieler: Vollbild“. Das Spielerfenster selbst ist nicht bedienbar.
 - Die Karte folgt der Fenstergröße, der Ausschnitt bleibt dabei gleich.
 - Ziehen am Token bewegt es (nur DM-Fenster). Die Spieler sehen die Bewegung live. Mit Grid rastet es beim Loslassen ein, auch mehrere markierte Tokens gemeinsam.
 - Werkzeugleiste im DM-Fenster: „Sichtbarkeit umschalten (H)“ für markierte Tokens, „Alles aufdecken“, „Alles zudecken“.

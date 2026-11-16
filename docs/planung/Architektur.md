@@ -147,3 +147,12 @@ Grundlage: E-038, E-039, E-040. Präzisiert den Nachtrag "Szenenmodell" und die 
 - Tests: Import-Tests für `ui_player` und `ui_common`. Kennwort-Test ("GEHEIM" in versteckten Daten erscheint nie in Snapshot oder Spieler-Szene). Bestandsliste der Spieler-Szene (nur erlaubte Elementtypen, keine Tooltips, keine Texte).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-14)
+
+## Nachtrag (Claude, 2026-11-16): Ansichten und Kamera ab Einheit 15
+Grundlage: E-050, E-051, Nachträge B2 und B1 in [[Features und Integrationen]]. Präzisiert den Abschnitt "Ansichten und Kamera".
+- Die Kamera des Spielerfensters ist ein Zielbereich in Kartenpixeln (`core/camera.py`, ohne Qt), kein Szeneninhalt, nicht gespeichert.
+- Ein Schreiber: Nur das DM-Fenster ändert die Spieler-Kamera. Das Spielerfenster ist passiv, meldet nur seine Größe und zeigt den in `core` berechneten sichtbaren Bereich als Ansichtsrechteck.
+- Der Rahmen des Spieler-Ausschnitts liegt nur in der DM-Szene. Das DM-Fenster hat weiter eine eigene, frei bedienbare Kamera.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
