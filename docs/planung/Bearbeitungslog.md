@@ -706,3 +706,38 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Tests: `tests/test_fog_undo.py` (21 neu), unter anderem echte Mausereignisse mit Strg, Spieler sehen den zurückgenommenen Stand, 20 Schritte, Verlauf nach Laden und Kartenwechsel leer. 474 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-16): bestanden. Beobachtung: Nach Pinselstrichen, Alles aufdecken und Strg+Z bleiben die gepinselten Teile offen. Das ist korrektes Verhalten (Strg+Z stellt den Stand vor Alles aufdecken her), meine Checkfrage war missverständlich formuliert. Abfrage beim Öffnen einer Karte (Nachtrag K7) ist Einheit 14, noch nicht gebaut, bleibt in der Reihenfolge. Commit freigegeben
+
+## Aktueller Stand (2026-11-16, Plan Einheit 12 T6, Vorschlag zur Prüfung)
+Status: Vorschlag Claude, Prüfung in frischer Sitzung vor der Umsetzung (Freigabe M1b-Plan). Grundlage: T6 in [[Features und Integrationen]], E-026, E-032 (Notiz hängt an der Token-Instanz), Nachtrag T6 in [[Architektur]] (Feld `notes`, nicht auf der Whitelist, in `scene.json`).
+
+Modell (`core`):
+- `Token.notes: str = ""` als DM-Feld. `Scene.set_token_notes(token_id, text)` mit Benachrichtigung und Änderungszähler. Zeilenumbrüche erlaubt, Länge begrenzt auf 2000 Zeichen (längerer Text wird abgelehnt, nicht still gekürzt)
+- `PlayerToken` bekommt kein neues Feld. `project()` bleibt unverändert. Der Vollständigkeitstest der Snapshot-Felder (feste Feldliste) sichert das ab
+
+Speichern (`storage`):
+- Optionales Token-Feld `notes` in `scene.json`, nur wenn nicht leer. Format bleibt 2 (Regel M2: ein altes Programm ignoriert das Feld, zeigt aber nichts zu viel). Typprüfung beim Laden (nur Text)
+- Vollständigkeitsliste: `notes` gespeichert
+
+Bedienung (DM-Fenster):
+- Rechtsklick auf ein Token: "Notiz bearbeiten …" öffnet ein mehrzeiliges Textfeld
+- Tokens mit Notiz bekommen im DM-Fenster ein kleines Symbol (Punkt am Rand). Mauszeiger über dem Token zeigt die Notiz als Tooltip, nur im DM-Fenster
+- Offene Frage an Emil: Übernimmt "Duplizieren" (T7) die Notiz? Vorschlag: ja, weil Taktik oder Beute bei Kopien meist gleich ist
+
+Informationsschutz:
+- Kennwort-Test: Notiz mit "GEHEIM" erscheint nie in Snapshot, Spieler-Szene (Texte, Tooltips, Item-Daten) oder Spielerfenster, auch nicht nach Speichern, Laden, Autosave-Wiederherstellung, Duplizieren und Sichtbar-Schalten des Tokens
+- Bestandsliste der Spieler-Szene bleibt unverändert (keine Texte, keine Tooltips)
+
+Tests: Modell (setzen, leeren, Länge), Speichern und Laden, Typprüfung, Menü und Dialog (mit Ersatzfunktion), Symbol und Tooltip nur im DM-Fenster, Kennwort-Tests wie oben, Duplizieren je nach Antwort.
+
+Größtes Risiko: Ein späteres Feature zeigt Token-Daten bei den Spielern an (z. B. Namen unter Tokens mit B3) und greift dabei versehentlich auf `notes` zu. Gegenmaßnahme: Snapshot mit fester Feldliste, Kennwort-Test.
+Alternative: Notizen getrennt vom Token in einer eigenen DM-Tabelle (Token-ID zu Text). Abgelehnt, weil E-032 die Notiz an die Token-Instanz bindet und eine Nebentabelle beim Löschen und Kopieren nachgezogen werden müsste (vgl. Prüfbefund H1 zu Einheit 8).
+
+- Wartet auf Emil: Ergebnis der Prüfung in frischer Sitzung, Antwort zur Übernahme beim Duplizieren
+- Antwort Emil im Chat (2026-11-16): Duplizieren kopiert die Notiz mit. Prüfung in frischer Sitzung folgt
+
+## Aktueller Stand (2026-11-16, Plan Einheit 12 nach Prüfung, freigegeben)
+- Prüfung in frischer Sitzung (Bericht `C:\Users\mrfeu\.claude\plans\lies-claude-md-architektur-md-besonders-optimized-platypus.md`), Bewertung im Chat, von Emil freigegeben (2026-11-16)
+- Befund H1 bestätigt: Der im Plan genannte Test "feste Feldliste der Snapshot-Felder" existierte nicht. Der vorhandene Test lässt Text im Snapshot zu, ein späteres Feld `PlayerToken.notes` ginge durch. Fehler im Plan von Claude
+- Vorgehen: 12a Feldlisten-Test für `PlayerToken`, `PlayerSnapshot`, `PlayerFog`, `PlayerGrid` (eigener Commit vor T6). 12b T6 mit den Befunden H2 (Tests für Laden und Duplizieren mit Notiz), H3 (`NOTES_MAX = 2000` in `core`, beim Laden voller Text mit Warnung), M1 (Dialog mit Zähler, OK gesperrt bei zu langem Text, Zählung wie im Modell), M2 (Tooltip maskiert), M3 (Tooltip höchstens 200 Zeichen), M4 (Dialog am DM-Fenster, Nachtrag M2 in [[Implementierungsroadmap]]), M5 (Test Symbol nur bei Notiz), N1 (Leerraum am Ende abschneiden, leer heißt keine Notiz), N2 (Symbol im Kreis, keine Mausklicks, auch bei Winzig), N3 (keine Tooltips im Pinsel- und Kalibriermodus)
+- Hinweise ohne Code: N4 Notizen landen mit `scene.json` in Git, falls Szenen committet werden. N5 Ein älterer Programmstand verliert Notizen beim Speichern. N6 Gelöschte Tokens nehmen ihre Notiz endgültig mit
+

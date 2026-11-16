@@ -105,3 +105,10 @@ Umgesetzt (Claude, 2026-11-14): Phase 1 gestartet. Plan für M1a mit Einheiten 1
 Umgesetzt (Claude, 2026-11-14): F7 in M1b eingetragen (E-046).
 
 Umgesetzt (Claude, 2026-11-16): M1a nach der Probesession abgenommen (Haken nach Freigabe im Chat). M1b um T7 und die Nachträge aus der Probesession ergänzt (E-049).
+
+## Nachtrag (Claude, 2026-11-16): Beamer-Abnahme M2, Anzeigeeinstellung von Windows
+Anlass: Prüfbefund M4 zu Einheit 12. Dialoge des DM-Fensters (z. B. Token-Notizen) erscheinen auf dem Bildschirm des DM-Fensters. Steht Windows auf "Duplizieren", zeigt der Beamer aber alles, was der Laptop zeigt, und ist der Beamer Hauptbildschirm, können Fenster dort landen.
+- M2 (Ergänzung): Vor der Beamer-Abnahme Windows-Anzeige auf "Erweitern" stellen (Win+P) und den Laptop als Hauptbildschirm festlegen. Prüfen, dass das DM-Fenster und alle Dialoge auf dem Laptop erscheinen und der Beamer nur das Spielerfenster zeigt.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
