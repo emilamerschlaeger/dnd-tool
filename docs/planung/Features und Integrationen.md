@@ -189,3 +189,8 @@ Anlass: Probesession zur Abnahme von M1a. Kürzel werden mit B2 eingeordnet.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-16): K7 Hinweis bei gesperrter Szene
+Anlass: Praxischeck Einheit 14. Nach dem Laden blieb das Spielerfenster trotz "Alles aufdecken" schwarz, weil die Szene bis "Szene zeigen" gesperrt ist (E-042).
+- K7 (Ergänzung): Solange eine Szene gesperrt ist, ist der Knopf "Szene zeigen" farbig hervorgehoben. Deckt der DM in dieser Zeit Fog auf, erinnert die Statuszeile: "Spieler sehen noch nichts – erst ‚Szene zeigen‘ klicken." Die Sperre selbst bleibt unverändert.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)

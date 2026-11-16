@@ -190,3 +190,34 @@ def test_dialog_preselects_newest_scene(setup, monkeypatch):
     assert a.dm_window.ask_scene_for_map(["Neu"]) == NEW_SCENE
     monkeypatch.setattr(w.QInputDialog, "getItem", lambda *args: ("", False))
     assert a.dm_window.ask_scene_for_map(["Neu"]) is None
+
+
+# --- Nachtrag K7: Hinweis bei gesperrter Szene ---
+
+
+def test_locked_scene_highlights_release_button_and_hints(setup):
+    from dnd_tool.ui_dm.window import LOCKED_HINT
+
+    a, goblin, _, _ = setup
+    a.save()
+    a.load("Hinterhalt")
+    win = a.dm_window
+    button = win.toolbar.widgetForAction(win.action_release)
+    assert "background-color" in button.styleSheet()
+    a.scene.cover_all()
+    a.scene.reveal_all()  # Aufdecken in gesperrter Szene
+    assert win.statusBar().currentMessage() == LOCKED_HINT
+    assert a.player_renderer.covered  # Sperre bleibt
+    win.action_release.trigger()
+    assert button.styleSheet() == ""
+    win.statusBar().clearMessage()
+    a.scene.cover_all()
+    a.scene.reveal_all()
+    assert win.statusBar().currentMessage() != LOCKED_HINT
+
+
+def test_new_map_not_highlighted(setup):
+    a, goblin, _, _ = setup
+    a.open_map(goblin)
+    button = a.dm_window.toolbar.widgetForAction(a.dm_window.action_release)
+    assert button.styleSheet() == ""

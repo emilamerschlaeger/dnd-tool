@@ -764,3 +764,42 @@ Alternative: Notizen getrennt vom Token in einer eigenen DM-Tabelle (Token-ID zu
 - Tests: `tests/test_scene_offer.py` (12 neu): Zuordnung über Pfad, nach Verschieben über Name und Größe, nicht bei anderer Größe, Sortierung, kaputte Dateien, Laden gesperrt, Neu beginnen, Abbrechen, ohne Szenen keine Frage, Start mit und ohne Sicherung, Vorauswahl. 519 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Commit freigegeben. Beobachtung: geladene Szene bleibt nach Aufdecken schwarz (Rückfrage im Chat: Sperre bis Szene zeigen oder Fehler)
+
+## Aktueller Stand (2026-11-16, Hinweis bei gesperrter Szene)
+- Emil im Chat: Die geladene Szene blieb nach "Alles aufdecken" schwarz, weil nur aufgedeckt und nicht "Szene zeigen" geklickt wurde (gewollte Sperre E-042). Verbesserung freigegeben (Nachtrag K7 in [[Features und Integrationen]])
+- Umgesetzt: Knopf "Szene zeigen" farbig hervorgehoben, solange die Szene gesperrt ist. Fog-Änderung in gesperrter Szene zeigt in der Statuszeile "Spieler sehen noch nichts – erst ‚Szene zeigen‘ klicken." Sperre unverändert. 2 neue Tests, 521 Tests grün
+
+## Aktueller Stand (2026-11-16, Plan Einheit 15 B2 Spieler-Kamera, Vorschlag zur Prüfung)
+Status: Vorschlag Claude, Prüfung in frischer Sitzung vor der Umsetzung (Freigabe M1b-Plan). Grundlage: B2 in [[Features und Integrationen]], E-022 (Kameras unabhängig, synchron nur Szeneninhalte), E-038 (Kamerazustand in `core` erst mit B2), [[Architektur]] "Ansichten und Kamera" (Rahmen des Spieler-Ausschnitts im DM-Fenster, nur dort).
+
+Ziel: Der DM steuert Ausschnitt und Zoom des Spielerfensters vom DM-Fenster aus und sieht den Spieler-Ausschnitt als Rahmen.
+
+Modell (`core/camera.py`, ohne Qt):
+- `PlayerCamera` mit Mittelpunkt (Kartenpixel) und Sichtbreite (Kartenpixel, die das Spielerfenster waagerecht zeigen soll). Keine Bildschirmpixel, damit Fenster- und Beamergröße keine Rolle spielen
+- `visible_rect`: der tatsächlich sichtbare Kartenausschnitt, den das Spielerfenster zurückmeldet (hängt vom Seitenverhältnis des Spielerfensters ab)
+- Listener wie bei `Scene`. Die Kamera ist kein Szeneninhalt (E-022): nicht in `Scene`, nicht gespeichert, kein Teil des Änderungszählers
+- Grenzen: Mittelpunkt bleibt auf der Karte, Sichtbreite zwischen einem Feld und der ganzen Karte
+
+Datenwege (Startpunkt `app.py` verbindet, `ui_dm` und `ui_player` kennen sich weiterhin nicht):
+- DM-Fenster → `PlayerCamera` → Spielerfenster setzt Zoom und Mittelpunkt
+- Spielerfenster → `PlayerCamera.visible_rect` → DM-Fenster zeichnet den Rahmen
+- Zoomt jemand direkt im Spielerfenster (Mausrad), wird `PlayerCamera` ebenfalls angepasst
+- `ui_player` bekommt nur `PlayerCamera`, kein Modell. Offene Frage an die Prüfung: Darf `ui_player` `core.camera` importieren (Import-Regel bisher: nur `core.player_snapshot`)?
+
+Bedienung (DM-Fenster):
+- Rahmen des Spieler-Ausschnitts als Linie (Farbe abgesetzt von Grid und Fog), nur in der DM-Szene, nimmt keine Tokens-Klicks weg
+- Rahmen mit der mittleren Maustaste oder per Ziehen am Rahmenrand verschieben (Vorschlag), Zoom der Spieler mit Strg+Mausrad über dem Rahmen
+- Werkzeugleiste: "Spieler: hierher" (Spielerausschnitt auf die Mitte des DM-Ausschnitts), "Spieler: ganze Karte"
+- Kürzel kommen mit Einheit 16
+
+Informationsschutz:
+- Rahmen nur in der DM-Szene. Bestandsliste der Spieler-Szene bleibt unverändert
+- Die Kamera trägt keine Szeneninhalte. Ein Kameraausschnitt über zugedeckten Bereichen zeigt Schwarz (Kacheln unverändert)
+
+Tests: Kamera-Grenzen, Datenwege in beide Richtungen, Rahmen folgt Fenstergröße und Seitenverhältnis des Spielerfensters, Rahmen nie in der Spieler-Szene, Bedienung der Knöpfe, Mausrad im Spielerfenster aktualisiert den Rahmen, Kartenwechsel setzt die Kamera auf "ganze Karte"
+
+Größtes Risiko: Rückkopplung zwischen Spielerfenster und Kameramodell (Fenster meldet Ausschnitt, Modell setzt Fenster, Fenster meldet wieder) mit Schwingen oder Rundungsdrift. Gegenmaßnahme: Änderungen nur bei echter Abweichung weitergeben, Test auf Stillstand nach einer Änderung.
+Alternative: Kein Rückkanal. Das DM-Fenster berechnet den Rahmen selbst aus Kamera und bekannter Spielerfenstergröße. Weniger Wege, aber der Rahmen stimmt nicht mehr, wenn das Spielerfenster anders skaliert (Vollbild, Esc, Fenstergröße).
+
+- Wartet auf Emil: Commit des Hinweises, Ergebnis der Prüfung in frischer Sitzung
+- Check Emil im Chat (2026-11-16): bestanden. Wunsch: Knopf im Stil eines eingeschalteten Werkzeugknopfs wie die Grid-Schalter, nur in Gelb. Angepasst (heller gelber Hintergrund, Rahmen, abgerundet). Commit freigegeben, Prüfung zu Einheit 15 folgt

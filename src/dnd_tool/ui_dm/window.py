@@ -288,6 +288,15 @@ NEW_SCENE = ""
 NEW_SCENE_LABEL = "Neu beginnen (leere Szene)"
 
 
+# Gesperrte Szene (Nachtrag K7, 2026-11-16)
+# Sieht aus wie ein eingeschalteter Werkzeugknopf (z. B. "Grid DM"), nur in Gelb (Wunsch Emil)
+LOCKED_STYLE = (
+    "QToolButton { background-color: #fbe68a; border: 1px solid #c9a227;"
+    " border-radius: 4px; padding: 2px 4px; }"
+)
+LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
+
+
 class UnsavedChoice(Enum):
     SAVE = "save"
     DISCARD = "discard"
@@ -329,6 +338,7 @@ class DmWindow(QMainWindow):
         self.setCentralWidget(self.view)
 
         toolbar = self.addToolBar("Werkzeuge")
+        self.toolbar = toolbar
         toolbar.setMovable(False)
         # K7: Speichern, Laden, Freigabe für die Spieler (E-042, E-043)
         self.action_save = QAction("Speichern", self)
@@ -426,12 +436,35 @@ class DmWindow(QMainWindow):
         model.subscribe(lambda: self.refresh_actions() if self.renderer.model is model else None)
 
     def refresh_actions(self) -> None:
+        self._update_lock_hint()
         self._update_grid_actions()
         self.action_release.setEnabled(not self.renderer.model.players_released)
         has_grid = self.renderer.model.grid is not None
         if not has_grid and self.view.brushing:
             self.stop_brush()
         self.action_brush.setEnabled(has_grid)  # Pinsel nur mit Grid (E-045)
+
+    def _update_lock_hint(self) -> None:
+        """Gesperrte Szene (E-042): Knopf "Szene zeigen" hervorheben. Deckt der DM dabei
+        Fog auf, erinnert die Statuszeile daran, dass die Spieler noch nichts sehen."""
+        model = self.renderer.model
+        locked = not model.players_released
+        button = (
+            self.toolbar.widgetForAction(self.action_release) if hasattr(self, "toolbar") else None
+        )
+        if button is not None:
+            button.setStyleSheet(LOCKED_STYLE if locked else "")
+        fog_state = (id(model), model.fog.version)
+        previous = getattr(self, "_seen_fog_state", None)
+        self._seen_fog_state = fog_state
+        if (
+            locked
+            and previous is not None
+            and previous[0] == fog_state[0]
+            and previous[1] != fog_state[1]
+            and not model.fog.all_covered
+        ):
+            self.statusBar().showMessage(LOCKED_HINT, 8000)
 
     def release_scene(self) -> None:
         """Szene zeigen: Spieler sehen ab jetzt den Stand der Szene (E-042)."""
