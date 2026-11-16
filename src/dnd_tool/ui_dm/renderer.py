@@ -6,7 +6,7 @@ import html
 from collections.abc import Callable
 
 import numpy as np
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QBrush, QColor, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
 from dnd_tool.core.grid import Grid, grid_lines
 from dnd_tool.core.scene import Scene, Token
 from dnd_tool.ui_common.images import TokenImageCache
+
+# Dauer des Gleitens ins eingerastete Feld (Nachtrag T5, Wunsch Emil)
+GLIDE_MS = 150
 
 Z_MAP = 0
 Z_GRID = 5
@@ -188,6 +191,8 @@ class DmRenderer:
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
         # (Wunsch Emil). Eingerastet wird erst beim Loslassen (T5).
         self.dragging = False
+        self._glide: QVariantAnimation | None = None
+        self._glide_targets: list = []
         model.subscribe(self.sync)
         self.sync()
 
@@ -246,10 +251,13 @@ class DmRenderer:
         return self.images.pixmap(token.image_sha256, data, diameter, token.color)
 
     def drag_started(self) -> None:
+        # Greifen während des Gleitens: Gleiten endet an der aktuellen Stelle
+        self.stop_glide()
         self.dragging = True
 
     def drag_finished(self) -> None:
-        """Alle gezogenen Tokens einrasten und ans Modell melden."""
+        """Alle gezogenen Tokens einrasten und ans Modell melden. Mit Grid gleiten sie
+        in GLIDE_MS ins Feld (Nachtrag T5)."""
         if not self.dragging:
             return
         self.dragging = False
@@ -260,10 +268,64 @@ class DmRenderer:
             for i in self.scene.selectedItems()
             if isinstance(i, DmTokenItem)
         ]
+        glides = []
         for token_id, x, y in drops:
-            self.model.place_token(token_id, x, y)
+            token = self.model.tokens[token_id]
+            target = self.model.snapped(x, y, token.size_cells)
+            if target == (x, y):
+                self.model.place_token(token_id, x, y)
+            else:
+                glides.append((token_id, (x, y), target))
+        if glides:
+            self._start_glide(glides)
         # Grafik auf die Modellposition zurücksetzen, auch wenn sich dort nichts änderte
         self.sync()
+
+    # --- Gleiten (Nachtrag T5) ---
+
+    @property
+    def gliding(self) -> bool:
+        return self._glide is not None
+
+    def _start_glide(self, glides: list) -> None:
+        self.stop_glide()
+        self._glide_targets = glides
+        animation = QVariantAnimation()
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setDuration(GLIDE_MS)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(self._glide_step)
+        animation.finished.connect(self.finish_glide)
+        self._glide = animation
+        animation.start()
+
+    def _glide_step(self, progress: float) -> None:
+        # Zwischenpositionen laufen über das Modell, wie beim Ziehen: Die Spieler sehen
+        # das Gleiten über project(), kein zweiter Datenweg
+        for token_id, (x0, y0), (x1, y1) in self._glide_targets:
+            if token_id in self.model.tokens:
+                p = float(progress)
+                self.model.move_token(token_id, x0 + (x1 - x0) * p, y0 + (y1 - y0) * p)
+
+    def finish_glide(self) -> None:
+        """Gleiten sofort beenden, alle Tokens exakt ins Zielfeld (z. B. vor dem Speichern)."""
+        if self._glide is None:
+            return
+        animation, self._glide = self._glide, None
+        animation.stop()
+        for token_id, _, (x1, y1) in self._glide_targets:
+            if token_id in self.model.tokens:
+                self.model.move_token(token_id, x1, y1)
+        self._glide_targets = []
+
+    def stop_glide(self) -> None:
+        """Gleiten an der aktuellen Stelle anhalten (Token wird neu gegriffen)."""
+        if self._glide is None:
+            return
+        animation, self._glide = self._glide, None
+        animation.stop()
+        self._glide_targets = []
 
     def _draw_fog(self) -> None:
         """Zugedeckte Maskenpunkte halbtransparent schwarz, aufgedeckte durchsichtig."""

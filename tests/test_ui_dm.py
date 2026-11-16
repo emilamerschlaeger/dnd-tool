@@ -16,7 +16,12 @@ from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem  # noqa: E402
 from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
 from dnd_tool.storage.maps import find_first_map  # noqa: E402
-from dnd_tool.ui_dm.renderer import DM_FOG_ALPHA, HIDDEN_OPACITY, DmRenderer  # noqa: E402
+from dnd_tool.ui_dm.renderer import (  # noqa: E402
+    DM_FOG_ALPHA,
+    GLIDE_MS,
+    HIDDEN_OPACITY,
+    DmRenderer,
+)
 from dnd_tool.ui_dm.window import UnsavedChoice  # noqa: E402
 
 SECRET = "GEHEIM"
@@ -719,6 +724,7 @@ def drag(view, start, end, steps=5):
         positions.append(p)
     QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=b)
     QApplication.processEvents()
+    QTest.qWait(GLIDE_MS + 150)  # Gleiten ins Feld abwarten (Nachtrag T5)
 
 
 @pytest.fixture
@@ -774,6 +780,7 @@ def test_players_see_token_move_during_drag(snap_app):
     mid = snap_app.player_renderer.items["red"].pos()
     assert mid.x() == pytest.approx(180, abs=2) and mid.y() == pytest.approx(140, abs=2)
     QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=p.toPoint())
+    QTest.qWait(GLIDE_MS + 150)  # Gleiten ins Feld abwarten (Nachtrag T5)
     end = snap_app.player_renderer.items["red"].pos()
     assert (end.x(), end.y()) == (175, 125)
 

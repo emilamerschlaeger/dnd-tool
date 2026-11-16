@@ -747,3 +747,11 @@ Alternative: Notizen getrennt vom Token in einer eigenen DM-Tabelle (Token-ID zu
 - DM-Fenster: Rechtsklick "Notiz bearbeiten …" mit `NotesDialog` (Zähler, OK gesperrt bei zu langem Text, Zählung wie im Modell, Eltern-Fenster DM-Fenster). Gelber Punkt im Kreis, nimmt keine Mausklicks an. Tooltip maskiert, höchstens 200 Zeichen. Keine Tooltips im Pinsel- und Kalibriermodus
 - Tests: `tests/test_notes.py` (23 neu), Kennwort-Tests über Sichtbar-Schalten, Duplizieren, Speichern und Laden. Zwei eigene Testfehler beim Bau behoben (Menü-Ersatz griff nicht, Zählung im HTML-Rahmen). 498 Tests grün, ruff ohne Fehler
 - Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 5 bestanden, Commits freigegeben
+
+## Aktueller Stand (2026-11-16, Einheit 13 Gleiten beim Einrasten)
+- Freigaben Emil im Chat: Commits 12a (4a4d760) und 12b (133c49a), Einheit 13
+- Umgesetzt in `ui_dm/renderer.py`: Beim Loslassen gleiten Tokens in `GLIDE_MS = 150` ms mit Abbremsung ins eingerastete Feld (`QVariantAnimation`), mehrere markierte gemeinsam. Zwischenpositionen laufen über das Modell wie beim Ziehen, die Spieler sehen das Gleiten über `project()`, kein zweiter Datenweg. Zum Schluss exakt die Zielposition. Greifen während des Gleitens hält an der aktuellen Stelle an. Ohne Grid oder bereits im Feld kein Gleiten
+- Speichern und Autosave beenden ein laufendes Gleiten vorher (`finish_glide()`), gespeichert wird nur die Endposition
+- Bestehende Ziehtests warten jetzt das Gleiten ab (geplante Verhaltensänderung, Erwartungen unverändert). Neue Tests `tests/test_glide.py` (9): exakte Endposition, Zwischenpositionen bei den Spielern, Speichern und Autosave während des Gleitens, Greifen, mehrere Tokens, kein Gleiten ohne Grid, verstecktes Token bleibt unsichtbar, Löschen während des Gleitens. 507 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Dauer 0,15 s passt. Commit freigegeben

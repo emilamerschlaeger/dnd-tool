@@ -189,6 +189,7 @@ class App:
     def autosave_tick(self) -> None:
         """Schreibt nur, wenn sich seit dem letzten Autosave etwas geändert hat.
         Fehler erscheinen in der Statuszeile, nie als Dialog mitten im Spiel."""
+        self.dm_renderer.finish_glide()  # nur Endpositionen speichern (Nachtrag T5)
         scene = self.scene
         if not scene.has_unsaved_changes or scene.revision == self._autosaved_revision:
             return
@@ -209,6 +210,7 @@ class App:
     # --- Speichern (K7) ---
 
     def _write(self, name: str) -> bool:
+        self.dm_renderer.finish_glide()  # nur Endpositionen speichern (Nachtrag T5)
         try:
             save_scene(self.scene, self.map_path, scene_file(self.scenes_dir, name), self.base_dir)
         except ValueError as error:
