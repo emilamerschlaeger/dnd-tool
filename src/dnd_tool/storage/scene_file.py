@@ -61,6 +61,10 @@ SCENE_NOT_SAVED = {
     "revision",
     "saved_revision",
     "images",  # Bilddaten liegen als eigene Dateien vor, gespeichert wird der Verweis
+    "_fog_undo",  # Fog-Verlauf (F7) gilt nur bis zum Schließen
+    "_fog_redo",
+    "_fog_pending",
+    "_stroke_open",
 }
 
 REPLACE_ATTEMPTS = 5
@@ -314,6 +318,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
     scene.set_next_token_number(_require(data, "next_token_number", int, ""))
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
+    scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
     scene.mark_saved()
     return LoadedScene(
         scene=scene,

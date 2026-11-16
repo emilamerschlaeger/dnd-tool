@@ -41,8 +41,10 @@ ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
 BRUSH_SIZES: dict[float, str] = {0.5: "½ Feld", 1.0: "1 Feld", 2.0: "2 Felder", 4.0: "4 Felder"}
 BRUSH_HINT = "Fog-Pinsel aktiv: Ziehen deckt auf, Shift deckt zu, Esc beendet."
 
-# Pinsel-Rückruf: (x, y, zudecken, Strichbeginn)
-StrokeCallback = Callable[[float, float, bool, bool], None]
+# Pinsel-Rückruf: (x, y, zudecken, Strichbeginn, Achsensperre mit Strg)
+StrokeCallback = Callable[[float, float, bool, bool, bool], None]
+# Mausweg in Bildschirmpixeln, nach dem die Achse der Strg-Sperre feststeht
+AXIS_LOCK_DISTANCE_PX = 10
 
 
 class DmView(CameraView):
@@ -64,6 +66,7 @@ class DmView(CameraView):
         self._on_stroke: StrokeCallback | None = None
         self._on_hover: Callable[[float, float, bool], None] | None = None
         self._on_brush_cancel: Callable[[], None] | None = None
+        self._on_stroke_end: Callable[[], None] | None = None
         self._stroking = False
 
     # --- Punktwahl (z. B. Grid-Kalibrierung, K3) ---
@@ -125,6 +128,10 @@ class DmView(CameraView):
     def _cover(event) -> bool:
         return bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
 
+    @staticmethod
+    def _axis_lock(event) -> bool:
+        return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
         if self._on_pick is not None and event.button() == Qt.MouseButton.LeftButton:
             point = self.mapToScene(event.position().toPoint())
@@ -134,7 +141,9 @@ class DmView(CameraView):
             if event.button() == Qt.MouseButton.LeftButton:
                 point = self.mapToScene(event.position().toPoint())
                 self._stroking = True
-                self._on_stroke(point.x(), point.y(), self._cover(event), True)
+                self._on_stroke(
+                    point.x(), point.y(), self._cover(event), True, self._axis_lock(event)
+                )
             return  # im Pinselmodus keine anderen Mausaktionen
         super().mousePressEvent(event)
 
@@ -144,7 +153,9 @@ class DmView(CameraView):
             if self._on_hover is not None:
                 self._on_hover(point.x(), point.y(), self._cover(event))
             if self._stroking and event.buttons() & Qt.MouseButton.LeftButton:
-                self._on_stroke(point.x(), point.y(), self._cover(event), False)
+                self._on_stroke(
+                    point.x(), point.y(), self._cover(event), False, self._axis_lock(event)
+                )
             return
         super().mouseMoveEvent(event)
 
@@ -152,6 +163,8 @@ class DmView(CameraView):
         if self._on_stroke is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self._stroking = False
+                if self._on_stroke_end is not None:
+                    self._on_stroke_end()
             return
         super().mouseReleaseEvent(event)
 
@@ -322,6 +335,17 @@ class DmWindow(QMainWindow):
         self.brush_size_button.setMenu(size_menu)
         self.brush_size_button.setText(f"Pinsel: {BRUSH_SIZES[self.brush_size]}")
         self._last_dab: tuple[float, float] | None = None
+        self._axis_origin: tuple[float, float] | None = None
+        self._axis: str | None = None
+        # Rückgängig und Wiederherstellen für Fog (F7)
+        self.action_undo_fog = QAction("Fog rückgängig", self)
+        self.action_undo_fog.setShortcut(QKeySequence.StandardKey.Undo)
+        self.action_undo_fog.triggered.connect(self.undo_fog)
+        self.action_redo_fog = QAction("Fog wiederherstellen", self)
+        self.action_redo_fog.setShortcut(QKeySequence("Ctrl+Y"))
+        self.action_redo_fog.triggered.connect(self.redo_fog)
+        self.addAction(self.action_undo_fog)
+        self.addAction(self.action_redo_fog)
         for action in (
             self.action_save,
             self.action_save_as,
@@ -419,12 +443,15 @@ class DmWindow(QMainWindow):
             self._corners = []
         self._last_dab = None
         self.view.start_brushing(self._on_brush_stroke, self._on_brush_hover, self.stop_brush)
+        self.view._on_stroke_end = self._on_brush_stroke_end
         self._set_brush_checked(True)
         self.statusBar().showMessage(BRUSH_HINT)
 
     def stop_brush(self) -> None:
         if self.view.brushing:
             self.view.stop_brushing()
+        self.view._on_stroke_end = None
+        self.renderer.model.end_fog_step()
         self.renderer.hide_brush_preview()
         self._last_dab = None
         self._set_brush_checked(False)
@@ -439,11 +466,27 @@ class DmWindow(QMainWindow):
     def _on_brush_hover(self, x: float, y: float, cover: bool) -> None:
         self.renderer.show_brush_preview(x, y, self.brush_radius(), cover)
 
-    def _on_brush_stroke(self, x: float, y: float, cover: bool, start: bool) -> None:
-        """Ein Strichpunkt. Zwischen zwei Punkten wird lückenlos aufgefüllt."""
+    def _on_brush_stroke_end(self) -> None:
+        self.renderer.model.end_fog_step()
+        self._axis_origin = None
+        self._axis = None
+
+    def _on_brush_stroke(
+        self, x: float, y: float, cover: bool, start: bool, axis_lock: bool = False
+    ) -> None:
+        """Ein Strichpunkt. Zwischen zwei Punkten wird lückenlos aufgefüllt.
+
+        Ein ganzer Strich ist ein Schritt für Rückgängig (F7). Mit Strg wird der Strich
+        auf waagerecht oder senkrecht gesperrt (Nachtrag F1).
+        """
         radius = self.brush_radius()
         if radius <= 0:
             return
+        if start:
+            self.renderer.model.begin_fog_step()
+            self._axis_origin = (x, y)
+            self._axis = None
+        x, y = self._apply_axis_lock(x, y, axis_lock)
         points = [(x, y)]
         if not start and self._last_dab is not None:
             lx, ly = self._last_dab
@@ -456,6 +499,35 @@ class DmWindow(QMainWindow):
         self.renderer.model.paint_circles(points, radius, reveal=not cover)
         self._last_dab = (x, y)
         self.renderer.show_brush_preview(x, y, radius, cover)
+
+    def _apply_axis_lock(self, x: float, y: float, axis_lock: bool) -> tuple[float, float]:
+        """Strg-Sperre: Achse nach AXIS_LOCK_DISTANCE_PX Mausweg festlegen, die andere
+        Koordinate bleibt die des Punkts, an dem die Sperre begann."""
+        if not axis_lock:
+            self._axis_origin = None
+            self._axis = None
+            return (x, y)
+        if self._axis_origin is None:
+            self._axis_origin = self._last_dab or (x, y)
+        ox, oy = self._axis_origin
+        if self._axis is None:
+            threshold = AXIS_LOCK_DISTANCE_PX / max(self.view.zoom(), 1e-6)
+            if max(abs(x - ox), abs(y - oy)) < threshold:
+                return (ox, oy)  # Richtung noch offen
+            self._axis = "x" if abs(x - ox) >= abs(y - oy) else "y"
+        return (x, oy) if self._axis == "x" else (ox, y)
+
+    # --- Rückgängig für Fog (F7) ---
+
+    def undo_fog(self) -> None:
+        if self.renderer.model.undo_fog():
+            self.statusBar().showMessage(
+                "Fog: Schritt zurückgenommen (Strg+Y stellt wieder her).", 4000
+            )
+
+    def redo_fog(self) -> None:
+        if self.renderer.model.redo_fog():
+            self.statusBar().showMessage("Fog: Schritt wiederhergestellt.", 4000)
 
     # --- Grid-Kalibrierung (K3) ---
 

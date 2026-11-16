@@ -696,3 +696,13 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Tests angepasst (Sichtbarkeit der Kopie, Randfarbe) und ergänzt (Kopie eines sichtbaren Tokens bleibt versteckt, beide Bildecken sichtbar). 453 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-16): bestanden, Commit freigegeben. Wunsch: Bild im Kreis etwas größer, ohne die Vorgaben zu verletzen (Rückfrage im Chat)
+
+## Aktueller Stand (2026-11-16, Einheit 11 umgesetzt)
+- Freigaben Emil im Chat: Commit b7a2f19, Detailplan Einheit 11, durchsichtige Ränder bei Token-Bildern abschneiden
+- F7: Fog-Verlauf in `Scene` (bis 20 Schritte, `FOG_UNDO_STEPS`). Ein ganzer Pinselstrich ist ein Schritt (`begin_fog_step()` / `end_fog_step()`, Stand wird erst bei der ersten echten Änderung gesichert). "Alles aufdecken" und "Alles zudecken" je ein Schritt. Strg+Z nimmt zurück, Strg+Y stellt wieder her, ein neuer Schritt leert das Wiederherstellen. Tokens und Grid unberührt. Verlauf nicht gespeichert (Vollständigkeitslisten ergänzt), neue Szene und Laden beginnen leer
+- Befund beim Bau: Laden deckt den Fog intern auf. Ohne `clear_fog_history()` hätte Strg+Z direkt nach dem Laden alles zugedeckt. Abgefangen und getestet
+- Nachtrag F1: Strg beim Pinsel sperrt den Strich. Richtung steht nach 10 Bildschirmpixeln fest (größere Komponente), die andere Koordinate bleibt die des Punkts, an dem die Sperre begann. Strg loslassen gibt den Strich frei
+- Token-Bilder: `trim_transparent()` schneidet völlig durchsichtige Ränder ab, bevor das Motiv in den Kreis eingepasst wird. Voll deckende Bilder bleiben unverändert
+- Tests: `tests/test_fog_undo.py` (21 neu), unter anderem echte Mausereignisse mit Strg, Spieler sehen den zurückgenommenen Stand, 20 Schritte, Verlauf nach Laden und Kartenwechsel leer. 474 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-16): bestanden. Beobachtung: Nach Pinselstrichen, Alles aufdecken und Strg+Z bleiben die gepinselten Teile offen. Das ist korrektes Verhalten (Strg+Z stellt den Stand vor Alles aufdecken her), meine Checkfrage war missverständlich formuliert. Abfrage beim Öffnen einer Karte (Nachtrag K7) ist Einheit 14, noch nicht gebaut, bleibt in der Reihenfolge. Commit freigegeben

@@ -84,6 +84,10 @@ def _ring_offsets(ring: int) -> list[tuple[int, int]]:
     return sorted(offsets, key=priority)
 
 
+# Rückgängig für Fog (F7, E-046): so viele Schritte werden behalten
+FOG_UNDO_STEPS = 20
+
+
 # Auflösung der Fog-Maske: ein Maskenpunkt deckt MASK_SCALE × MASK_SCALE Kartenpixel (E-044)
 MASK_SCALE = 4
 
@@ -220,6 +224,11 @@ class Scene:
         # Änderungszähler für "ungespeicherte Änderungen" (Prüfung H2) und Autosave (6b)
         self.revision = 0
         self.saved_revision = 0
+        # Fog-Verlauf (F7): Masken vor jedem Schritt. Nicht gespeichert, gilt pro Szene.
+        self._fog_undo: list[np.ndarray] = []
+        self._fog_redo: list[np.ndarray] = []
+        self._fog_pending: np.ndarray | None = None
+        self._stroke_open = False
 
     # --- Benachrichtigung ---
 
@@ -460,13 +469,73 @@ class Scene:
 
     # --- Fog ---
 
-    def cover_all(self) -> None:
-        if self.fog._set(True):
+    # --- Fog-Verlauf (F7) ---
+
+    def begin_fog_step(self) -> None:
+        """Beginn eines Fog-Schritts (z. B. Pinselstrich). Der Stand davor wird erst
+        gesichert, wenn sich im Schritt wirklich etwas ändert."""
+        self._fog_pending = self.fog.mask_copy()
+        self._stroke_open = True
+
+    def end_fog_step(self) -> None:
+        self._fog_pending = None
+        self._stroke_open = False
+
+    def clear_fog_history(self) -> None:
+        """Verlauf leeren, z. B. nach dem Laden: Der geladene Stand ist der Anfang."""
+        self._fog_undo.clear()
+        self._fog_redo.clear()
+        self._fog_pending = None
+        self._stroke_open = False
+
+    def _record_fog_step(self, before: np.ndarray) -> None:
+        self._fog_undo.append(before)
+        del self._fog_undo[:-FOG_UNDO_STEPS]
+        self._fog_redo.clear()
+
+    def _fog_change(self, change) -> None:
+        """Führt eine Fog-Änderung aus und legt sie im Verlauf ab."""
+        before = self._fog_pending if self._fog_pending is not None else self.fog.mask_copy()
+        if change():
+            self._fog_pending = None  # ein Strich = ein Schritt
+            self._record_fog_step(before)
             self._changed()
 
+    @property
+    def can_undo_fog(self) -> bool:
+        return bool(self._fog_undo)
+
+    @property
+    def can_redo_fog(self) -> bool:
+        return bool(self._fog_redo)
+
+    def undo_fog(self) -> bool:
+        if not self._fog_undo:
+            return False
+        self._fog_redo.append(self.fog.mask_copy())
+        self.fog.set_mask(self._fog_undo.pop())
+        self._fog_pending = None
+        self._stroke_open = False
+        self._changed()
+        return True
+
+    def redo_fog(self) -> bool:
+        if not self._fog_redo:
+            return False
+        self._fog_undo.append(self.fog.mask_copy())
+        self.fog.set_mask(self._fog_redo.pop())
+        self._fog_pending = None
+        self._stroke_open = False
+        self._changed()
+        return True
+
+    # --- Fog ---
+
+    def cover_all(self) -> None:
+        self._fog_change(lambda: self.fog._set(True))
+
     def reveal_all(self) -> None:
-        if self.fog._set(False):
-            self._changed()
+        self._fog_change(lambda: self.fog._set(False))
 
     def reveal_circle(self, x: float, y: float, radius: float) -> None:
         """Fog-Pinsel aufdecken (F1)."""
@@ -474,9 +543,13 @@ class Scene:
             self._changed()
 
     def paint_circles(self, points: list[tuple[float, float]], radius: float, reveal: bool) -> None:
-        """Fog-Pinsel: mehrere Tupfer als eine Änderung (F1)."""
-        if self.fog.paint_circles(points, radius, reveal):
-            self._changed()
+        """Fog-Pinsel: mehrere Tupfer als eine Änderung (F1). Innerhalb eines mit
+        ``begin_fog_step`` begonnenen Strichs entsteht nur ein Schritt im Verlauf."""
+        if self._fog_pending is None and self._stroke_open:
+            if self.fog.paint_circles(points, radius, reveal):
+                self._changed()
+            return
+        self._fog_change(lambda: self.fog.paint_circles(points, radius, reveal))
 
     def cover_circle(self, x: float, y: float, radius: float) -> None:
         """Fog-Pinsel zudecken (F1)."""

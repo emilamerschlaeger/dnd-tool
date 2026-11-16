@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 
@@ -30,6 +31,26 @@ def decode_image(data: bytes, max_side: int = MAX_DECODED_SIDE) -> QImage | None
     image = reader.read()
     buffer.close()
     return None if image.isNull() else image
+
+
+def trim_transparent(image: QImage) -> QImage:
+    """Schneidet völlig durchsichtige Ränder ab, damit das sichtbare Motiv im Kreis
+    größer erscheint (Wunsch Emil, 2026-11-16). Voll deckende Bilder bleiben gleich."""
+    if not image.hasAlphaChannel():
+        return image
+    argb = image.convertToFormat(QImage.Format.Format_ARGB32)
+    pixels = np.frombuffer(argb.constBits(), dtype=np.uint32).reshape(
+        argb.height(), argb.bytesPerLine() // 4
+    )[:, : argb.width()]
+    visible = (pixels >> 24) > 0
+    if not visible.any():
+        return image
+    rows = np.nonzero(visible.any(axis=1))[0]
+    cols = np.nonzero(visible.any(axis=0))[0]
+    x0, x1, y0, y1 = int(cols[0]), int(cols[-1]), int(rows[0]), int(rows[-1])
+    if (x0, y0, x1, y1) == (0, 0, image.width() - 1, image.height() - 1):
+        return image
+    return argb.copy(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
 
 
 def round_pixmap(image: QImage, diameter: int, background: str | None = None) -> QPixmap:
@@ -77,7 +98,8 @@ class TokenImageCache:
     ) -> QPixmap | None:
         """Rundes Bild oder None, wenn die Daten kein Bild sind (Farbkreis, Prüfung M1)."""
         if image_id not in self._decoded:
-            self._decoded[image_id] = decode_image(data)
+            decoded = decode_image(data)
+            self._decoded[image_id] = None if decoded is None else trim_transparent(decoded)
             self.decodes += 1
         image = self._decoded[image_id]
         if image is None:
