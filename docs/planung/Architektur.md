@@ -156,3 +156,11 @@ Grundlage: E-050, E-051, Nachträge B2 und B1 in [[Features und Integrationen]].
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-16): Anzeige-Profile (B3) nach der ersten Prüfung
+Grundlage: E-053, E-054. Präzisiert den Abschnitt "Anzeige-Einstellungen des Spielerfensters (B3)" und den Nachtrag "Spielersicht, ui_common und Fog-Grundsätze". Ältere Texte bleiben stehen, bei Widerspruch gilt dieser Nachtrag.
+- Werte als `DisplaySettings` in `core/display.py` (ohne Qt, ohne Importe aus `dnd_tool`), gespeichert von `storage` in `einstellungen/anzeige.json`. `ui_player` bekommt die Werte als eigenen Wertetyp über `app.py`, die Import-Regel E-039 bleibt unverändert.
+- Fog-Farbe: Zugedeckte Pixel, Fog-Fläche und Fensterhintergrund der Spieler haben genau die Fog-Farbe. "Schwarz" in E-040 und E-042 heißt damit "Fog-Farbe".
+- Helligkeit und Kontrast wirken nur auf das Kartenbild, vor Grid und Schwärzung.
+- Fog-Deckkraft und Beschriftungen entfallen in B3.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)

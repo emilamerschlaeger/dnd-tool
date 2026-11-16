@@ -224,3 +224,13 @@ Anlass: Belegung der Kürzel, Antworten Emil im Chat (2026-11-16). Belegung im P
 - T6 (Ergänzung): Kürzel N, nur bei genau einem markierten Token.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
+## Nachtrag (Claude, 2026-11-16): B3 Anzeige-Profile nach der ersten Prüfung
+Anlass: Prüfung des Plans zu Einheit 17, Entscheidungen Emil im Chat (E-053, E-054). Ergänzt B3.
+- Werte: Helligkeit und Kontrast der Karte, Fog-Farbe der Spieler (Schwarz, Dunkelgrau, Dunkelblau), Grid der Spieler (Stärke 1 bis 10 % der Feldgröße, Farbe), Token-Größe bei den Spielern, Standard-Zoom (N Felder waagerecht oder ganze Karte). Fog-Deckkraft und Beschriftungen gehören nicht zu B3 (E-040, es gibt keine Beschriftungen).
+- Fog-Farbe einheitlich: Zugedeckte Stellen, Fog-Fläche und Hintergrund des Spielerfensters haben genau die Fog-Farbe. Eine gesperrte Szene ist ein einfarbiges Fenster ohne erkennbare Kartenform.
+- Standard-Zoom: gilt beim Start, beim Kartenwechsel, beim Laden und wenn eine Szene zum ersten Mal ein Grid bekommt, nicht beim Neu-Kalibrieren. Ohne Grid ganze Karte.
+- Der Knopf im DM-Fenster zeigt das aktive Profil ("Anzeige: Beamer …").
+- Akzeptanz (Ergänzung): Profilwechsel ändert Helligkeit, Kontrast, Fog-Farbe, Grid und Token-Größe sofort. Der Standard-Zoom wirkt erst beim nächsten Start, Kartenwechsel oder Laden. Zugedeckte Stellen zeigen bei jeder Einstellung nur die Fog-Farbe. Abbrechen im Dialog stellt den vorherigen Stand her.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)

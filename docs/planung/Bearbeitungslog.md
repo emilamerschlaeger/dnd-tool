@@ -1015,3 +1015,58 @@ Rückfragen an Emil (vor der Prüfung):
 4. Fog-Farbe: Auswahl Schwarz, Dunkelgrau, Dunkelblau (Vorschlag), oder nur Schwarz?
 5. Kürzel für "Anzeige …": keins (Vorschlag), oder z. B. Strg+Umschalt+P?
 - Antworten Emil im Chat (2026-11-16): Rückfragen 1 bis 5 wie vorgeschlagen (Speicherort `einstellungen/anzeige.json` versioniert, feste Profile "Monitor" und "Beamer", Standard-Zoom als Felder waagerecht, Fog-Farbe Schwarz/Dunkelgrau/Dunkelblau, kein Kürzel für "Anzeige …"). Entscheidung in E-053. Nächster Schritt: Prüfung des Plans in frischer Sitzung
+
+## Aktueller Stand (2026-11-16, Plan Einheit 17 überarbeitet, zweite Prüfung)
+- Erste Prüfung in frischer Sitzung (Befunde H1 bis H3, M1 bis M8, N1 bis N5), Bewertung im Chat. Fehler im Plan von Claude: Standard-Zoom wäre von `fit_maps` sofort überschrieben worden (H1), Fog-Test hätte Kontrast unter 100 % nicht erkannt (H2)
+- Entscheidungen Emil im Chat (2026-11-16): H3 Variante a (alles in Fog-Farbe), Standard-Zoom auch nach der ersten Kalibrierung, aktives Profil im DM-Fenster anzeigen. E-054, Nachtrag B3 in [[Features und Integrationen]], Nachtrag in [[Architektur]]
+
+Überarbeiteter Plan (ersetzt den Plan-Abschnitt "Plan Einheit 17: Anzeige-Profile" vom 2026-11-16):
+
+Werte und Grenzen:
+- Helligkeit b von −50 bis +50 %, Kontrast c von 50 bis 200 %. Formel pro Farbkanal (0 bis 255): v' = clip((v/255 − 0,5) · c + 0,5 + b) · 255. Gilt nur für das Kartenbild, nicht für Grid, Tokens und Fog
+- Fog-Farbe Schwarz, Dunkelgrau, Dunkelblau (E-053), voll deckend
+- Grid der Spieler: Stärke 1 bis 10 % der Feldgröße (Standard 2 %), Farbe aus kleiner Auswahl
+- Token-Größe nur bei den Spielern 50 bis 200 %, um die Mitte
+- Standard-Zoom: N Felder waagerecht (5 bis 60) oder "ganze Karte"
+
+Module:
+- `core/display.py` (neu, ohne Qt, importiert nichts aus `dnd_tool`): `DisplaySettings` mit Grenzen, Standardwerten und `clamped()`. Nur `storage`, `ui_dm` und `app.py` nutzen es
+- `ui_player/display.py` (neu): eigener kleiner Wertetyp `PlayerDisplay` (Zahlen und Farbtexte). `app.py` überträgt die Werte. Die Import-Regel E-039 bleibt unverändert (Befund M5)
+- `storage/display_profiles.py` (neu): Datei `einstellungen/anzeige.json` mit Formatversion, Profile "Monitor" und "Beamer", aktives Profil. Schreiben über `atomic_write_text`. Ungültige Einzelwerte auf die Grenzen, unbekanntes aktives Profil wird "Monitor". Kaputte Datei: Standardwerte, Warnung, Datei bleibt unangetastet, bis der DM im Dialog OK drückt (M7)
+- `ui_player/renderer.py`:
+  - Helligkeit und Kontrast als Umrechnungstabelle (numpy) auf die Kachelkopie in `_render_tile`, vor Grid und Schwärzung. Keine volle Bildkopie (M1)
+  - Zugedeckte Pixel, `FogItem` und Hintergrund des Spielerfensters haben exakt die Fog-Farbe (H3, E-054). Doppelte Sicherung bleibt: gesperrt oder ganz zugedeckt heißt Fog-Fläche sichtbar und alle Kacheln aus
+  - `_dirty_tiles` vergleicht zusätzlich den Anzeige-Stand der Kacheln (Helligkeit, Kontrast, Fog-Farbe, Grid). Token-Größe rechnet keine Kacheln neu (M2)
+  - Grid-Zeichenrand aus der Linienstärke statt fest 10 Kartenpixel (M3)
+  - Renderer merkt sich den letzten Snapshot, Token-Größe wirkt sofort. Beim Größenwechsel verwirft der Bildcache alte Durchmesser (M4)
+  - Neuer Spieler-Renderer bei Kartenwechsel und Laden bekommt die Einstellungen beim Anlegen (M6)
+- `ui_common/camera_view.py`: Hintergrundfarbe setzbar (nur eine Farbe, kein Modelltyp, E-038)
+- `core/camera.py`: `show_default(cells)`: Zielbereich N Felder breit und ein Feld hoch, mittig auf der Karte. `visible_region` ergänzt die Höhe passend zum Spielerfenster, sichtbar sind also genau N Felder waagerecht (H1)
+- `app.py`: `fit_maps` passt das DM-Fenster ein und setzt die Spieler auf den Standard-Zoom (mit Grid) oder die ganze Karte (ohne Grid, oder Einstellung "ganze Karte"). Gilt beim Start, Kartenwechsel und Laden. Bekommt eine Szene zum ersten Mal ein Grid (vorher keins), gilt der Standard-Zoom ebenfalls, beim Neu-Kalibrieren nicht (Entscheidung Emil)
+- `ui_dm`: Knopf "Anzeige: Monitor …" bzw. "Anzeige: Beamer …" zeigt das aktive Profil (N3, Entscheidung Emil) und öffnet den Dialog. Dialog modal am DM-Fenster: Profilauswahl, Regler, "Standard", OK und Abbrechen. Änderungen wirken sofort (gebündelt 150 ms). Abbrechen und Schließkreuz stoppen den Timer und stellen Werte und aktives Profil wieder her. Gespeichert wird nur bei OK (M6)
+
+Informationsschutz:
+- Profile tragen keine Szeneninhalte. Snapshot, feste Feldliste und Bestandsliste der Spieler-Szene unverändert
+- Gesperrte Szene: ganzes Spielerfenster einfarbig in Fog-Farbe, keine Kartenform erkennbar (E-042 mit E-054)
+- Zugedeckte Pixel sind bei jeder Einstellung exakt die Fog-Farbe
+
+Tests:
+- `core/display`: Grenzen, Standardwerte, `clamped()`, keine Importe aus `dnd_tool`
+- `storage`: Speichern und Laden, Neustart behält Werte und aktives Profil, kaputte Datei bleibt unverändert, Einzelwerte auf Grenzen, unbekanntes Profil wird "Monitor", Formatversion. Nur in `tmp_path`
+- Fog: Magenta-Karte, alle vier Ecken (Helligkeit und Kontrast je Minimum und Maximum) mit allen drei Fog-Farben: zugedeckte Pixel exakt Fog-Farbe, kein Magenta im Zugedeckten (H2)
+- Gesperrte Szene und ganz zugedeckt mit Dunkelblau: Fog-Fläche, Hintergrund und Rand gleiche Farbe, keine Kachel sichtbar, auch nach Profilwechsel (H3)
+- Grid: Stärke und Farbe im Bild, Helligkeit und Kontrast ändern die Grid-Farbe nicht (N5), Nahttest mit 10 % Stärke (M3)
+- Tokens: Durchmesser skaliert sofort ohne neuen Snapshot, Mitte bleibt, Bildcache ohne alte Durchmesser, Token mit 200 % am Fogrand bleibt nach Mittelpunkt gefiltert (N2)
+- Teil-Neuberechnung: Anzeige-Änderung rechnet alle Kacheln neu, Token-Größe keine
+- Kamera: Standard-Zoom zeigt genau N Felder waagerecht beim Start, Kartenwechsel und Laden, ohne Grid ganze Karte, erste Kalibrierung ja, Neu-Kalibrieren nein
+- Dialog: sofortige Wirkung, Abbrechen und Schließkreuz stellen zurück (auch das Profil, Timer gestoppt), OK speichert, Knopf zeigt das aktive Profil. Kartenwechsel und Laden behalten das Profil
+- Leistung: volle Neuberechnung auf einer Karte 4950 × 6750 (Messkarte wie in Einheit 9a, synthetisch erzeugt). Grenzwert vorher festgelegt: höchstens 600 ms. Liegt die Messung darüber, Meldung an Emil statt stiller Anpassung
+- Gegenprobe: (1) Helligkeit und Kontrast nach der Schwärzung, getestet mit Kontrast 50 % und Dunkelblau, (2) FogItem fest schwarz, (3) Anzeige-Stand nicht in `_dirty_tiles`. Alle drei müssen anschlagen
+
+Doku: Nachtrag B3 (Akzeptanz Standard-Zoom und Profilanzeige), Nachtrag [[Architektur]] (Fog-Farbe einheitlich, Fog-Deckkraft und Beschriftungen entfallen in B3), Kommentar "reines Schwarz" in `ui_player/renderer.py` anpassen (N4).
+
+Größtes Risiko: Fog-Farbe und Kontrast an der Schwärzung (H2, H3). Ein Fehler zeigt den Spielern sofort zugedeckte Inhalte oder die Kartenform. Gegenmaßnahme: Tests über alle Ecken und Farben, drei Gegenproben.
+Alternative: Fog-Farbe in dieser Einheit nur Schwarz (Variante b), Dunkelgrau und Dunkelblau später. Verworfen durch Entscheidung Emil.
+
+- Wartet auf Emil: Haken an Nachtrag B3 und Nachtrag Architektur, Commit, zweite Prüfung in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-16): Nachtrag B3 und Nachtrag Architektur stimmen, Commit des überarbeiteten Plans freigegeben. Offen: zweite Prüfung in frischer Sitzung
