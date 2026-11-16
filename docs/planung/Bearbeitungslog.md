@@ -656,3 +656,14 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Hinweis: offscreen gemessen, ohne Zeichnen am echten Bildschirm. Belastbar ist erst die Probesession (9b)
 - Wartet auf Emil: Commit, Probesession 9b
 - Commit freigegeben (Emil im Chat, 2026-11-15). Emil meldet sich nach der Probesession (9b, Checkliste im Chat)
+
+## Aktueller Stand (2026-11-16, Probesession 9b und Korrektur der Kachelnähte)
+- Bericht Emil im Chat nach der Probesession: (1) Einrasten mit Übergang statt sprunghaft, (2) Tokens kopieren, (3) Linienartefakte bei manchen Zoomstufen auch im Fenstermodus, (4) Strg beim Pinsel soll die Bewegung auf rein waagerecht oder senkrecht sperren, (5) bei Token-Bildern sollen durchsichtige Stellen die Token-Farbe zeigen. Laut Emil ist nur (3) ein Fehler, der Rest Optimierungen
+- Rückfrage Claude: Lief die Session sonst 3 Stunden stabil und ohne DM-Info-Leck? Antwort steht aus, davon hängt der Haken M1a ab
+- Fehler (3) aufgeklärt: Nähte an den Kachelgrenzen des Spielerbilds. Bei geglättetem Zoom liegen die Kachelränder auf Bruchteilen von Bildschirmpixeln, der schwarze Hintergrund scheint als Linie durch. Die Vermutung "drahtlose Anzeige" (Abschnitte vom 2026-11-15) war falsch
+- Befund zum eigenen Test: Der erste Nahttest (2026-11-14) renderte auf weißem Hintergrund und suchte dunkle Zeilen. Durchscheinendes Schwarz konnte er so nicht finden. Neu gemessen auf Schwarz: Nähte bei 13 von 49 Zoomstufen (Szene), 10 Zoomstufen im Fenster
+- Behoben: Jede Kachel ragt 4 Kartenpixel in die rechte und untere Nachbarkachel (`TILE_OVERLAP`), mit identischem Inhalt und identischer Schwärzung. Teil-Neuberechnung erfasst auch die Nachbarkachel, wenn sich die Maske im Überlappungsstreifen ändert. Danach 0 Nähte bei allen Zoomstufen
+- Tests: Nahttest auf schwarzem Hintergrund über 49 Zoomstufen, Überlappungsstreifen folgt der Maske. Gegenprobe ohne Überlappung: beide Tests schlagen an. 440 Tests grün, 1 übersprungen (Dauertest)
+- Optimierungen (1), (2), (4), (5) als Vorschläge im Chat, nicht gebaut (Regel: nur Features aus [[Features und Integrationen]])
+- Wartet auf Emil: Antwort zu Stabilität und Leck, Praxischeck der Korrektur, Commit, Entscheidung zu den Vorschlägen
+- Praxischeck Emil im Chat (2026-11-16): keine Linien mehr in Fenstermodus und Vollbild. Commit freigegeben

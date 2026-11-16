@@ -17,6 +17,7 @@ from dnd_tool.core.player_snapshot import project  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
 from dnd_tool.ui_common.camera_view import CameraView  # noqa: E402
 from dnd_tool.ui_player.renderer import (  # noqa: E402
+    TILE_OVERLAP,
     TILE_SIZE,
     FogItem,
     PlayerRenderer,
@@ -419,7 +420,9 @@ def test_original_map_never_in_player_scene(magenta_case):
     for item in r.scene.items():
         if isinstance(item, QGraphicsPixmapItem):
             assert type(item) is PlayerTileItem
-            assert item.pixmap().width() <= TILE_SIZE and item.pixmap().height() <= TILE_SIZE
+            # Kachel plus Überlappungsstreifen, nie das ganze Original
+            limit = TILE_SIZE + TILE_OVERLAP
+            assert item.pixmap().width() <= limit and item.pixmap().height() <= limit
 
 
 def test_grid_lines_not_in_black(app):
@@ -471,3 +474,59 @@ def test_large_map_brush_update_is_fast(app):
     stroke_ms = (time.perf_counter() - start) * 1000 / 20
     print(f"8000 × 8000: komplett {full_ms:.0f} ms, Pinseltupfer {stroke_ms:.1f} ms")
     assert stroke_ms < 60
+
+
+# --- Fehler aus der Probesession (2026-11-16): Linien an Kachelgrenzen ---
+
+
+def test_no_seams_at_tile_borders_on_black_background(app):
+    """Auf SCHWARZEM Hintergrund wie im Fenster rendern. Der erste Nahttest lief auf
+    Weiß und konnte durchscheinendes Schwarz deshalb nicht finden."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainter
+
+    pm = QPixmap(3200, 2000)
+    pm.fill(QColor(200, 200, 200))
+    s = Scene(3200, 2000)
+    s.release_to_players()
+    r = PlayerRenderer(pm)
+    s.subscribe(lambda: r.apply(project(s)))
+    s.reveal_all()
+    bad = []
+    for zoom in np.arange(0.20, 2.0, 0.037):
+        rect = r.scene.sceneRect()
+        image = QImage(
+            int(rect.width() * zoom), int(rect.height() * zoom), QImage.Format.Format_RGB32
+        )
+        image.fill(QColor("black"))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r.scene.render(painter, QRectF(image.rect()), rect)
+        painter.end()
+        arr = np.frombuffer(image.constBits(), dtype=np.uint32).reshape(
+            image.height(), image.bytesPerLine() // 4
+        )[2:-2, 2 : image.width() - 2]
+        lum = ((arr >> 16) & 255) * 0.3 + ((arr >> 8) & 255) * 0.59 + (arr & 255) * 0.11
+        if (lum.mean(axis=1) < 190).any() or (lum.mean(axis=0) < 190).any():
+            bad.append(round(float(zoom), 3))
+    assert bad == [], f"Nähte bei Zoom {bad}"
+
+
+def test_overlap_strip_follows_mask_changes(app):
+    """Ändert sich die Maske im Überlappungsstreifen, muss auch die linke Kachel neu."""
+    pm = QPixmap(1100, 700)
+    pm.fill(QColor(MAGENTA))
+    s = Scene(1100, 700)
+    s.release_to_players()
+    r = PlayerRenderer(pm)
+    s.subscribe(lambda: r.apply(project(s)))
+    s.reveal_all()
+    # Maskenpunkt (128, 50) mit Mittelpunkt (514, 202): erster Punkt rechts der
+    # Kachelgrenze bei x=512, liegt im Überlappungsstreifen der linken Kachel
+    s.cover_circle(514, 202, 1)
+    left = r._tiles[(0, 0)].pixmap().toImage()
+    assert left.width() == TILE_SIZE + 4
+    assert QColor(left.pixel(513, 202)).name() == "#000000"  # Überlappung mitgeschwärzt
+    image = render_scene(r, 1.0)
+    assert not magenta_share(image, 512, 200, 516, 204).any()

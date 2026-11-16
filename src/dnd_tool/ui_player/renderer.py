@@ -32,6 +32,10 @@ Z_TOKENS = 10
 Z_FOG = 100
 
 TILE_SIZE = 512  # Kartenpixel pro Kachel (Prüfung M4), Vielfaches von MASK_SCALE
+# Jede Kachel ragt so viele Kartenpixel in die rechte und untere Nachbarkachel, mit
+# identischem Inhalt. Sonst scheint bei geglättetem Zoom an den Kachelgrenzen der
+# schwarze Hintergrund als Linie durch (Fehler aus der Probesession, 2026-11-16).
+TILE_OVERLAP = 4
 BLACK = 0xFF000000
 
 # Startwerte bis B3 (Anzeige-Profil): Farbe und Stärke relativ zur Zellgröße
@@ -207,8 +211,16 @@ class PlayerRenderer:
         if not diff.any():
             return []
         step = TILE_SIZE // scale
+        overlap = -(-TILE_OVERLAP // scale)  # Maskenpunkte im Überlappungsstreifen
         rows, cols = np.nonzero(diff)
-        return sorted({(int(c) // step, int(r) // step) for r, c in zip(rows, cols, strict=True)})
+        dirty: set[tuple[int, int]] = set()
+        for r, c in zip(rows.tolist(), cols.tolist(), strict=True):
+            # Ein Punkt gehört zu seiner Kachel und, wenn er im Überlappungsstreifen
+            # liegt, auch zur linken bzw. oberen Nachbarkachel
+            txs = {c // step} | ({c // step - 1} if c % step < overlap and c >= step else set())
+            tys = {r // step} | ({r // step - 1} if r % step < overlap and r >= step else set())
+            dirty.update((tx, ty) for tx in txs for ty in tys)
+        return sorted(dirty)
 
     def _render_tile(
         self,
@@ -219,8 +231,8 @@ class PlayerRenderer:
     ) -> None:
         tx, ty = key
         x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
-        w = min(TILE_SIZE, self._width - x0)
-        h = min(TILE_SIZE, self._height - y0)
+        w = min(TILE_SIZE + TILE_OVERLAP, self._width - x0)
+        h = min(TILE_SIZE + TILE_OVERLAP, self._height - y0)
         image = self._source.copy(x0, y0, w, h)
         if grid is not None:
             painter = QPainter(image)
