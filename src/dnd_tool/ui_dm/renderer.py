@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from collections.abc import Callable
 
 import numpy as np
@@ -43,6 +44,36 @@ class DmTokenImageItem(QGraphicsPixmapItem):
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
 
 
+# Tooltip zeigt höchstens so viele Zeichen der Notiz, den Rest der Dialog (Prüfbefund M3)
+NOTES_TOOLTIP_MAX = 200
+NOTES_MARK_COLOR = "#f0c020"
+
+
+def notes_tooltip(notes: str) -> str:
+    """Notiz als Tooltip-Text. Maskiert, damit Qt sie nicht als HTML liest (Befund M2)."""
+    if not notes:
+        return ""
+    short = notes if len(notes) <= NOTES_TOOLTIP_MAX else notes[:NOTES_TOOLTIP_MAX] + " …"
+    return "<p style='white-space:pre-wrap'>" + html.escape(short) + "</p>"
+
+
+class DmNotesMark(QGraphicsEllipseItem):
+    """Kleiner Punkt im Token: Es gibt eine Notiz (T6). Nur im DM-Fenster, nimmt keine
+    Mausklicks an, damit der Rechtsklick das Token-Menü öffnet (Befund N2)."""
+
+    def __init__(self, parent: QGraphicsEllipseItem) -> None:
+        super().__init__(parent)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setBrush(QBrush(QColor(NOTES_MARK_COLOR)))
+
+    def place(self, diameter: float) -> None:
+        r = diameter / 2
+        mark = r * 0.28
+        offset = r * 0.55  # innerhalb des Kreises, oben rechts
+        self.setRect(offset * 0.7071 - mark, -offset * 0.7071 - mark, 2 * mark, 2 * mark)
+        self.setPen(QPen(QColor("black"), max(diameter * 0.015, 0.5)))
+
+
 class DmTokenItem(QGraphicsEllipseItem):
     """Verschiebbares Token. Meldet jede Positionsänderung ans Modell."""
 
@@ -58,6 +89,7 @@ class DmTokenItem(QGraphicsEllipseItem):
         self._on_moved = on_moved
         self._renderer = renderer
         self.image_item: DmTokenImageItem | None = None
+        self.notes_mark: DmNotesMark | None = None
         self.setZValue(Z_TOKENS)
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
@@ -85,6 +117,16 @@ class DmTokenItem(QGraphicsEllipseItem):
             self.image_item.setPos(-r, -r)
             self.setBrush(Qt.BrushStyle.NoBrush)
             self.setPen(QPen(QColor("black"), diameter * 0.03))  # schwarzer Rand wie ohne Bild
+        if token.notes:
+            if self.notes_mark is None:
+                self.notes_mark = DmNotesMark(self)
+            self.notes_mark.place(diameter)
+        elif self.notes_mark is not None:
+            self.notes_mark.setParentItem(None)
+            if self.scene() is not None:
+                self.scene().removeItem(self.notes_mark)
+            self.notes_mark = None
+        self.setToolTip(notes_tooltip(token.notes))
         self.setOpacity(1.0 if token.visible_to_players else HIDDEN_OPACITY)
         self.setPos(token.x, token.y)  # gleiche Position: Qt tut nichts
 

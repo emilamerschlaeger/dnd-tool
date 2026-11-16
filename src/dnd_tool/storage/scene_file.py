@@ -27,7 +27,14 @@ from typing import Any
 import numpy as np
 
 from dnd_tool.core.grid import Grid
-from dnd_tool.core.scene import MASK_SCALE, TOKEN_SIZES, Scene, Token
+from dnd_tool.core.scene import (
+    MASK_SCALE,
+    NOTES_MAX,
+    TOKEN_SIZES,
+    Scene,
+    Token,
+    normalize_notes,
+)
 
 FORMAT_VERSION = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lädt weiter.
 READABLE_VERSIONS = {1, 2}
@@ -44,6 +51,7 @@ TOKEN_SAVED = {
     "size_cells",
     "image_path",
     "image_sha256",
+    "notes",
 }
 TOKEN_NOT_SAVED = {"diameter"}  # Überbleibsel ohne Grid, Tokens gibt es nur mit Grid
 SCENE_SAVED = {
@@ -185,6 +193,8 @@ def _token_to_dict(t: Token, base_dir: Path) -> dict[str, Any]:
         "visible_to_players": t.visible_to_players,
         "size_cells": t.size_cells,
     }
+    if t.notes:  # optionales Feld (T6), Format bleibt 2 (Regel M2)
+        data["notes"] = t.notes
     if t.image_path is not None:  # optionales Feld, Format bleibt 2 (Regel M2)
         data["image"] = {
             "path": map_reference(Path(t.image_path), base_dir),
@@ -301,6 +311,16 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         if not token_id or token_id in scene.tokens:
             raise ValueError(f"Leere oder doppelte Token-ID: {token_id!r}")
         size = float(_require(token_data, "size_cells", NUMBER, where))
+        notes = token_data.get("notes", "")
+        if not isinstance(notes, str):
+            raise ValueError(f"Falscher Typ: {where}notes")
+        notes = normalize_notes(notes)
+        if len(notes) > NOTES_MAX:
+            # voller Text bleibt erhalten, Laden geht weiter (Prüfbefund H3)
+            warnings.append(
+                f"Notiz von Token {token_id} ist mit {len(notes)} Zeichen länger als "
+                f"{NOTES_MAX}. Sie bleibt vollständig erhalten, kürze sie beim nächsten Bearbeiten."
+            )
         if size not in TOKEN_SIZES:
             raise ValueError(f"Unbekannte Token-Größe: {size}")
         scene.add_token(
@@ -311,6 +331,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
                 color=_require(token_data, "color", str, where),
                 visible_to_players=_require(token_data, "visible_to_players", bool, where),
                 size_cells=size,
+                notes=notes,
             )
         )
         if "image" in token_data:

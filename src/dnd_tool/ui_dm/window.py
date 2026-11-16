@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from enum import Enum
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -19,16 +19,21 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QInputDialog,
+    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QToolButton,
+    QVBoxLayout,
 )
 
 from dnd_tool.core.grid import Calibration, grid_from_corners
-from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES
+from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 
@@ -190,6 +195,13 @@ class DmView(CameraView):
             return
         super().keyPressEvent(event)
 
+    def viewportEvent(self, event) -> bool:  # noqa: N802 (Qt-Name)
+        # Keine Notiz-Tooltips beim Pinseln und Kalibrieren (Prüfbefund N3)
+        if event.type() == QEvent.Type.ToolTip and (self.picking or self.brushing):
+            event.ignore()
+            return True
+        return super().viewportEvent(event)
+
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt-Name)
         """Rechtsklick: Menü für Token oder Karte (T3, T2)."""
         if self.picking or self.brushing or self._on_context is None:
@@ -229,6 +241,40 @@ def ask_start_map(start_dir: Path, suffixes: Iterable[str]) -> Path | None:
 
 def show_start_error(message: str) -> None:
     QMessageBox.warning(None, "Karte öffnen", message)
+
+
+class NotesDialog(QDialog):
+    """Mehrzeilige Notiz mit Zähler. OK ist gesperrt, solange der Text zu lang ist,
+    der Dialog bleibt dann offen und nichts geht verloren (Prüfbefund M1)."""
+
+    def __init__(self, parent, current: str) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Notiz (nur für den DM)")
+        self.editor = QPlainTextEdit(current)
+        self.counter = QLabel()
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.editor)
+        layout.addWidget(self.counter)
+        layout.addWidget(self.buttons)
+        self.editor.textChanged.connect(self._update)
+        self.resize(420, 300)
+        self._update()
+
+    def text(self) -> str:
+        return self.editor.toPlainText()
+
+    def _update(self) -> None:
+        length = len(normalize_notes(self.text()))  # Zählung wie im Modell
+        too_long = length > NOTES_MAX
+        self.counter.setText(
+            f"{length} / {NOTES_MAX} Zeichen" + (" – zu lang, bitte kürzen" if too_long else "")
+        )
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not too_long)
 
 
 def image_filter(suffixes: Iterable[str]) -> str:
@@ -740,6 +786,8 @@ class DmWindow(QMainWindow):
             action.triggered.connect(
                 lambda _=False, c=color: self.renderer.model.set_token_color(token_id, c)
             )
+        notes = menu.addAction("Notiz bearbeiten …")
+        notes.triggered.connect(lambda: self.edit_notes(token_id))
         duplicate = menu.addAction("Duplizieren")
         duplicate.triggered.connect(lambda: self.duplicate_token(token_id))
         image = menu.addAction("Bild wählen …")
@@ -767,6 +815,20 @@ class DmWindow(QMainWindow):
             "Token angelegt, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
         )
         return token.id
+
+    def edit_notes(self, token_id: str) -> None:
+        """Notiz bearbeiten (T6). Abbrechen ändert nichts."""
+        current = self.renderer.model.tokens[token_id].notes
+        text = self.ask_notes(current)
+        if text is None:
+            return
+        self.renderer.model.set_token_notes(token_id, text)
+
+    def ask_notes(self, current: str) -> str | None:
+        dialog = NotesDialog(self, current)  # am DM-Fenster, nie auf dem Beamer (Befund M4)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            return dialog.text()
+        return None
 
     def duplicate_token(self, token_id: str) -> str:
         """Kopie im nächsten freien Feld (T7), immer zuerst versteckt."""

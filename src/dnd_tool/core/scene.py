@@ -58,6 +58,13 @@ class Token:
     # T1 (E-048): DM-Felder, nie im Snapshot. Pfad absolut mit "/", Prüfsumme sha256
     image_path: str | None = None
     image_sha256: str | None = None
+    # T6 (E-032): Notiz an der Token-Instanz. DM-Feld, nie im Snapshot
+    notes: str = ""
+
+
+def normalize_notes(text: str) -> str:
+    """Leerraum am Ende abschneiden (Prüfbefund N1). Leer heißt keine Notiz."""
+    return text.rstrip()
 
 
 def _sign(value: int) -> int:
@@ -86,6 +93,10 @@ def _ring_offsets(ring: int) -> list[tuple[int, int]]:
 
 # Rückgängig für Fog (F7, E-046): so viele Schritte werden behalten
 FOG_UNDO_STEPS = 20
+
+# Höchstlänge einer Token-Notiz in Zeichen (T6, Prüfbefund H3). Gezählt wird wie in
+# Python (ein Emoji ist ein Zeichen).
+NOTES_MAX = 2000
 
 
 # Auflösung der Fog-Maske: ein Maskenpunkt deckt MASK_SCALE × MASK_SCALE Kartenpixel (E-044)
@@ -326,6 +337,7 @@ class Scene:
             size_cells=source.size_cells,
             image_path=source.image_path,
             image_sha256=source.image_sha256,
+            notes=source.notes,  # Kopie übernimmt die Notiz (Emil, 2026-11-16)
         )
         self.add_token(copy)
         return copy
@@ -346,6 +358,18 @@ class Scene:
                 if grid.cell_at(x, y) not in occupied:
                     return (x, y)
         return self.snapped(source.x + step, source.y, source.size_cells)
+
+    def set_token_notes(self, token_id: str, text: str) -> None:
+        """Notiz setzen (T6). Leerraum am Ende wird entfernt, leer heißt keine Notiz.
+        Zu lange Notizen werden abgelehnt, nicht still gekürzt."""
+        token = self.tokens[token_id]
+        cleaned = normalize_notes(text)
+        if len(cleaned) > NOTES_MAX:
+            raise ValueError(f"Notiz zu lang: {len(cleaned)} von höchstens {NOTES_MAX} Zeichen.")
+        if token.notes == cleaned:
+            return
+        token.notes = cleaned
+        self._changed()
 
     def remove_token(self, token_id: str) -> None:
         if self.tokens.pop(token_id, None) is not None:
