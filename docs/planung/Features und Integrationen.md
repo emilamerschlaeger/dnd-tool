@@ -216,3 +216,11 @@ Anlass: Praxischeck Einheit 15. Ergänzt die Nachträge zu B2.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-16): B2 Kürzel (Einheit 16)
+Anlass: Belegung der Kürzel, Antworten Emil im Chat (2026-11-16). Belegung im Plan Einheit 16 im [[Bearbeitungslog]].
+- B2 (Ergänzung, Kürzel): Was den Spielern etwas zeigt oder verdeckt (Token zeigen und verbergen, alles aufdecken, alles zudecken, Szene zeigen), nur mit Strg+Umschalt. Kürzel wirken nur bei aktivem DM-Fenster, das Spielerfenster bleibt ohne Bedienung. Zoom per Taste: Plus/Minus für das DM-Fenster, Umschalt+Plus/Minus für die Spieler.
+- Akzeptanz: Jedes Kürzel löst seine Aktion aus, kein Kürzel ist doppelt belegt. Jeder Knopf mit Kürzel zeigt es beim Hovern im Tooltip. F1 zeigt alle Kürzel. Im Pinsel- und Kalibriermodus wirken nur die dort erlaubten Kürzel. Pfeiltasten ohne markiertes Token oder ohne Grid haben keine Wirkung.
+- T7 (Ergänzung): Kürzel Strg+D festgelegt.
+- T6 (Ergänzung): Kürzel N, nur bei genau einem markierten Token.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)

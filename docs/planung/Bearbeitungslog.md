@@ -876,3 +876,70 @@ Arbeitsweise, die sich bewährt hat (für die neue Sitzung):
 - Tests mit `.venv\Scripts\python -W error::SyntaxWarning -m pytest -q -p no:cacheprovider`. Dialoge in Tests immer ersetzen (sonst hängt der Testlauf), bei Bedarf einzeln mit Zeitlimit eingrenzen
 - Neue Tests nicht abschwächen. Geplante Verhaltensänderungen in bestehenden Tests ausdrücklich nennen
 - Feste Feldliste der Spielersicht (`tests/test_whitelist_fields.py`): Jedes neue Snapshot-Feld nur nach Prüfung auf DM-Wissen eintragen
+
+## Aktueller Stand (2026-11-16, Plan Einheit 16: Kürzelsystem)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: B2 in [[Features und Integrationen]] (Kürzel), dazu T5, T6, T7, F1, F7, K4, K7, B1. Keine Architekturfrage (nur `ui_dm`, kein neuer Datenweg zum Spielerfenster), deshalb ohne Prüfung in frischer Sitzung.
+
+Antworten Emil im Chat (2026-11-16) auf die Rückfragen zur Belegung:
+- 1: Sichtbarkeit umschalten mit Strg+Umschalt+H statt H
+- 2: Zoom per Taste: Plus/Minus zoomt DM, Umschalt+Plus/Minus zoomt Spieler
+- 3: Keine Kürzel im Spielerfenster. Befund aus dem Bestand: Das Spielerfenster ist seit Einheit 15 passiv (H4, Nachtrag B2), Esc beendet dort nur das Vollbild. Die Spieler-Kamera steuert allein das DM-Fenster (Umschalt+Mausrad zoomt, mittlere Maustaste oder Umschalt+Linksziehen verschiebt, Knöpfe). Kürzel gelten nur bei aktivem DM-Fenster
+- 4: Pfeiltasten ohne Markierung ohne Wirkung (Variante b)
+- 5: S bleibt, Beobachtung in der Abnahme M1b
+- Neu: Beim Hovern über einem Knopf zeigt der Tooltip das Kürzel (Nachtrag B2 in [[Features und Integrationen]])
+
+Belegung (Grundsatz: Was den Spielern etwas zeigt oder verdeckt, nur mit Strg+Umschalt):
+
+| Bereich | Kürzel | Aktion |
+|---|---|---|
+| Token | Strg+Umschalt+H | Sichtbarkeit umschalten (ersetzt H) |
+| | Entf | löschen (vorhanden) |
+| | Strg+D | markierte Tokens duplizieren (T7) |
+| | N | Notiz bearbeiten (T6), nur bei genau einem markierten Token |
+| | Pfeiltasten | markierte Tokens um ein Feld, mit Gleiten (T5) |
+| Fog | F | Pinsel an/aus |
+| | [ und ], Bild ab und Bild auf | Pinsel kleiner/größer (½, 1, 2, 4 Felder) |
+| | Strg+Z / Strg+Y | Fog zurück/vor (F7, vorhanden) |
+| | Strg+Umschalt+A | alles aufdecken |
+| | Strg+Umschalt+V | alles zudecken |
+| Grid | G / Umschalt+G | Grid DM / Grid Spieler |
+| | K | Grid kalibrieren |
+| Ansicht | Plus / Minus | DM zoomen |
+| | Umschalt+Plus / Umschalt+Minus | Spieler zoomen |
+| Spieler | S | Spieler: hierher |
+| | Umschalt+S | Spieler: ganze Karte |
+| | F11 | Spieler: Vollbild |
+| | Strg+Umschalt+Eingabe | Szene zeigen |
+| Datei | Strg+S / Strg+Umschalt+S | speichern (vorhanden) / speichern unter |
+| | Strg+O / Strg+L | Karte öffnen / Szene laden |
+| Allgemein | Esc | Modus abbrechen (vorhanden) |
+| | F1 | Kürzel-Übersicht |
+
+Umsetzung (nur `ui_dm`):
+- Neues Modul `ui_dm/shortcuts.py`: zentrale Liste (Schlüssel, Kürzel, Beschreibung, Gruppe). Einzige Quelle für Tastenbelegung, Tooltips und Übersicht
+- `ui_dm/window.py`: Die Knöpfe bekommen Kürzel und Tooltip "Text (Kürzel)" aus der Liste. Ein Kürzel folgt dem Zustand seines Knopfs (gesperrter Knopf = gesperrtes Kürzel), damit gelten die bestehenden Sperren automatisch. Kürzel ohne Knopf (Strg+D, N, Pfeile, Zoom, Pinselgröße, F1) als unsichtbare Aktionen am DM-Fenster mit eigener Modusprüfung
+- Im Pinselmodus wirken nur: F, Pinselgröße, Strg+Z/Strg+Y, Zoom, Esc, F1. Im Kalibriermodus nur: Zoom, Esc, F1
+- H und Entf wandern aus `keyPressEvent` in die Liste. H allein hat keine Wirkung mehr. Texte mit Kürzel (Statuszeile nach Duplizieren "Rechtsklick oder H zum Zeigen", Menüeintrag "Löschen (Entf)", Knopf "Sichtbarkeit umschalten (H)") kommen aus der Liste
+- Pfeiltasten: Ziel ein Feld weiter, eingerastet über `Scene.snapped`, bleibt auf der Karte, Gleiten wie beim Ziehen. Mehrere markierte Tokens gehen gemeinsam einen Schritt. Ohne Markierung oder ohne Grid keine Wirkung, auch die Ansicht verschiebt sich nicht (die Kartenansicht scrollt sonst standardmäßig mit den Pfeiltasten)
+- Zoom-Tasten: Auf deutscher Tastatur liefert Umschalt+Plus ein "*" und Umschalt+Minus ein "_" [Wahrscheinlich]. Erkennung deshalb über die Windows-Tastennummer (Plus und Minus der Haupttastatur und des Ziffernblocks), nicht über das Zeichen. Spieler-Zoom über `PlayerCamera.zoom` wie Umschalt+Mausrad, kein neuer Datenweg
+- F1 öffnet einen Dialog am DM-Fenster (nie auf dem Beamer) mit der Liste nach Gruppen
+
+Tests (neue Datei `tests/test_shortcuts.py`):
+- Keine doppelten Kürzel (verglichen über die normalisierte Tastenfolge), jeder Eintrag der Liste ist im DM-Fenster gebunden
+- Jeder Knopf mit Kürzel zeigt es im Tooltip
+- Pro Kürzel ein Wirkungstest (Tastendruck ändert Modell, Kamera oder Modus)
+- Pinsel- und Kalibriermodus: gesperrte Kürzel ohne Wirkung, erlaubte wirken
+- H allein ändert die Sichtbarkeit nicht
+- Pfeiltasten: ein Feld, Kartenrand, mehrere Tokens, ohne Markierung und ohne Grid keine Wirkung, Ansicht unverändert
+- Zoom-Tasten mit deutscher Belegung (Umschalt+Plus kommt als "*")
+- Feste Feldliste der Spielersicht unverändert (keine neuen Snapshot-Felder), Whitelist-Test grün
+- Gegenprobe: doppeltes Kürzel und fehlenden Tooltip absichtlich einbauen, die Tests müssen anschlagen
+- Geplante Änderung bestehender Tests: Tests, die H drücken, drücken Strg+Umschalt+H
+
+Praxischeck Emil (Fenstermodus, ein Bildschirm): jedes Kürzel einmal, Tooltips beim Hovern, F1-Übersicht, Pfeiltasten mit und ohne Markierung, Umschalt+Plus/Minus auf der Laptop-Tastatur, Kürzel im Pinselmodus.
+
+Größtes Risiko: Einzeltasten (F, G, K, N, S) lösen versehentlich aus, besonders S neben Strg+S. Gegenmaßnahme: Alles, was den Spielern etwas zeigt oder verdeckt, nur mit Strg+Umschalt. Die Einzeltasten sind umkehrbar (erneut drücken, Esc) und verraten nichts, weil der Fog bleibt. Zweites Risiko: Umschalt+Plus/Minus auf der deutschen Tastatur (siehe oben), wird im Test und im Praxischeck geprüft.
+Alternative: Nur wenige Kürzel (Token, Fog, Esc, F1), der Rest über Knöpfe. Weniger Fehlgriffe, aber B2 nur teilweise erfüllt.
+
+Wartet auf Emil: Freigabe des Plans, Haken am Nachtrag "B2 Kürzel" in [[Features und Integrationen]]
+- Freigabe Emil im Chat (2026-11-16): Plan freigegeben, Nachtrag "B2 Kürzel" stimmt, Commit des Plans freigegeben. Entscheidung in E-052
