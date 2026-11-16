@@ -966,3 +966,52 @@ Wartet auf Emil: Freigabe des Plans, Haken am Nachtrag "B2 Kürzel" in [[Feature
   8. Im Pinselmodus: nur Pinselkürzel, Zoom DM und F1 wirken
 - Wartet auf Emil: Praxischeck, Bewertung der Abweichungen, danach Commit "Einheit 16: Kürzelsystem mit Übersicht (B2)"
 - Check Emil im Chat (2026-11-16): Praxischeck 1 bis 8 bestanden (auch AltGr+8/9 und Umschalt+Plus/Minus), Abweichungen 1 bis 5 passen, Commit freigegeben
+
+## Aktueller Stand (2026-11-16, Plan Einheit 17: Anzeige-Profile)
+Status: Vorschlag Claude, wartet auf Antworten Emil, danach Prüfung in frischer Sitzung (Architekturfrage: neue Import-Erlaubnis für `ui_player`, Eingriff in die Schwärzung). Grundlage: B3 in [[Features und Integrationen]], [[Architektur]] "Anzeige-Einstellungen des Spielerfensters (B3)", E-039, E-040, E-042, Nachtrag B2 (Standard-Zoom als Zielbereich beim Kartenwechsel, N4).
+
+Ziel: Darstellung des Spielerfensters ohne Codeänderung einstellbar, als Profil "Monitor" und "Beamer". Akzeptanz B3: Profilwechsel ändert die Darstellung sofort, Werte überleben einen Neustart.
+
+Werte (alle relativ, keine festen Pixel):
+- Helligkeit der Karte (−50 bis +50 %) und Kontrast der Karte (50 bis 200 %)
+- Fog-Farbe der Spieler: voll deckend (E-040), Auswahl aus wenigen dunklen Tönen, Standard Schwarz
+- Grid der Spieler: Stärke in Prozent der Zellgröße (bisher fest 2 %), Farbe aus kleiner Auswahl
+- Token-Skalierung nur im Spielerfenster (50 bis 200 %, um die Mitte)
+- Standard-Zoom: Felder waagerecht beim Kartenwechsel und Laden, oder "ganze Karte". Ohne Grid immer ganze Karte
+- Fog-Deckkraft aus [[Architektur]] gilt laut E-040 nur im DM-Fenster und ab Phase 2, deshalb nicht in dieser Einheit
+
+Module:
+- `core/display.py` (neu, ohne Qt): unveränderliche `DisplaySettings` mit Grenzen und Standardwerten. Enthält keine Szenendaten
+- `storage/display_profiles.py` (neu): Profile lesen und schreiben (JSON), aktives Profil merken. Kaputte oder fehlende Datei: Standardwerte und Warnung, nie Absturz
+- `ui_player/renderer.py`: `set_display(settings)`. Helligkeit und Kontrast werden einmal auf eine interne Kopie des Kartenbilds gerechnet, danach Grid und Schwärzung wie bisher. Damit bleibt zugedeckt immer exakt die Fog-Farbe. Token-Skalierung beim Zeichnen der Tokens
+- `ui_dm`: Knopf "Anzeige …" öffnet einen Dialog am DM-Fenster: Profilauswahl, Regler, "Standard". Änderungen wirken sofort im Spielerfenster (Neuberechnung gebündelt, z. B. 150 ms nach der letzten Reglerbewegung)
+- `core/camera.py`: Standard-Zoom als Zielbereich bei `reset`
+- `app.py`: verbindet Profil, Dialog, Spieler-Renderer und Kamera. `ui_dm` und `ui_player` kennen sich weiterhin nicht
+- Import-Regel E-039 erweitert: `ui_player` darf zusätzlich `dnd_tool.core.display` importieren (Entscheidungslog-Eintrag nötig)
+
+Informationsschutz:
+- Profile tragen keine Szeneninhalte. Spieler-Snapshot und feste Feldliste bleiben unverändert
+- Zugedeckte Stellen sind nach jeder Einstellung exakt die Fog-Farbe, auch bei maximaler Helligkeit und maximalem Kontrast
+- Kein neues Element in der Spieler-Szene (Bestandsliste unverändert)
+
+Tests:
+- `core/display`: Grenzen, Standardwerte, unbekannte oder fehlende Felder
+- `storage`: Speichern und Laden, Neustart behält Werte und aktives Profil, kaputte Datei ergibt Standardwerte
+- Spieler-Renderer: Magenta-Karte bei maximaler Helligkeit und Kontrast, kein Kartenpixel im Zugedeckten, zugedeckt exakt Fog-Farbe. Grid-Stärke und -Farbe im Bild. Token-Durchmesser skaliert, Mitte bleibt. Profilwechsel berechnet alle Kacheln neu
+- Kamera: Standard-Zoom beim Kartenwechsel und Laden, ohne Grid ganze Karte
+- Dialog: Regler wirken sofort, Abbrechen stellt den alten Stand wieder her
+- Import-Test `ui_player`, Bestandsliste und Kennwort-Test unverändert grün
+- Leistung: Neuberechnung bei der größten Karte aus [[Kartenbestand]] gemessen
+- Gegenprobe: Helligkeit nach der Schwärzung angewendet muss den Fog-Test anschlagen lassen
+
+Größtes Risiko: Helligkeit oder Kontrast wirken nach der Schwärzung. Dann ist der Fog nicht mehr deckend und zugedeckte Karteninhalte scheinen durch (verletzt E-040). Gegenmaßnahme: Anpassung nur auf das Kartenbild vor Grid und Schwärzung, Pixeltest auf Magenta-Karte.
+Zweites Risiko: Neuberechnung aller Kacheln bei großen Karten dauert spürbar, Regler ruckeln. Gegenmaßnahme: Bündelung, Messung.
+Alternative: Helligkeit und Kontrast als Qt-Effekt über das ganze Spielerfenster. Schneller zu bauen, aber der Effekt hellt auch den Fog auf (Schwarz wird Grau), deshalb verworfen.
+
+Rückfragen an Emil (vor der Prüfung):
+1. Speicherort: `einstellungen/anzeige.json` im Repo und versioniert (Vorschlag), oder unversioniert wie `szenen/`?
+2. Profile: fest "Monitor" und "Beamer" (Vorschlag), oder frei anlegbar?
+3. Standard-Zoom als "Felder waagerecht" (Vorschlag), oder als Prozent der Karte?
+4. Fog-Farbe: Auswahl Schwarz, Dunkelgrau, Dunkelblau (Vorschlag), oder nur Schwarz?
+5. Kürzel für "Anzeige …": keins (Vorschlag), oder z. B. Strg+Umschalt+P?
+- Antworten Emil im Chat (2026-11-16): Rückfragen 1 bis 5 wie vorgeschlagen (Speicherort `einstellungen/anzeige.json` versioniert, feste Profile "Monitor" und "Beamer", Standard-Zoom als Felder waagerecht, Fog-Farbe Schwarz/Dunkelgrau/Dunkelblau, kein Kürzel für "Anzeige …"). Entscheidung in E-053. Nächster Schritt: Prüfung des Plans in frischer Sitzung
