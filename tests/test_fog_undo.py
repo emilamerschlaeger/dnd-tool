@@ -176,8 +176,9 @@ def test_ctrl_z_and_ctrl_y_in_window(win_app, qapp):
     assert "zurückgenommen" in win.statusBar().currentMessage()
     win.action_redo_fog.trigger()
     assert not win_app.scene.fog.is_covered(150, 100)
-    assert win.action_undo_fog.shortcut().toString() == "Ctrl+Z"
-    assert win.action_redo_fog.shortcut().toString() == "Ctrl+Y"
+    # Kürzel kommen seit Einheit 16 aus der zentralen Liste (B2, E-052)
+    assert win.shortcut_actions["undo_fog"].shortcut().toString() == "Ctrl+Z"
+    assert win.shortcut_actions["redo_fog"].shortcut().toString() == "Ctrl+Y"
 
 
 def test_undo_after_toolbar_reveal(win_app):

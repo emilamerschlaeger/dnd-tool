@@ -164,10 +164,24 @@ def test_toolbar_toggle_selected(app):
     assert "blue" in app.player_renderer.items
 
 
-def test_key_h_toggles_selected(app):
+CTRL_SHIFT = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+
+
+def press(win, key, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Taste im aktiven DM-Fenster (Kürzel wirken nur bei aktivem Fenster, E-052)."""
+    win.activateWindow()
+    QApplication.processEvents()
+    QTest.keyClick(win.view, key, modifiers)
+
+
+def test_ctrl_shift_h_toggles_selected(shown_app):
+    # Seit Einheit 16 Strg+Umschalt+H statt H (geplante Änderung, E-052)
+    app = shown_app
     app.dm_window.action_reveal.trigger()
     app.dm_renderer.items["red"].setSelected(True)
-    QTest.keyClick(app.dm_window.view, Qt.Key.Key_H)
+    press(app.dm_window, Qt.Key.Key_H)
+    assert app.scene.tokens["red"].visible_to_players  # H allein wirkt nicht mehr
+    press(app.dm_window, Qt.Key.Key_H, CTRL_SHIFT)
     assert not app.scene.tokens["red"].visible_to_players
     assert "red" not in app.player_renderer.items
     assert app.dm_renderer.items["red"].opacity() == HIDDEN_OPACITY
@@ -487,7 +501,7 @@ def test_key_h_ignored_while_picking(shown_app):
     win = shown_app.dm_window
     shown_app.dm_renderer.items["red"].setSelected(True)
     win.action_grid.trigger()
-    QTest.keyClick(win.view, Qt.Key.Key_H)
+    press(win, Qt.Key.Key_H, CTRL_SHIFT)
     assert shown_app.scene.tokens["red"].visible_to_players
     QTest.keyClick(win.view, Qt.Key.Key_Escape)
 
@@ -662,10 +676,12 @@ def test_token_menu_marks_current_state(app):
     assert not find_action(menu, "Für Spieler sichtbar").isChecked()
 
 
-def test_delete_key_removes_selected(app):
+def test_delete_key_removes_selected(shown_app):
+    # Seit Einheit 16 Kürzel am aktiven Fenster, deshalb angezeigtes Fenster
+    app = shown_app
     app.dm_window.action_reveal.trigger()
     app.dm_renderer.items["red"].setSelected(True)
-    QTest.keyClick(app.dm_window.view, Qt.Key.Key_Delete)
+    press(app.dm_window, Qt.Key.Key_Delete)
     assert "red" not in app.scene.tokens
     assert "red" not in app.player_renderer.items
     assert "blue" in app.scene.tokens
@@ -1367,8 +1383,8 @@ def test_tokens_keys_and_menu_locked_while_brushing(brush_app, monkeypatch):
     win = brush_app.dm_window
     brush_app.dm_renderer.items["red"].setSelected(True)
     win.action_brush.trigger()
-    QTest.keyClick(win.view, Qt.Key.Key_H)
-    QTest.keyClick(win.view, Qt.Key.Key_Delete)
+    press(win, Qt.Key.Key_H, CTRL_SHIFT)
+    press(win, Qt.Key.Key_Delete)
     assert "red" in brush_app.scene.tokens
     assert brush_app.scene.tokens["red"].visible_to_players
     red = brush_app.scene.tokens["red"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable
 from enum import Enum
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt
@@ -37,6 +38,16 @@ from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
+from dnd_tool.ui_dm.shortcuts import (
+    BRUSH,
+    BY_NAME,
+    NORMAL,
+    PICK,
+    SHORTCUTS,
+    display,
+    keys_text,
+    overview_rows,
+)
 
 # Ab diesem Zoom sind 2 px Zittern auf dem Bildschirm nur 0,5 px auf der Karte.
 # Grundlage der Akzeptanz von K3 (Entscheidung Emil, Variante A).
@@ -52,20 +63,26 @@ StrokeCallback = Callable[[float, float, bool, bool, bool], None]
 # Mausweg in Bildschirmpixeln, nach dem die Achse der Strg-Sperre feststeht
 AXIS_LOCK_DISTANCE_PX = 10
 
+# Tasten, mit denen die Kartenansicht sonst scrollen würde
+_NO_SCROLL_KEYS = {
+    Qt.Key.Key_Left,
+    Qt.Key.Key_Right,
+    Qt.Key.Key_Up,
+    Qt.Key.Key_Down,
+    Qt.Key.Key_PageUp,
+    Qt.Key.Key_PageDown,
+}
+
 
 class DmView(CameraView):
-    """Kamera des DM. Taste H schaltet die Sichtbarkeit markierter Tokens (K6, vorläufig bis B2)."""
+    """Kamera des DM. Die Kürzel liegen am DM-Fenster (B2), die Ansicht behandelt nur Esc."""
 
     def __init__(
         self,
         renderer: DmRenderer,
-        on_toggle: Callable[[], None],
-        on_delete: Callable[[], None] = lambda: None,
         on_context: Callable[[float, float, str | None, QContextMenuEvent], None] | None = None,
     ) -> None:
         super().__init__(renderer.scene, "DM")
-        self._on_toggle = on_toggle
-        self._on_delete = on_delete
         self._on_context = on_context
         self._on_pick: Callable[[float, float], None] | None = None
         self._on_pick_cancel: Callable[[], None] | None = None
@@ -212,16 +229,18 @@ class DmView(CameraView):
             self.stop_brushing()
             cancel()
             return
-        if self.picking or self.brushing:
-            if event.key() in (Qt.Key.Key_H, Qt.Key.Key_Delete):
-                return  # im Modus gesperrt
-        elif event.key() == Qt.Key.Key_H:
-            self._on_toggle()
-            return
-        elif event.key() == Qt.Key.Key_Delete:
-            self._on_delete()
-            return
+        if event.key() in _NO_SCROLL_KEYS:
+            return  # Pfeile und Bild auf/ab verschieben die Ansicht nie (E-052, Variante b)
         super().keyPressEvent(event)
+
+    def zoom_centered(self, factor: float) -> bool:
+        """Zoom per Taste um die Mitte der Ansicht, nicht um den Mauszeiger."""
+        anchor = self.transformationAnchor()
+        self.setTransformationAnchor(CameraView.ViewportAnchor.AnchorViewCenter)
+        try:
+            return self.zoom_by(factor)
+        finally:
+            self.setTransformationAnchor(anchor)
 
     def wheelEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
@@ -336,6 +355,35 @@ LOCKED_STYLE = (
 LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
 
 
+# Statuszeile nach Anlegen und Duplizieren, Kürzel aus der zentralen Liste
+SHOW_HINT = f"Rechtsklick oder {keys_text('toggle_visibility')} zum Zeigen"
+
+
+class ShortcutsDialog(QDialog):
+    """Übersicht aller Kürzel (F1), nach Gruppen, aus der zentralen Liste."""
+
+    def __init__(self, parent) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Kürzel (F1)")
+        rows = []
+        group = None
+        for row_group, keys, description in overview_rows():
+            if row_group != group:
+                group = row_group
+                rows.append(f"<tr><td colspan='2'><br><b>{escape(group)}</b></td></tr>")
+            rows.append(
+                f"<tr><td style='padding-right:16px'>{escape(keys)}</td>"
+                f"<td>{escape(description)}</td></tr>"
+            )
+        self.label = QLabel("<table>" + "".join(rows) + "</table>")
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(buttons)
+
+
 class UnsavedChoice(Enum):
     SAVE = "save"
     DISCARD = "discard"
@@ -377,9 +425,7 @@ class DmWindow(QMainWindow):
         self._can_player_fullscreen = can_player_fullscreen
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
-        self.view = DmView(
-            renderer, self.toggle_selected, self.delete_selected, self._show_context_menu
-        )
+        self.view = DmView(renderer, self._show_context_menu)
         self.setCentralWidget(self.view)
         if camera is not None:
             self.view.on_frame_move = camera.move_by
@@ -390,7 +436,6 @@ class DmWindow(QMainWindow):
         toolbar.setMovable(False)
         # K7: Speichern, Laden, Freigabe für die Spieler (E-042, E-043)
         self.action_save = QAction("Speichern", self)
-        self.action_save.setShortcut(QKeySequence.StandardKey.Save)
         self.action_save.setEnabled(on_save is not None)
         if on_save is not None:
             self.action_save.triggered.connect(lambda: on_save())
@@ -407,7 +452,7 @@ class DmWindow(QMainWindow):
         self.action_open = QAction("Karte öffnen …", self)
         self.action_open.triggered.connect(self.choose_map)
         self.action_open.setEnabled(on_open_map is not None)
-        self.action_toggle = QAction("Sichtbarkeit umschalten (H)", self)
+        self.action_toggle = QAction("Sichtbarkeit umschalten", self)
         self.action_toggle.triggered.connect(self.toggle_selected)
         self.action_reveal = QAction("Alles aufdecken", self)
         self.action_reveal.triggered.connect(lambda: self.renderer.model.reveal_all())
@@ -455,15 +500,11 @@ class DmWindow(QMainWindow):
         self._last_dab: tuple[float, float] | None = None
         self._axis_origin: tuple[float, float] | None = None
         self._axis: str | None = None
-        # Rückgängig und Wiederherstellen für Fog (F7)
+        # Rückgängig und Wiederherstellen für Fog (F7), Kürzel aus der zentralen Liste
         self.action_undo_fog = QAction("Fog rückgängig", self)
-        self.action_undo_fog.setShortcut(QKeySequence.StandardKey.Undo)
         self.action_undo_fog.triggered.connect(self.undo_fog)
         self.action_redo_fog = QAction("Fog wiederherstellen", self)
-        self.action_redo_fog.setShortcut(QKeySequence("Ctrl+Y"))
         self.action_redo_fog.triggered.connect(self.redo_fog)
-        self.addAction(self.action_undo_fog)
-        self.addAction(self.action_redo_fog)
         for action in (
             self.action_save,
             self.action_save_as,
@@ -483,11 +524,138 @@ class DmWindow(QMainWindow):
         ):
             toolbar.addAction(action)
         toolbar.addWidget(self.brush_size_button)
+        self._install_shortcuts()
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
         self.last_calibration: Calibration | None = None
         self._watch_model()
         self.refresh_actions()
+
+    # --- Kürzel (B2, E-052) ---
+
+    def _install_shortcuts(self) -> None:
+        """Tastenbelegung und Tooltips aus der zentralen Liste. Die Knöpfe selbst tragen
+        kein Kürzel: Jedes Kürzel prüft erst den Modus, dann den Zustand seines Knopfs."""
+        self.shortcut_actions: dict[str, QAction] = {}
+        for shortcut in SHORTCUTS:
+            if shortcut.in_view:
+                continue  # Esc behandelt die Kartenansicht
+            action = QAction(shortcut.description, self)
+            action.setShortcuts([QKeySequence(k) for k in shortcut.all_keys])
+            action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+            action.triggered.connect(lambda _=False, n=shortcut.name: self.run_shortcut(n))
+            self.addAction(action)
+            self.shortcut_actions[shortcut.name] = action
+        targets: dict[str, list[str]] = {}
+        for shortcut in SHORTCUTS:
+            if shortcut.target is not None:
+                targets.setdefault(shortcut.target, []).extend(shortcut.keys)
+        for target, keys in targets.items():
+            widget = getattr(self, target)
+            base = "Pinselgröße" if target == "brush_size_button" else widget.text()
+            widget.setToolTip(f"{base} ({', '.join(display(k) for k in keys)})")
+
+    def mode(self) -> str:
+        if self.view.picking:
+            return PICK
+        if self.view.brushing:
+            return BRUSH
+        return NORMAL
+
+    def run_shortcut(self, name: str) -> bool:
+        """Führt ein Kürzel aus. False, wenn es im aktuellen Modus gesperrt ist."""
+        if self.mode() not in BY_NAME[name].modes:
+            return False
+        self._shortcut_handlers()[name]()
+        return True
+
+    def _shortcut_handlers(self) -> dict[str, Callable[[], object]]:
+        def press(action: QAction) -> Callable[[], None]:
+            # Gesperrter Knopf = gesperrtes Kürzel
+            return lambda: action.trigger() if action.isEnabled() else None
+
+        step = CameraView.ZOOM_STEP
+        return {
+            "toggle_visibility": press(self.action_toggle),
+            "delete": self.delete_selected,
+            "duplicate": self.duplicate_selected,
+            "notes": self.notes_selected,
+            "move_left": lambda: self.step_selected(-1, 0),
+            "move_right": lambda: self.step_selected(1, 0),
+            "move_up": lambda: self.step_selected(0, -1),
+            "move_down": lambda: self.step_selected(0, 1),
+            "brush": press(self.action_brush),
+            "brush_smaller": lambda: self.change_brush_size(-1),
+            "brush_bigger": lambda: self.change_brush_size(1),
+            "undo_fog": self.undo_fog,
+            "redo_fog": self.redo_fog,
+            "reveal_all": press(self.action_reveal),
+            "cover_all": press(self.action_cover),
+            "grid_dm": press(self.action_grid_dm),
+            "grid_player": press(self.action_grid_player),
+            "calibrate": press(self.action_grid),
+            "dm_zoom_in": lambda: self.view.zoom_centered(step),
+            "dm_zoom_out": lambda: self.view.zoom_centered(1 / step),
+            "player_zoom_in": lambda: self.player_zoom(step),
+            "player_zoom_out": lambda: self.player_zoom(1 / step),
+            "player_here": press(self.action_player_here),
+            "player_all": press(self.action_player_all),
+            "player_fullscreen": press(self.action_player_fullscreen),
+            "release": press(self.action_release),
+            "save": press(self.action_save),
+            "save_as": press(self.action_save_as),
+            "open_map": press(self.action_open),
+            "load": press(self.action_load),
+            "help": self.show_shortcuts,
+        }
+
+    def show_shortcuts(self) -> None:
+        """Übersicht aller Kürzel (F1), als Dialog am DM-Fenster, nie auf dem Beamer."""
+        ShortcutsDialog(self).exec()
+
+    def player_zoom(self, factor: float) -> None:
+        if self.camera is not None:
+            self.camera.zoom(factor)
+
+    def change_brush_size(self, direction: int) -> None:
+        sizes = sorted(BRUSH_SIZES)
+        index = sizes.index(self.brush_size) + direction
+        if 0 <= index < len(sizes):
+            self.set_brush_size(sizes[index])
+            if self.view.brushing:
+                self.renderer.hide_brush_preview()  # neue Größe beim nächsten Mauszug
+
+    def step_selected(self, dcol: int, drow: int) -> None:
+        """Pfeiltasten (T5): markierte Tokens gemeinsam ein Feld weiter, mit Gleiten.
+        Ohne Markierung, ohne Grid oder am Kartenrand passiert nichts."""
+        model = self.renderer.model
+        grid = model.grid
+        ids = self.renderer.selected_ids()
+        if grid is None or not ids:
+            return
+        self.renderer.finish_glide()  # schnelles Nachdrücken: vom Zielfeld aus weiter
+        moves = []
+        for token_id in ids:
+            token = model.tokens[token_id]
+            target = model.snapped(
+                token.x + dcol * grid.cell_size, token.y + drow * grid.cell_size, token.size_cells
+            )
+            tx, ty = target
+            if not (0 <= tx <= model.map_width and 0 <= ty <= model.map_height):
+                return  # die Gruppe bleibt zusammen stehen
+            moves.append((token_id, (token.x, token.y), target))
+        self.renderer.glide_tokens(moves)
+
+    def duplicate_selected(self) -> None:
+        for token_id in self.renderer.selected_ids():
+            self.duplicate_token(token_id)
+
+    def notes_selected(self) -> None:
+        ids = self.renderer.selected_ids()
+        if len(ids) != 1:
+            self.statusBar().showMessage("Notiz: genau ein Token markieren.", 4000)
+            return
+        self.edit_notes(ids[0])
 
     def _watch_model(self) -> None:
         """Schalter folgen jeder Änderung der aktuellen Szene, egal auf welchem Weg
@@ -955,7 +1123,7 @@ class DmWindow(QMainWindow):
     def create_token(self, x: float, y: float, color: str) -> str:
         token = self.renderer.model.create_token(x, y, color)
         self.statusBar().showMessage(
-            "Token angelegt, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
+            f"Token angelegt, für Spieler noch versteckt ({SHOW_HINT}).", 5000
         )
         return token.id
 
@@ -977,7 +1145,7 @@ class DmWindow(QMainWindow):
         """Kopie im nächsten freien Feld (T7), immer zuerst versteckt."""
         copy = self.renderer.model.duplicate_token(token_id)
         self.statusBar().showMessage(
-            "Token dupliziert, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
+            f"Token dupliziert, für Spieler noch versteckt ({SHOW_HINT}).", 5000
         )
         return copy.id
 

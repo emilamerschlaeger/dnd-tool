@@ -300,6 +300,11 @@ class DmRenderer:
     def gliding(self) -> bool:
         return self._glide is not None
 
+    def glide_tokens(self, moves: list) -> None:
+        """Tokens gleiten von Start nach Ziel (Pfeiltasten, B2). moves: (id, start, ziel)."""
+        if moves:
+            self._start_glide(moves)
+
     def _start_glide(self, glides: list) -> None:
         self.stop_glide()
         self._glide_targets = glides

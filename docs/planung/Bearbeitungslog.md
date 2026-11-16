@@ -943,3 +943,26 @@ Alternative: Nur wenige Kürzel (Token, Fog, Esc, F1), der Rest über Knöpfe. W
 
 Wartet auf Emil: Freigabe des Plans, Haken am Nachtrag "B2 Kürzel" in [[Features und Integrationen]]
 - Freigabe Emil im Chat (2026-11-16): Plan freigegeben, Nachtrag "B2 Kürzel" stimmt, Commit des Plans freigegeben. Entscheidung in E-052
+
+## Aktueller Stand (2026-11-16, Einheit 16 umgesetzt: Kürzelsystem)
+- Umgesetzt: `ui_dm/shortcuts.py` (zentrale Liste mit Tasten, Beschreibung, Gruppe, erlaubten Modi und Knopf für den Tooltip, deutsche Anzeige wie "Strg+Umschalt+Eingabe"). `ui_dm/window.py`: Kürzel als Aktionen am DM-Fenster (nur bei aktivem Fenster), jedes prüft erst den Modus (normal, Pinsel, Kalibrieren), dann den Zustand seines Knopfs. Tooltips der Knöpfe "Text (Kürzel)", Pinselgröße mit "[ / Bild ab, ] / Bild auf". F1-Übersicht als Dialog am DM-Fenster. Pfeiltasten über `DmRenderer.glide_tokens` mit Gleiten, Gruppe bleibt am Kartenrand gemeinsam stehen. H und Entf aus der Kartenansicht in die Liste, Pfeile und Bild auf/ab verschieben die Ansicht nie
+- Abweichungen vom Plan, bitte prüfen:
+  - Zoom-Tasten: statt Windows-Tastennummer zusätzliche, nicht angezeigte Tasten in der Liste (Umschalt+*, Umschalt+_, Plus und Minus des Ziffernblocks). Einfacher und im Test prüfbar. Ob die echte deutsche Tastatur so ankommt, zeigt erst der Praxischeck [Wahrscheinlich]
+  - [ und ] liegen auf der deutschen Tastatur auf AltGr+8 und AltGr+9. Windows meldet AltGr als Strg+Alt, deshalb zusätzlich Strg+Alt+[ und Strg+Alt+] [Wahrscheinlich]. Bild ab und Bild auf gehen auf jeden Fall
+  - "Zoom" im Pinsel- und Kalibriermodus gilt nur für das DM-Fenster. Spieler-Zoom bleibt dort gesperrt wie die übrige Spieler-Kamera (Nachtrag B2)
+  - Strg+Z und Strg+Y kommen jetzt aus der Liste und wirken im Kalibriermodus nicht mehr
+  - Esc bleibt bei der Kartenansicht (steht in der Liste und der Übersicht, kein eigenes Kürzel). Kontextmenü unverändert ("Löschen (Entf)"), Knopf heißt jetzt "Sichtbarkeit umschalten" (Kürzel im Tooltip)
+- Geänderte Bestandstests (geplant): H-Tests auf Strg+Umschalt+H, Entf-Test im angezeigten Fenster, Strg+Z/Strg+Y-Prüfung über die zentrale Liste
+- Tests: `tests/test_shortcuts.py` (23 Tests: doppelte Tasten, Grundsatz Strg+Umschalt, Bindung, Tooltips, jeder Knopf per Kürzel, echte Tastendrücke, Pfeile, Pinsel, Zoom mit deutscher Belegung, Spieler-Kamera, F1, Pinsel- und Kalibriermodus). 585 Tests grün, 1 übersprungen. Feste Feldliste der Spielersicht unverändert
+- Gegenprobe (Sabotage, je Datei danach wiederhergestellt): doppeltes Kürzel, fehlender Tooltip, fehlende Modusprüfung, fehlende deutsche Belegung, H wieder als Einzeltaste, Gruppe ohne Randprüfung. Alle sechs schlagen an
+- Praxischeck Emil (Fenstermodus, ein Bildschirm):
+  1. Tooltips beim Hovern über den Knöpfen, F1-Übersicht
+  2. Strg+Umschalt+H, Entf, Strg+D, N (ein und zwei Tokens markiert)
+  3. Pfeiltasten mit Markierung (Gleiten, Kartenrand) und ohne (nichts passiert, Ansicht bleibt stehen)
+  4. F, [ ] (AltGr+8/9) und Bild ab/auf, Strg+Z/Strg+Y, Strg+Umschalt+A/V
+  5. G, Umschalt+G, K, Esc
+  6. Plus/Minus, Umschalt+Plus/Minus auf der Laptop-Tastatur (und Ziffernblock, falls vorhanden)
+  7. S, Umschalt+S, Strg+Umschalt+Eingabe nach "Szene laden", Strg+S, Strg+Umschalt+S, Strg+O, Strg+L
+  8. Im Pinselmodus: nur Pinselkürzel, Zoom DM und F1 wirken
+- Wartet auf Emil: Praxischeck, Bewertung der Abweichungen, danach Commit "Einheit 16: Kürzelsystem mit Übersicht (B2)"
+- Check Emil im Chat (2026-11-16): Praxischeck 1 bis 8 bestanden (auch AltGr+8/9 und Umschalt+Plus/Minus), Abweichungen 1 bis 5 passen, Commit freigegeben
