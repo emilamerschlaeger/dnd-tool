@@ -47,9 +47,9 @@ def test_limits_size_and_position():
     cam.zoom(0.0001)  # ganz heraus: höchstens die ganze Karte
     assert cam.target == pytest.approx((0, 0, 1000, 800))
     cam.zoom(4)
-    cam.move_by(10_000, 10_000)  # Mitte bleibt auf der Karte (P8)
+    cam.move_by(10_000, 10_000)  # Zielbereich bleibt ganz auf der Karte (Wunsch Emil)
     x, y, w, h = cam.target
-    assert (x + w / 2, y + h / 2) == (1000, 800)
+    assert (x + w, y + h) == pytest.approx((1000, 800))
 
 
 def test_minimum_without_grid_and_after_calibration():
@@ -358,3 +358,36 @@ def test_grid_change_reclamps_camera(app):
     app.camera.zoom(1000)
     app.scene.set_grid(Grid(0, 0, 400))
     assert min(app.camera.target[2], app.camera.target[3]) >= 400 - 1e-9
+
+
+# --- Rahmen nie über den Kartenrand beim Hineinzoomen (Wunsch Emil, Praxischeck 15) ---
+
+
+@pytest.mark.parametrize("view", [(1600, 900), (900, 1600), (1000, 1000)])
+@pytest.mark.parametrize("corner", [(0, 0), (3200, 0), (0, 2000), (3200, 2000)])
+def test_zoomed_region_stays_inside_map(view, corner):
+    cam = PlayerCamera(3200, 2000)
+    cam.set_cell_size(100)
+    cam.set_view_size(*view)
+    cam.zoom(4)
+    cam.center_on(*corner)
+    x, y, w, h = cam.visible()
+    assert x >= -1e-9 and y >= -1e-9
+    assert x + w <= 3200 + 1e-9 and y + h <= 2000 + 1e-9
+
+
+def test_region_larger_than_map_is_centered():
+    cam = PlayerCamera(1000, 2000)  # Hochformat auf Breitbild: breiter als die Karte
+    cam.set_view_size(1600, 900)
+    x, y, w, h = cam.visible()
+    assert w > 1000
+    assert x == pytest.approx((1000 - w) / 2)
+    assert (y, h) == pytest.approx((0, 2000))
+
+
+def test_frame_inside_map_in_program(app, qapp):
+    app.camera.zoom(3)
+    app.camera.center_on(3200, 2000)
+    frame = app.dm_renderer.player_frame.rect()
+    assert frame.right() <= 3200 + 1e-6 and frame.bottom() <= 2000 + 1e-6
+    assert_frame_matches_player(app)

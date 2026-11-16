@@ -836,3 +836,10 @@ Alternative: Rahmen ohne Rückkanal aus einer fest angenommenen Spielerfenstergr
 - Tests: `tests/test_player_camera.py` (24 neu), darunter Akzeptanz "Rahmen höchstens 1 Pixel des Spielerfensters" nach Befehlen, am Kartenrand, nach Größenänderung in vier Seitenverhältnissen und nach Vollbild hin und zurück. Hochformat ganz sichtbar, genau ein Anwenden pro Änderung, Spielerfenster ignoriert Eingaben, Bedienung und Sperre, Kartenwechsel. Gegenprobe mit dem verworfenen Weg (ohne Ansichtsrechteck): Akzeptanztest schlägt am Kartenrand an. README ergänzt
 - Praxischeck mit Monitor und Windows-Skalierung 100/125/150 % steht aus (Prüfbefund P9)
 - Praxischeck Emil im Chat (2026-11-16): 1, 4, 5 bestanden. 2 bestanden, Wunsch: Rahmen soll beim Hineinzoomen nicht über den Kartenrand gehen. 3 Vollbild-Knopf war ausgegraut (kein zweiter Bildschirm angeschlossen, gewollte Sperre, Prüfung mit Monitor offen). Offen zu prüfen: 3 mit Monitor, 6 Windows-Skalierung 125/150 %, 7 Touchpad. Commits freigegeben
+
+## Aktueller Stand (2026-11-16, Rahmen bleibt auf der Karte)
+- Commits Einheit 15: 5dabc4e (Planung), aa23366 (Code)
+- Wunsch Emil im Chat: Rahmen beim Hineinzoomen nicht über den Kartenrand. Nachtrag B2 in [[Features und Integrationen]]
+- Umgesetzt in `core/camera.py`: Zielbereich und sichtbarer Bereich liegen ganz auf der Karte, solange sie kleiner als die Karte sind, sonst mittig. Ersetzt die Regel "Mitte bleibt auf der Karte" (P8). Ein bestehender Test darauf angepasst (geplante Änderung), 14 neue Tests (vier Ecken in drei Seitenverhältnissen, größer als die Karte, im Programm). 560 Tests grün
+- Offene Prüfpunkte für die Abnahme M1b (Einheit 18): Vollbild-Knopf mit angeschlossenem Monitor, Rahmen bei Windows-Skalierung 125 % und 150 %, Bedienung mit dem Touchpad
+- Check Emil im Chat (2026-11-16): bestanden, Commit freigegeben

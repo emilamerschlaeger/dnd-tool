@@ -210,3 +210,9 @@ Anlass: Prüfung des Plans zu Einheit 15 (Befund M4: für Rahmen, Knöpfe und Ma
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-16): B2 Rahmen bleibt auf der Karte
+Anlass: Praxischeck Einheit 15. Ergänzt die Nachträge zu B2.
+- B2 (Ergänzung): Ist der Spieler-Ausschnitt kleiner als die Karte (hineingezoomt), bleibt er ganz auf der Karte, auch beim Verschieben an den Rand. Ist er größer (z. B. Hochformat-Karte auf Breitbild), liegt die Karte mittig darin.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+

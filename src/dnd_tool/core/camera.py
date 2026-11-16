@@ -32,6 +32,14 @@ def visible_region(target: Rect, view_width: int, view_height: int) -> Rect:
     return (cx - w / 2, cy - h / 2, w, h)
 
 
+def _inside(start: float, length: float, limit: float) -> float:
+    """Lage auf einer Achse: ganz innerhalb der Karte, wenn der Bereich hineinpasst,
+    sonst mittig (Wunsch Emil, 2026-11-16: Rahmen nie über den Kartenrand beim Zoomen)."""
+    if length <= limit:
+        return min(max(start, 0.0), limit - length)
+    return (limit - length) / 2
+
+
 class PlayerCamera:
     """Zielbereich des Spielerfensters mit Grenzen und Benachrichtigung."""
 
@@ -62,7 +70,13 @@ class PlayerCamera:
         """Tatsächlich sichtbarer Bereich, sobald das Spielerfenster seine Größe gemeldet hat."""
         if self.view_size is None:
             return None
-        return visible_region(self.target, *self.view_size)
+        x, y, w, h = visible_region(self.target, *self.view_size)
+        return (
+            _inside(x, w, float(self.map_width)),
+            _inside(y, h, float(self.map_height)),
+            w,
+            h,
+        )
 
     def set_view_size(self, width: int, height: int) -> None:
         """Rückkanal des Spielerfensters: nur die Größe, nie ein Ausschnitt (E-050)."""
@@ -128,10 +142,10 @@ class PlayerCamera:
         min_w, min_h = self._min_size()
         scale = max(scale, min_w / w, min_h / h)
         w, h = w * scale, h * scale
-        # Lage: Mitte bleibt auf der Karte (P8)
-        cx = min(max(cx, 0.0), float(self.map_width))
-        cy = min(max(cy, 0.0), float(self.map_height))
-        new = (cx - w / 2, cy - h / 2, w, h)
+        # Lage: Zielbereich ganz auf der Karte (P8, Wunsch Emil nach dem Praxischeck)
+        x = _inside(cx - w / 2, w, float(self.map_width))
+        y = _inside(cy - h / 2, h, float(self.map_height))
+        new = (x, y, w, h)
         if new == self.target:
             return
         self.target = new
