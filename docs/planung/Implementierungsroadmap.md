@@ -20,7 +20,7 @@ Anmerkungen Emil:
 | M0 Phase 0 abgenommen | Ende November 2026 | Repo, CLAUDE.md, Planung in `docs/`, Prototyp im Fenstermodus |
 | M1a Kern spielbar | ca. 17. Dezember 2026 | K1 bis K7, T1, T2, T3, T5, F1, B1 im Fenstermodus. Damit ließe sich theoretisch schon spielen |
 | Pause | ca. 18. Dezember bis 8. Januar | Engpass laut Q-13, keine Meilensteine |
-| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera), B3 (Anzeige-Profile), T6 (Token-Notizen, E-032) und F7 (Rückgängig für Fog, E-046) |
+| M1b Phase 1 komplett | ca. 16. Januar 2027 | B2 (Kürzel, Spieler-Kamera), B3 (Anzeige-Profile), T6 (Token-Notizen, E-032), F7 (Rückgängig für Fog, E-046), T7 (Token kopieren) und die Nachträge T5, F1, T1, K7 aus der Probesession (E-049) |
 | M2 Beamer-Abnahme | ca. 16. bis 23. Januar 2027 | Beamer verfügbar, B1 im Vollbild, Profil "Beamer" eingestellt, Lesbarkeit bestätigt |
 | M3 Session 1 (Wunsch) | Ende Januar 2027, realistisch auch Anfang Februar | M2 bestanden. Keine Pflicht (E-011) |
 | M4 Phase 2 fertig | Mitte März 2027 | Wände und automatische Sicht |
@@ -45,7 +45,7 @@ Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 - Abnahme M1b: Kürzel und Anzeige-Profile funktionieren, Spieler-Kamera unabhängig steuerbar, Token-Notizen nur im DM-Fenster sichtbar
 - Abnahme M2 (Beamer): B1 im Vollbild, Lesbarkeit aus 3 bis 4 Metern, Anzeige-Profil "Beamer" gespeichert
 - [x] Phase 1 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-14)
-- [ ] M1a abgenommen (Emil)
+- [x] M1a abgenommen (Emil) (Emil im Chat, 2026-11-16)
 - [ ] M1b abgenommen (Emil)
 - [ ] Beamer-Abnahme bestanden (Emil)
 
@@ -103,3 +103,5 @@ Umgesetzt (Claude, 2026-11-14): Praxistest bestanden (Vollbild auf dem Monitor, 
 Umgesetzt (Claude, 2026-11-14): Phase 1 gestartet. Plan für M1a mit Einheiten 1a bis 9 im [[Bearbeitungslog]] (Abschnitt "Plan Phase 1, M1a, freigegeben").
 
 Umgesetzt (Claude, 2026-11-14): F7 in M1b eingetragen (E-046).
+
+Umgesetzt (Claude, 2026-11-16): M1a nach der Probesession abgenommen (Haken nach Freigabe im Chat). M1b um T7 und die Nachträge aus der Probesession ergänzt (E-049).

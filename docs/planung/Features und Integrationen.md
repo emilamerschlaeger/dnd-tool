@@ -167,3 +167,18 @@ Erweiterung von K1, kein neues Feature. Anlass: Mehrere Karten in `assets/` sind
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-15)
 
+## Nachtrag (Claude, 2026-11-16): Wünsche aus der Probesession, Phase 1, M1b
+Anlass: Probesession zur Abnahme von M1a. Kürzel werden mit B2 eingeordnet.
+
+| ID | Feature | Phase | Aufwand pro Karte |
+|---|---|---|---|
+| T7 | Token kopieren | 1, Meilenstein M1b | keiner |
+
+- T7: Rechtsklick "Duplizieren" und Kürzel (Vorschlag Strg+D, festgelegt mit B2). Die Kopie übernimmt Größe, Farbe, Bild und Sichtbarkeit, bekommt eine neue ID und landet im freien Nachbarfeld. Akzeptanz: Kopie eines versteckten Tokens bleibt für Spieler versteckt.
+- T5 (Ergänzung): Beim Loslassen gleitet das Token in etwa 0,15 s ins Feld statt zu springen, in beiden Fenstern. Akzeptanz: Endposition exakt eingerastet, Speichern sieht nur die Endposition.
+- F1 (Ergänzung): Gedrückte Strg-Taste sperrt den Pinselstrich auf rein waagerecht oder senkrecht, je nach der ersten deutlicheren Zugrichtung. Akzeptanz: Bei gesperrtem Strich ändert sich die gesperrte Koordinate nicht.
+- T1 (Ergänzung): Durchsichtige Stellen eines Token-Bildes zeigen die Token-Farbe statt der Karte.
+- K7 (Ergänzung): Wird eine Karte geöffnet (Start oder "Karte öffnen …") und es gibt gespeicherte Szenen zu genau dieser Karte, fragt das Tool, ob eine davon geladen oder die Karte neu begonnen werden soll. Akzeptanz: Laden führt zur Sperre bis "Szene zeigen" (E-042), "Neu" verhält sich wie bisher.
+
+- [x] Wünsche so aufgenommen, Phase 1, M1b (Emil im Chat, 2026-11-16)
+

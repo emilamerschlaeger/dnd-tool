@@ -57,6 +57,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-046 | 2026-11-14 | Neues Feature F7 Rückgängig für Fog-Striche (Strg+Z, 20 Schritte) in Phase 1, M1b | Versehentliches Aufdecken im Pinselmodus lässt sich sonst nicht korrigieren. Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-047 | 2026-11-14 | T1: Token-Bilder liegen in `assets/tokens/` (von Git ausgenommen), werden rund mit Rand in Token-Farbe gezeigt. Dateipfad nie in Snapshot oder Spieler-Szene. Datenweg der Bilder zum Spielerfenster wird vor der Umsetzung in frischer Sitzung geprüft | Dateinamen können DM-Wissen verraten. Entscheidung Emil im Chat | gültig, Datenweg entschieden in E-048 |
 | E-048 | 2026-11-14 | T1-Datenweg Variante B: Bilddaten als unveränderliche `bytes` im Snapshot, nur für Tokens, die `project()` durchlässt. Bildpfad und Prüfsumme (sha256) sind DM-Felder im Modell (`Token.image_path`, `Token.image_sha256`), nie im Snapshot. Fehlende Bilddatei: Verweis bleibt erhalten, Token als Farbkreis, Warnung. Abweichende Prüfsumme: neues Bild laden, Warnung. `ui_common` darf zusätzlich reine Bildhelfer ohne Modellbezug enthalten (runder Zuschnitt), weiterhin ohne Import aus `dnd_tool`. Umsetzung in 8a (ohne Qt) und 8b (Qt) | Prüfung in frischer Sitzung (H1 bis H3, M1 bis M5): Ein Pfad außerhalb des Modells wäre ein Nebenzustand (E-034), ein zweiter Datenweg widerspräche E-039. Entscheidung Emil im Chat | gültig, ändert E-038 (Bildhelfer in `ui_common`) |
+| E-049 | 2026-11-16 | M1a abgenommen. M1b um T7 (Token kopieren) und Nachträge zu T5 (Gleiten beim Einrasten), F1 (Strg sperrt Pinsel auf eine Achse), T1 (Token-Farbe hinter durchsichtigen Bildstellen) und K7 (beim Öffnen einer Karte vorhandene Szenen anbieten) erweitert | Probesession zur Abnahme von M1a, Wünsche Emil. Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -112,3 +113,5 @@ Umgesetzt (Claude, 2026-11-14): E-046 (F7) neu.
 Umgesetzt (Claude, 2026-11-14): E-047 (T1) neu.
 
 Umgesetzt (Claude, 2026-11-14): E-048 (T1-Datenweg, Bildhelfer in `ui_common`) neu, Status E-047 angepasst.
+
+Umgesetzt (Claude, 2026-11-16): E-049 (Abnahme M1a, Erweiterung M1b) neu.

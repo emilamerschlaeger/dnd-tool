@@ -667,3 +667,11 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Optimierungen (1), (2), (4), (5) als Vorschläge im Chat, nicht gebaut (Regel: nur Features aus [[Features und Integrationen]])
 - Wartet auf Emil: Antwort zu Stabilität und Leck, Praxischeck der Korrektur, Commit, Entscheidung zu den Vorschlägen
 - Praxischeck Emil im Chat (2026-11-16): keine Linien mehr in Fenstermodus und Vollbild. Commit freigegeben
+
+## Aktueller Stand (2026-11-16, Abnahme M1a)
+- Emil im Chat: Probesession lief stabil ohne DM-Info-Leck, Kachelnähte behoben (Praxischeck bestanden). M1a abgenommen, Haken in [[Implementierungsroadmap]] gesetzt (E-049)
+- Wünsche aus der Probesession als T7 und Nachträge zu T5, F1, T1 in [[Features und Integrationen]], Phase 1, M1b. Dazu neuer Wunsch Emil: beim Öffnen einer Karte vorhandene gespeicherte Szenen zu dieser Karte anbieten (Nachtrag K7, M1b)
+- Phase 1 offen: M1b (B2, B3, T6, F7, T7, Nachträge), danach Beamer-Abnahme M2 ab Mitte Januar
+- Offen ohne Termin: Q-16 Backup (vor der ersten echten Session klären)
+- Nächster Schritt Claude: Plan für M1b mit Reihenfolge der Einheiten vorlegen
+
