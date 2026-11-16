@@ -688,3 +688,11 @@ Alternative: T1 nach M1b verschieben (Streichreserve). Von Emil nicht gewählt.
 - Tests: `tests/test_duplicate.py` (11 neu) und Menütest. Kopie eines versteckten Tokens bleibt bei den Spielern unsichtbar. 452 Tests grün, ruff ohne Fehler
 - Wartet auf Emil: Praxischeck, Commit
 - Praxischeck Emil im Chat (2026-11-16): Punkte 1 bis 4 bestanden, Commit freigegeben. Änderungswünsche: Kopien immer versteckt, Bild-Tokens mit schwarzem Rand und vollständig sichtbarem Bild (Rückfrage im Chat)
+
+## Aktueller Stand (2026-11-16, Änderungen nach Einheit 10)
+- Commit Einheit 10 (72ffcd5) nach Freigabe Emil im Chat
+- Wünsche Emil im Chat: Kopien immer versteckt. Bild-Tokens mit schwarzem Rand, Bild vollständig sichtbar (Rückfrage per Auswahl: "ganz sichtbar, Ecken in Token-Farbe"). Nachtrag in [[Features und Integrationen]]
+- Umgesetzt: `duplicate_token()` legt Kopien immer versteckt an, Statuszeile sagt es. `round_pixmap()` verkleinert das Bild so, dass seine Diagonale dem Durchmesser entspricht (ganz im Kreis), Rest in Token-Farbe. Beide Fenster zeichnen den Rand schwarz wie bei Tokens ohne Bild
+- Tests angepasst (Sichtbarkeit der Kopie, Randfarbe) und ergänzt (Kopie eines sichtbaren Tokens bleibt versteckt, beide Bildecken sichtbar). 453 Tests grün, ruff ohne Fehler
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil im Chat (2026-11-16): bestanden, Commit freigegeben. Wunsch: Bild im Kreis etwas größer, ohne die Vorgaben zu verletzen (Rückfrage im Chat)

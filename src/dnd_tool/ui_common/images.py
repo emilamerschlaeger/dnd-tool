@@ -6,6 +6,8 @@ Eingaben sind nur Bytes, Zahlen und Bild-IDs. Kein Import aus ``dnd_tool``
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 
@@ -31,20 +33,23 @@ def decode_image(data: bytes, max_side: int = MAX_DECODED_SIDE) -> QImage | None
 
 
 def round_pixmap(image: QImage, diameter: int, background: str | None = None) -> QPixmap:
-    """Rund zugeschnittenes, mittig ausgefülltes Bild mit ``diameter`` Pixeln Kantenlänge.
+    """Rundes Token-Bild mit ``diameter`` Pixeln Kantenlänge.
 
-    ``background`` füllt den Kreis vor dem Bild, damit durchsichtige Bildstellen die
-    Token-Farbe zeigen statt der Karte (Nachtrag T1, 2026-11-16).
+    Das Bild ist vollständig sichtbar: Es wird so verkleinert, dass es ganz in den
+    Kreis passt, und mittig gesetzt (Wunsch Emil, 2026-11-16). ``background`` füllt den
+    Kreis vorher, damit freie Flächen und durchsichtige Bildstellen nahtlos die
+    Token-Farbe zeigen (Nachtrag T1).
     """
     d = max(1, diameter)
+    # Rechteck passt ganz in den Kreis, wenn seine Diagonale dem Durchmesser entspricht
+    factor = d / math.hypot(image.width(), image.height())
+    w = max(1, round(image.width() * factor))
+    h = max(1, round(image.height() * factor))
     scaled = image.scaled(
-        d,
-        d,
-        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-        Qt.TransformationMode.SmoothTransformation,
+        w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
     )
-    x = (scaled.width() - d) // 2
-    y = (scaled.height() - d) // 2
+    x = (d - w) // 2
+    y = (d - h) // 2
     result = QPixmap(d, d)
     result.fill(Qt.GlobalColor.transparent)
     painter = QPainter(result)
@@ -54,7 +59,7 @@ def round_pixmap(image: QImage, diameter: int, background: str | None = None) ->
     painter.setClipPath(path)
     if background is not None:
         painter.fillRect(0, 0, d, d, QColor(background))
-    painter.drawImage(0, 0, scaled, x, y, d, d)
+    painter.drawImage(x, y, scaled)
     painter.end()
     return result
 

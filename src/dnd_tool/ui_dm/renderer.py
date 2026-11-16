@@ -84,7 +84,7 @@ class DmTokenItem(QGraphicsEllipseItem):
             self.image_item.setScale(diameter / max(pixmap.width(), 1))
             self.image_item.setPos(-r, -r)
             self.setBrush(Qt.BrushStyle.NoBrush)
-            self.setPen(QPen(QColor(token.color), diameter * 0.06))  # Rand in Token-Farbe
+            self.setPen(QPen(QColor("black"), diameter * 0.03))  # schwarzer Rand wie ohne Bild
         self.setOpacity(1.0 if token.visible_to_players else HIDDEN_OPACITY)
         self.setPos(token.x, token.y)  # gleiche Position: Qt tut nichts
 

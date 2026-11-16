@@ -182,3 +182,10 @@ Anlass: Probesession zur Abnahme von M1a. Kürzel werden mit B2 eingeordnet.
 
 - [x] Wünsche so aufgenommen, Phase 1, M1b (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-16): Änderungen nach dem Praxischeck von Einheit 10
+Ändert die Akzeptanz aus dem Nachtrag "Wünsche aus der Probesession". Der ältere Text bleibt stehen, bei Widerspruch gilt dieser Nachtrag.
+- T7 (Änderung): Kopien sind immer zuerst für Spieler versteckt, auch wenn das Original sichtbar ist (wie neue Tokens).
+- T1 (Änderung): Tokens mit Bild behalten den schwarzen Rand. Das Bild ist vollständig sichtbar, also so verkleinert, dass es ganz in den Kreis passt. Freie Flächen und durchsichtige Bildstellen zeigen nahtlos die Token-Farbe.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+

@@ -1650,5 +1650,10 @@ def test_duplicate_via_menu(app):
     (new_id,) = set(app.scene.tokens) - before
     assert not app.scene.tokens[new_id].visible_to_players
     assert new_id in app.dm_renderer.items
+    before = set(app.scene.tokens)
+    find_action(app.dm_window.token_menu("red"), "Duplizieren").trigger()  # sichtbares Original
+    (copy_of_visible,) = set(app.scene.tokens) - before
+    assert not app.scene.tokens[copy_of_visible].visible_to_players
+    assert copy_of_visible not in app.player_renderer.items
     assert new_id not in app.player_renderer.items
     assert "versteckt" in app.dm_window.statusBar().currentMessage()

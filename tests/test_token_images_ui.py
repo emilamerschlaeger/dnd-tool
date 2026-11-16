@@ -98,7 +98,7 @@ def test_player_shows_round_image_with_border_in_token_color(qapp):
     scene.set_token_image(tid, "C:/a.png", png_bytes())
     item = r.items[tid]
     assert item.image_item is not None
-    assert item.pen().color().name() == "#d03030"
+    assert item.pen().color().name() == "#000000"  # schwarzer Rand (Wunsch Emil)
     shown = item.image_item.pixmap().width() * item.image_item.scale()
     assert shown == pytest.approx(50)  # 1 Feld
     scene.set_token_size(tid, 2.0)

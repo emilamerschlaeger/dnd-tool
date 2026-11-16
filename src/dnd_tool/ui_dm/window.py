@@ -697,10 +697,11 @@ class DmWindow(QMainWindow):
         return token.id
 
     def duplicate_token(self, token_id: str) -> str:
-        """Kopie im nächsten freien Feld (T7). Sichtbarkeit wird übernommen."""
+        """Kopie im nächsten freien Feld (T7), immer zuerst versteckt."""
         copy = self.renderer.model.duplicate_token(token_id)
-        hint = "" if copy.visible_to_players else ", für Spieler versteckt wie das Original"
-        self.statusBar().showMessage(f"Token dupliziert{hint}.", 5000)
+        self.statusBar().showMessage(
+            "Token dupliziert, für Spieler noch versteckt (Rechtsklick oder H zum Zeigen).", 5000
+        )
         return copy.id
 
     def delete_selected(self) -> None:

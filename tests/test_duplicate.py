@@ -51,11 +51,8 @@ def test_duplicate_copies_properties_and_gets_new_id():
     copy = scene.duplicate_token(tid)
     source = scene.tokens[tid]
     assert copy.id != tid and copy.id in scene.tokens
-    assert (copy.color, copy.size_cells, copy.visible_to_players) == (
-        source.color,
-        source.size_cells,
-        source.visible_to_players,
-    )
+    assert (copy.color, copy.size_cells) == (source.color, source.size_cells)
+    assert source.visible_to_players and not copy.visible_to_players  # Kopie immer versteckt
     assert (copy.image_path, copy.image_sha256) == (source.image_path, source.image_sha256)
     assert scene.image_data(copy) == b"bild"
     assert calls == [1]  # eine einzige Änderung
@@ -164,3 +161,18 @@ def test_player_token_image_uses_token_color(qapp):
     scene.set_token_color(tid, "#3050d0")
     image = r.items[tid].image_item.pixmap().toImage()
     assert QColor.fromRgba(image.pixel(x, image.height() // 2)).name() == "#3050d0"
+
+
+def test_whole_image_visible_inside_circle(qapp):
+    """Wunsch Emil (2026-11-16): Bild vollständig sichtbar, Rest in Token-Farbe."""
+    image = QImage(200, 100, QImage.Format.Format_RGB32)
+    image.fill(QColor("green"))
+    for x in range(10):
+        for y in range(10):
+            image.setPixelColor(x, y, QColor("yellow"))  # Ecke oben links
+            image.setPixelColor(199 - x, 99 - y, QColor("yellow"))  # Ecke unten rechts
+    pixmap = round_pixmap(image, 100, "#d03030").toImage()
+    colors = {QColor.fromRgba(pixmap.pixel(x, y)).name() for x in range(100) for y in range(100)}
+    assert "#ffff00" in colors  # beide Ecken des Bildes sind zu sehen, nichts abgeschnitten
+    assert QColor.fromRgba(pixmap.pixel(50, 8)).name() == "#d03030"  # oben frei: Token-Farbe
+    assert QColor.fromRgba(pixmap.pixel(50, 50)).name() == "#008000"  # Mitte: Bild

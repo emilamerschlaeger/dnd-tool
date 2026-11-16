@@ -300,10 +300,10 @@ class Scene:
         return token_id
 
     def duplicate_token(self, token_id: str) -> Token:
-        """Kopie mit Größe, Farbe, Bild und Sichtbarkeit im nächsten freien Feld (T7).
+        """Kopie mit Größe, Farbe und Bild im nächsten freien Feld (T7).
 
-        Die Sichtbarkeit wird übernommen: Die Kopie eines versteckten Tokens bleibt
-        versteckt. Eine einzige Änderung, also nur eine Benachrichtigung.
+        Kopien sind immer zuerst versteckt, wie neue Tokens (Wunsch Emil, 2026-11-16).
+        Eine einzige Änderung, also nur eine Benachrichtigung.
         """
         source = self.tokens[token_id]
         x, y = self._free_spot_near(source)
@@ -312,7 +312,7 @@ class Scene:
             x=x,
             y=y,
             color=source.color,
-            visible_to_players=source.visible_to_players,
+            visible_to_players=False,
             diameter=source.diameter,
             size_cells=source.size_cells,
             image_path=source.image_path,
