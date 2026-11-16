@@ -803,3 +803,4 @@ Alternative: Kein Rückkanal. Das DM-Fenster berechnet den Rahmen selbst aus Kam
 
 - Wartet auf Emil: Commit des Hinweises, Ergebnis der Prüfung in frischer Sitzung
 - Check Emil im Chat (2026-11-16): bestanden. Wunsch: Knopf im Stil eines eingeschalteten Werkzeugknopfs wie die Grid-Schalter, nur in Gelb. Angepasst (heller gelber Hintergrund, Rahmen, abgerundet). Commit freigegeben, Prüfung zu Einheit 15 folgt
+- Stil des Knopfs nach Screenshot Emil angepasst (dunkler Modus, kräftiges Gelb, schwarze Schrift, schmaler Rand). Passt laut Emil, Commit freigegeben (2026-11-16)

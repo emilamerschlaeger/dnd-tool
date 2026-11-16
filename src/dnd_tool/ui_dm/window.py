@@ -291,8 +291,8 @@ NEW_SCENE_LABEL = "Neu beginnen (leere Szene)"
 # Gesperrte Szene (Nachtrag K7, 2026-11-16)
 # Sieht aus wie ein eingeschalteter Werkzeugknopf (z. B. "Grid DM"), nur in Gelb (Wunsch Emil)
 LOCKED_STYLE = (
-    "QToolButton { background-color: #fbe68a; border: 1px solid #c9a227;"
-    " border-radius: 4px; padding: 2px 4px; }"
+    "QToolButton { background-color: #ffe27a; color: black; border: 1px solid #e6b800;"
+    " border-radius: 3px; padding: 1px 3px; }"
 )
 LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
 
