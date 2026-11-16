@@ -17,6 +17,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication, QPixmap
 from PySide6.QtWidgets import QApplication
 
+from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
@@ -40,7 +41,7 @@ from dnd_tool.ui_dm.window import (
     show_start_error,
 )
 from dnd_tool.ui_player.renderer import PlayerRenderer
-from dnd_tool.ui_player.window import PlayerWindow
+from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen
 
 DM_WINDOW_FRACTION = 0.8
 AUTOSAVE_INTERVAL_MS = 30_000  # E-043
@@ -74,6 +75,8 @@ class App:
             self._new_scene(pixmap), pixmap
         )
         self.map_path = map_path
+        # Spieler-Kamera (B2, E-050): ein Schreiber, das DM-Fenster
+        self.camera = PlayerCamera(self.scene.map_width, self.scene.map_height)
         self.dm_window = DmWindow(
             self.dm_renderer,
             on_open_map=self.open_map_interactive,
@@ -85,8 +88,13 @@ class App:
             on_load=self.load_interactive,
             on_choose_token_image=self.choose_token_image,
             is_dm_version=looks_like_dm_version,
+            camera=self.camera,
+            on_toggle_player_fullscreen=self.toggle_player_fullscreen,
+            can_player_fullscreen=self.can_player_fullscreen,
         )
         self.player_window = PlayerWindow(self.player_renderer)
+        self.player_window.on_viewport_size = self.camera.set_view_size
+        self.camera.subscribe(self._apply_camera)
         self._autosaved_revision = self.scene.revision
         self.autosave_timer = QTimer()
         self.autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
@@ -111,6 +119,14 @@ class App:
             player_renderer.apply(project(scene))
 
         scene.subscribe(update_player)
+        # Grid-Änderung begrenzt die Spieler-Kamera neu. Gebunden an genau diese Szene (P7)
+        scene.subscribe(
+            lambda: (
+                self.camera.set_cell_size(scene.grid.cell_size if scene.grid else None)
+                if getattr(self, "scene", None) is scene and hasattr(self, "camera")
+                else None
+            )
+        )
         scene.subscribe(lambda: self._update_title() if self.scene is scene else None)
         update_player()
         return scene, dm_renderer, player_renderer
@@ -123,6 +139,11 @@ class App:
         self._autosaved_revision = scene.revision
         self.player_window.set_renderer(player_renderer)
         self.dm_window.set_renderer(dm_renderer)
+        # Neue Karte: Spieler sehen die ganze Karte, Rahmen in der neuen DM-Szene (P7)
+        self.camera.reset(
+            scene.map_width, scene.map_height, scene.grid.cell_size if scene.grid else None
+        )
+        self._apply_camera()
         self._update_title()
         self.fit_maps()
 
@@ -392,7 +413,37 @@ class App:
 
     def fit_maps(self) -> None:
         self.dm_window.fit_map()
-        self.player_window.fit_map()
+        self.camera.show_all()
+        self._apply_camera()
+
+    # --- Spieler-Kamera (B2) und Vollbild (B1) ---
+
+    def _apply_camera(self) -> None:
+        """Einziger Weg Kamera -> Spielerfenster und Rahmen. Ohne gemeldete Größe kein
+        Rahmen (Prüfbefund P2)."""
+        region = self.camera.visible()
+        self.dm_renderer.set_player_frame(region)
+        if region is not None:
+            self.player_window.show_region(*region)
+
+    def can_player_fullscreen(self) -> bool:
+        app = QGuiApplication.instance()
+        return app is not None and choose_player_screen(app) is not None
+
+    def toggle_player_fullscreen(self) -> bool:
+        """Vollbild auf dem zweiten Bildschirm ein oder aus (Nachtrag B1). Der Bildschirm
+        wird bei jedem Klick neu gesucht, der Fokus bleibt beim DM-Fenster (P4)."""
+        app = QGuiApplication.instance()
+        if self.player_window.isFullScreen():
+            self.player_window.leave_fullscreen()
+        else:
+            screen = choose_player_screen(app) if app is not None else None
+            if screen is None:
+                return False
+            self.player_window.enter_fullscreen(screen)
+        self.dm_window.activateWindow()
+        self.dm_window.raise_()
+        return True
 
 
 def start_app(

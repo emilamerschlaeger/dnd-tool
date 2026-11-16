@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsPixmapItem,
+    QGraphicsRectItem,
     QGraphicsScene,
 )
 
@@ -28,6 +29,8 @@ Z_GRID = 5
 Z_TOKENS = 10
 Z_FOG = 100
 Z_BRUSH = 200  # Pinsel-Vorschau über allem, nur im DM-Fenster
+Z_PLAYER_FRAME = 150  # Rahmen des Spieler-Ausschnitts: über Fog, unter der Vorschau
+PLAYER_FRAME_COLOR = "#30c0ff"
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -180,6 +183,16 @@ class DmRenderer:
         self.brush_preview.setBrush(Qt.BrushStyle.NoBrush)
         self.brush_preview.setVisible(False)
         self.scene.addItem(self.brush_preview)
+        # Rahmen des Spieler-Ausschnitts (B2): nur in der DM-Szene, nimmt keine Klicks an
+        self.player_frame = QGraphicsRectItem()
+        self.player_frame.setZValue(Z_PLAYER_FRAME)
+        frame_pen = QPen(QColor(PLAYER_FRAME_COLOR), 2)
+        frame_pen.setCosmetic(True)  # gleich dick bei jedem Zoom
+        self.player_frame.setPen(frame_pen)
+        self.player_frame.setBrush(Qt.BrushStyle.NoBrush)
+        self.player_frame.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.player_frame.setVisible(False)
+        self.scene.addItem(self.player_frame)
         self._grid = QGraphicsPathItem()
         self._grid.setZValue(Z_GRID)
         self._grid.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
@@ -342,6 +355,14 @@ class DmRenderer:
         mx, my = int(x // fog.scale), int(y // fog.scale)
         image = self._fog.pixmap().toImage()
         return self._fog.isVisible() and QColor.fromRgba(image.pixel(mx, my)).alpha() > 0
+
+    def set_player_frame(self, region: tuple[float, float, float, float] | None) -> None:
+        """Rahmen des tatsächlich sichtbaren Spieler-Ausschnitts (B2). None: kein Rahmen."""
+        if region is None:
+            self.player_frame.setVisible(False)
+            return
+        self.player_frame.setRect(QRectF(*region))
+        self.player_frame.setVisible(True)
 
     def show_brush_preview(self, x: float, y: float, radius: float, cover: bool) -> None:
         """Kreis unter dem Mauszeiger: hell = aufdecken, rot = zudecken (Shift)."""

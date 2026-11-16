@@ -1,9 +1,17 @@
-"""Spielerfenster: Vollbild auf dem zweiten Bildschirm, sonst normales Fenster (B1)."""
+"""Spielerfenster: Vollbild auf dem zweiten Bildschirm, sonst normales Fenster (B1).
+
+Seit B2 (E-050, E-051) ist das Spielerfenster passiv: Es zeigt den Bereich, den der
+Startpunkt per ``show_region`` übergibt, und meldet nur seine Größe zurück. Maus, Rad
+und Tasten (außer Esc) werden verworfen. ``ui_player`` kennt das Kameramodell nicht.
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QScreen
+from collections.abc import Callable
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QResizeEvent, QScreen
+from PySide6.QtWidgets import QGraphicsView
 
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_player.renderer import PlayerRenderer
@@ -22,40 +30,104 @@ def choose_player_screen(app: QGuiApplication) -> QScreen | None:
 
 
 class PlayerWindow(CameraView):
-    """Keine Interaktion mit Tokens. Esc beendet das Vollbild."""
+    """Keine Interaktion. Zeigt genau den übergebenen Bereich. Esc beendet das Vollbild."""
 
     def __init__(self, renderer: PlayerRenderer) -> None:
         super().__init__(renderer.scene, "Spieler")
         self.renderer = renderer
         self.setInteractive(False)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # Rückkanal: nur die Größe der Ansichtsfläche (E-050)
+        self.on_viewport_size: Callable[[int, int], None] | None = None
+        self.region: tuple[float, float, float, float] | None = None
 
     def set_renderer(self, renderer: PlayerRenderer) -> None:
         """Neue Spieler-Szene nach Kartenwechsel (startet vollständig zugedeckt, E-040)."""
         self.renderer = renderer
         self.setScene(renderer.scene)
+        if self.region is not None:
+            self.show_region(*self.region)
 
-    def fit_map(self) -> None:
-        self.fitInView(self.renderer.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+    # --- Bereich anzeigen (B2) ---
+
+    def show_region(self, x: float, y: float, width: float, height: float) -> None:
+        """Zeigt genau diesen Kartenbereich. Er hat bereits das Seitenverhältnis der Ansicht.
+
+        Der Bereich wird als Ansichtsrechteck der View gesetzt, nicht an der Szene
+        (E-051). So begrenzt oder zentriert Qt nichts, auch über den Kartenrand hinaus.
+        """
+        self.region = (x, y, width, height)
+        rect = QRectF(x, y, width, height)
+        self.setSceneRect(rect)
+        viewport = self.viewport().size()
+        if viewport.width() <= 0 or width <= 0:
+            return
+        scale = viewport.width() / width
+        self.resetTransform()
+        self.scale(scale, scale)
+        self.centerOn(rect.center())
+
+    def visible_scene_rect(self) -> QRectF:
+        """Tatsächlich sichtbarer Kartenbereich (für Tests und Abnahme)."""
+        return self.mapToScene(self.viewport().rect()).boundingRect()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt-Name)
+        # Nicht die Größenregel aus CameraView (Variante A): Das Spielerfenster meldet
+        # nur seine Größe, der Startpunkt rechnet den Bereich neu (E-050, Prüfbefund P2)
+        QGraphicsView.resizeEvent(self, event)
+        size = self.viewport().size()
+        if self.on_viewport_size is not None:
+            self.on_viewport_size(size.width(), size.height())
+
+    # --- passiv (Prüfbefund P5) ---
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        event.ignore()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        event.ignore()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        event.ignore()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        event.ignore()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
         if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
-            self.showNormal()
+            self.leave_fullscreen()
             return
-        super().keyPressEvent(event)
+        event.ignore()  # Pfeiltasten, Bild auf/ab usw. verschieben nichts
+
+    # --- Fenster und Vollbild (B1) ---
+
+    def _normal_size(self, app: QGuiApplication) -> None:
+        available = app.primaryScreen().availableGeometry()
+        self.resize(
+            int(available.width() * WINDOWED_FRACTION),
+            int(available.height() * WINDOWED_FRACTION),
+        )
 
     def show_on(self, app: QGuiApplication) -> bool:
         """Zeigt das Fenster. Rückgabe True, wenn es im Vollbild auf dem zweiten Bildschirm ist."""
         screen = choose_player_screen(app)
         if screen is None:
-            available = app.primaryScreen().availableGeometry()
-            self.resize(
-                int(available.width() * WINDOWED_FRACTION),
-                int(available.height() * WINDOWED_FRACTION),
-            )
+            self._normal_size(app)
             self.show()
             return False
+        self.enter_fullscreen(screen)
+        return True
+
+    def enter_fullscreen(self, screen: QScreen) -> None:
         self.setGeometry(screen.geometry())
         self.create()
         self.windowHandle().setScreen(screen)
         self.showFullScreen()
-        return True
+
+    def leave_fullscreen(self) -> None:
+        """Zurück ins normale Fenster, mit normaler Größe (Prüfbefund P4)."""
+        self.showNormal()
+        app = QGuiApplication.instance()
+        if app is not None:
+            self._normal_size(app)

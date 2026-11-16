@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
 from dnd_tool.ui_common.camera_view import CameraView
@@ -73,6 +74,10 @@ class DmView(CameraView):
         self._on_brush_cancel: Callable[[], None] | None = None
         self._on_stroke_end: Callable[[], None] | None = None
         self._stroking = False
+        # Spieler-Kamera (B2): Rahmen verschieben und Spieler zoomen
+        self.on_frame_move: Callable[[float, float], None] | None = None
+        self.on_player_zoom: Callable[[float], None] | None = None
+        self._frame_drag: tuple[float, float] | None = None
 
     # --- Punktwahl (z. B. Grid-Kalibrierung, K3) ---
 
@@ -137,7 +142,20 @@ class DmView(CameraView):
     def _axis_lock(event) -> bool:
         return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
 
+    def _starts_frame_drag(self, event: QMouseEvent) -> bool:
+        if self.on_frame_move is None or self.picking or self.brushing:
+            return False
+        if event.button() == Qt.MouseButton.MiddleButton:
+            return True
+        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        return event.button() == Qt.MouseButton.LeftButton and shift
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._starts_frame_drag(event):
+            # Rahmen des Spieler-Ausschnitts verschieben (mittlere Taste oder Umschalt+Links)
+            point = self.mapToScene(event.position().toPoint())
+            self._frame_drag = (point.x(), point.y())
+            return
         if self._on_pick is not None and event.button() == Qt.MouseButton.LeftButton:
             point = self.mapToScene(event.position().toPoint())
             self._on_pick(point.x(), point.y())
@@ -153,6 +171,13 @@ class DmView(CameraView):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._frame_drag is not None:
+            point = self.mapToScene(event.position().toPoint())
+            lx, ly = self._frame_drag
+            self._frame_drag = (point.x(), point.y())
+            if self.on_frame_move is not None:
+                self.on_frame_move(point.x() - lx, point.y() - ly)  # Rahmen geht mit
+            return
         if self._on_stroke is not None:
             point = self.mapToScene(event.position().toPoint())
             if self._on_hover is not None:
@@ -165,6 +190,9 @@ class DmView(CameraView):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self._frame_drag is not None:
+            self._frame_drag = None
+            return
         if self._on_stroke is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self._stroking = False
@@ -194,6 +222,17 @@ class DmView(CameraView):
             self._on_delete()
             return
         super().keyPressEvent(event)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if shift and self.on_player_zoom is not None and not (self.picking or self.brushing):
+            # Umschalt+Mausrad zoomt die Spieler (B2). Windows liefert Umschalt+Rad teils
+            # als waagerechte Bewegung, deshalb beide Richtungen.
+            delta = event.angleDelta().y() or event.angleDelta().x()
+            if delta:
+                self.on_player_zoom(CameraView.ZOOM_STEP ** (delta / 120))
+            return
+        super().wheelEvent(event)  # Mausrad und Strg+Rad (Touchpad-Zoom) zoomen den DM
 
     def viewportEvent(self, event) -> bool:  # noqa: N802 (Qt-Name)
         # Keine Notiz-Tooltips beim Pinseln und Kalibrieren (Prüfbefund N3)
@@ -322,6 +361,9 @@ class DmWindow(QMainWindow):
         on_load: Callable[[], None] | None = None,
         on_choose_token_image: Callable[[str], None] | None = None,
         is_dm_version: Callable[[Path], bool] = lambda path: False,
+        camera: PlayerCamera | None = None,
+        on_toggle_player_fullscreen: Callable[[], bool] | None = None,
+        can_player_fullscreen: Callable[[], bool] = lambda: False,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -330,12 +372,18 @@ class DmWindow(QMainWindow):
         self._on_before_leave = on_before_leave
         self._on_choose_token_image = on_choose_token_image
         self._is_dm_version = is_dm_version  # Prüfung kommt vom Startpunkt
+        self.camera = camera
+        self._toggle_player_fullscreen = on_toggle_player_fullscreen
+        self._can_player_fullscreen = can_player_fullscreen
         self._start_dir = start_dir
         self._filter = image_filter(suffixes) if suffixes else ""
         self.view = DmView(
             renderer, self.toggle_selected, self.delete_selected, self._show_context_menu
         )
         self.setCentralWidget(self.view)
+        if camera is not None:
+            self.view.on_frame_move = camera.move_by
+            self.view.on_player_zoom = camera.zoom
 
         toolbar = self.addToolBar("Werkzeuge")
         self.toolbar = toolbar
@@ -377,6 +425,15 @@ class DmWindow(QMainWindow):
             lambda on: self.renderer.model.set_player_grid_visible(on)
         )
         # Fog-Pinsel (F1, E-044): Schalter und Größe
+        # Spieler-Kamera (B2) und Vollbild (B1)
+        self.action_player_here = QAction("Spieler: hierher", self)
+        self.action_player_here.triggered.connect(self.player_here)
+        self.action_player_all = QAction("Spieler: ganze Karte", self)
+        self.action_player_all.triggered.connect(self.player_show_all)
+        self.action_player_fullscreen = QAction("Spieler: Vollbild", self)
+        self.action_player_fullscreen.triggered.connect(self.player_fullscreen)
+        for action in (self.action_player_here, self.action_player_all):
+            action.setEnabled(camera is not None)
         self.action_brush = QAction("Fog-Pinsel", self)
         self.action_brush.setCheckable(True)
         self.action_brush.toggled.connect(self._brush_toggled)
@@ -420,6 +477,9 @@ class DmWindow(QMainWindow):
             self.action_reveal,
             self.action_cover,
             self.action_brush,
+            self.action_player_here,
+            self.action_player_all,
+            self.action_player_fullscreen,
         ):
             toolbar.addAction(action)
         toolbar.addWidget(self.brush_size_button)
@@ -437,6 +497,9 @@ class DmWindow(QMainWindow):
 
     def refresh_actions(self) -> None:
         self._update_lock_hint()
+        self.action_player_fullscreen.setEnabled(
+            self._toggle_player_fullscreen is not None and self._can_player_fullscreen()
+        )
         self._update_grid_actions()
         self.action_release.setEnabled(not self.renderer.model.players_released)
         has_grid = self.renderer.model.grid is not None
@@ -600,6 +663,29 @@ class DmWindow(QMainWindow):
                 return (ox, oy)  # Richtung noch offen
             self._axis = "x" if abs(x - ox) >= abs(y - oy) else "y"
         return (x, oy) if self._axis == "x" else (ox, y)
+
+    # --- Spieler-Kamera (B2) und Vollbild (B1) ---
+
+    def player_here(self) -> None:
+        """Spieler-Ausschnitt auf die Mitte der DM-Ansicht (Hinweis, Prüfbefund N1)."""
+        if self.camera is None:
+            return
+        center = self.view.mapToScene(self.view.viewport().rect().center())
+        self.camera.center_on(center.x(), center.y())
+        self.statusBar().showMessage(
+            "Spieler-Ausschnitt verschoben. Die Spieler sehen die Bewegung.", 4000
+        )
+
+    def player_show_all(self) -> None:
+        if self.camera is not None:
+            self.camera.show_all()
+
+    def player_fullscreen(self) -> None:
+        if self._toggle_player_fullscreen is None:
+            return
+        if not self._toggle_player_fullscreen():
+            self.statusBar().showMessage("Kein zweiter Bildschirm gefunden.", 4000)
+        self.refresh_actions()
 
     # --- Rückgängig für Fog (F7) ---
 
