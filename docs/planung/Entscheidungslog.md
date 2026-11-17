@@ -67,6 +67,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-056 | 2026-11-17 | Spieler-Kamera (B2) und Standard-Zoom (B3) nach Prüfung zu P1: Obergrenze des Zielbereichs getrennt pro Achse (höchstens Kartenbreite, höchstens Kartenhöhe), ersetzt die Obergrenze aus E-055. Standard-Zoom wird einmal nachgerechnet, wenn die erste Fenstergröße nach ihm kommt und der DM die Spieler-Kamera noch nicht bedient hat. Spätere Größenwechsel behalten den Zielbereich (B1) | Prüfbefunde Q1, Q2: Die Obergrenze aus E-055 hing von der Fenstergröße ab. Begründung in E-055 gegen eine Grenze pro Achse war falsch, Zoom auf dem sichtbaren Bereich hätte zudem dieselbe Schwäche wie Q2 (Q7). Vorschlag der Prüfung, Entscheidung Emil im Chat, ohne weitere Prüfung | gültig, ändert E-055 |
 | E-057 | 2026-11-17 | Abnahme M1b ohne die Hardware-Prüfpunkte: Vollbild-Knopf mit zweitem Bildschirm, Rahmen bei Windows-Skalierung 125 % und 150 %, Touchpad. Diese drei Punkte wandern in die Beamer-Abnahme M2 | Emil kann sie erst im Januar prüfen, sie hängen an Hardware, nicht an fehlenden Funktionen. Puffer zwischen M2 und Session 1 fängt späte Fehler auf. Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-058 | 2026-11-17 | Spieler-Kamera beim Herauszoomen bleibt wie in E-056: ganz herausgezoomt ist die ganze Karte zu sehen, bei abweichendem Seitenverhältnis mit Füllfläche in Fog-Farbe. Kein Stopp, sobald die Karte das Fenster füllt | Wunsch aus der Abnahme M1b (keine Füllfläche) und ganze Karte sichtbar schließen sich bei abweichendem Seitenverhältnis aus. Füllfläche hat seit E-054 die Fog-Farbe. Variante c, Entscheidung Emil im Chat | gültig |
+| E-059 | 2026-11-17 | M1b abgenommen. Checkliste Einheit 18 bestanden, Folgearbeiten aus der Abnahme umgesetzt (Spieler-Grid geglättet mit Zwischenspeicher, kein Kürzel für Speichern unter). Hardware-Prüfpunkte in M2 (E-057) | Probesession zur Abnahme M1b. Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -142,3 +143,5 @@ Umgesetzt (Claude, 2026-11-17): E-056 (Obergrenze pro Achse, Standard-Zoom nachr
 Umgesetzt (Claude, 2026-11-17): E-057 (Abnahme M1b, Hardware-Punkte nach M2) neu.
 
 Umgesetzt (Claude, 2026-11-17): E-058 (Herauszoomen bleibt, Füllfläche in Fog-Farbe) neu.
+
+Umgesetzt (Claude, 2026-11-17): E-059 (Abnahme M1b) neu.

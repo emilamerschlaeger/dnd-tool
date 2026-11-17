@@ -1174,3 +1174,11 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
 - Gegenprobe: ohne Glätten schlagen zwei Tests an, ohne Zwischenspeicher der Leistungstest "Token ziehen"
 - Wartet auf Emil: Praxischeck, Commit "Spieler-Grid bei allen Zoomstufen sichtbar (K4, B3)", danach Abnahme M1b
 - Check Emil im Chat (2026-11-17): Praxischeck Grid-Linien 1 bis 5 bestanden, Commit freigegeben
+
+## Aktueller Stand (2026-11-17, Abnahme M1b)
+- Emil im Chat (2026-11-17): Checkliste Einheit 18 bestanden, Rückmeldungen 2 (Grid-Linien) und 6 (Kürzel Speichern unter) umgesetzt und geprüft, 11 bleibt wie heute (E-058). M1b abgenommen, Haken in [[Implementierungsroadmap]] gesetzt (E-059)
+- Nach M2 verschoben (E-057): Vollbild-Knopf mit zweitem Bildschirm, Rahmen bei Windows-Skalierung 125 % und 150 %, Touchpad
+- Offen für M2: Beamer-Profil einstellen (Helligkeit, Kontrast, Grid-Stärke 4 bis 6 %, Token-Größe, Standard-Zoom), danach `einstellungen/anzeige.json` committen (Wunsch Emil, bis dahin unversioniert). Falls am Beamer ganz herausgezoomt die Grid-Linien zu blass sind: verkleinerte Kachelfassungen (Variante B) als Vorschlag
+- Offen ohne Termin: Q-16 Backup von Repo und Karten (vor der ersten echten Session klären)
+- Nächster Meilenstein: M2 Beamer-Abnahme ab Mitte Januar 2027. Bis dahin keine Phase-2-Arbeit ohne Freigabe (Phasenregel 1)
+- Stand: 689 Tests grün, 1 übersprungen

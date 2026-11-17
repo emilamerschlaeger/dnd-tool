@@ -46,7 +46,7 @@ Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 - Abnahme M2 (Beamer): B1 im Vollbild, Lesbarkeit aus 3 bis 4 Metern, Anzeige-Profil "Beamer" gespeichert
 - [x] Phase 1 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-14)
 - [x] M1a abgenommen (Emil) (Emil im Chat, 2026-11-16)
-- [ ] M1b abgenommen (Emil)
+- [x] M1b abgenommen (Emil) (Emil im Chat, 2026-11-17)
 - [ ] Beamer-Abnahme bestanden (Emil)
 
 ## Phase 2: Wände und automatische Sicht
@@ -118,3 +118,4 @@ Anlass: Emil kann drei Prüfpunkte erst im Januar prüfen (E-057). Ergänzt M1b 
 - M2 (Ergänzung): Vollbild-Knopf mit angeschlossenem zweiten Bildschirm, Rahmen des Spieler-Ausschnitts bei Windows-Skalierung 125 % und 150 %, Bedienung mit dem Touchpad (Zwei-Finger-Zoom zoomt DM, Umschalt + Scrollen zoomt Spieler).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
+Umgesetzt (Claude, 2026-11-17): M1b nach der Checkliste Einheit 18 abgenommen (Haken nach Freigabe im Chat). Hardware-Prüfpunkte in M2 (E-057). E-059.
