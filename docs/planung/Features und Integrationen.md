@@ -256,3 +256,10 @@ Anlass: Wunsch Emil in der Abnahme M1b. Ergänzt den Nachtrag "B2 Kürzel (Einhe
 - "Speichern unter" hat kein Kürzel mehr (bisher Strg+Umschalt+S). Es bleibt über den Knopf erreichbar. Strg+S speichert weiter.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
+
+## Nachtrag (Claude, 2026-11-17): Neues Feature S1 Sicherung
+Anlass: Q-16 in [[Offene Fragen]], Antworten Emil im Chat (E-060). Phase 1, vor M2 (spätestens vor Session 1).
+- S1: Sicherung des ganzen Projektordners (Code mit Git-Historie, Karten, Token-Bilder, Szenen, Anzeige-Profile) als datierte ZIP-Datei in `%OneDrive%\dnd-tool-backup`, die 10 neuesten bleiben. Auslösen beim Schließen des Tools (Abfrage) und jederzeit per Knopf oder Befehl. Hinweis beim Start, wenn die neueste Sicherung älter als 7 Tage ist.
+- Akzeptanz: Eine Sicherung lässt sich mit dem Prüfbefehl vollständig wiederherstellen (Git-Historie und alle Karten vorhanden). Der Projektordner wird beim Sichern nie verändert. Im Zielordner werden nur eigene Sicherungen gelöscht.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)

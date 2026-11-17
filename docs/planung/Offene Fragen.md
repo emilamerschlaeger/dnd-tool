@@ -156,7 +156,9 @@ Blockiert: nichts sofort. Klären spätestens vor der ersten echten Session (M3)
 Stand (Emil im Chat, 2026-11-14): später angehen, als offener Punkt notiert.
 - [ ] entschieden und eingerichtet
 
-Antwort Emil:
+Antwort Emil: (im Chat, 2026-11-17) OneDrive ist eingerichtet. Sicherung beim Schließen des Tools abfragen und jederzeit per Hand. Hinweis bei alter Sicherung ja. Szenen reichen im ZIP.
+
+Umgesetzt (Claude, 2026-11-17): Als E-060 und Feature S1 festgehalten, Plan im [[Bearbeitungslog]]. Der Haken "entschieden und eingerichtet" folgt nach dem Praxischeck.
 
 ## Freigabe dieses Dokuments
 - [ ] Offene Fragen von Emil geprüft, fehlende Fragen ergänzt

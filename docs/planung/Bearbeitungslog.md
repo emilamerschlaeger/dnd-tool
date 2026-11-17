@@ -1182,3 +1182,26 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
 - Offen ohne Termin: Q-16 Backup von Repo und Karten (vor der ersten echten Session klären)
 - Nächster Meilenstein: M2 Beamer-Abnahme ab Mitte Januar 2027. Bis dahin keine Phase-2-Arbeit ohne Freigabe (Phasenregel 1)
 - Stand: 689 Tests grün, 1 übersprungen
+
+## Aktueller Stand (2026-11-17, Plan Einheit 19: Sicherung S1, Q-16)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: Q-16 in [[Offene Fragen]], Antworten Emil im Chat (2026-11-17): Ziel OneDrive, Sicherung beim Schließen des Tools abfragen und jederzeit per Hand, Hinweis bei alter Sicherung, Szenen nur über das ZIP sichern (keine Versionierung von `szenen/`). E-060, neues Feature S1 (Nachtrag in [[Features und Integrationen]]).
+
+Ziel: Datierte ZIP-Sicherungen des ganzen Projektordners außer Haus, ohne neue Abhängigkeit.
+
+Umfang einer Sicherung: `C:\dnd-tool` mit `.git` (ganze Historie), `assets/` (Karten, Token-Bilder), `szenen/` (mit Autosave), `einstellungen/`, `docs/`, Code. Ausgenommen: `.venv`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `*.egg-info`, `build`, `dist`. Größe heute ca. 60 MB.
+
+Module:
+- `storage/backup.py` (neu, ohne Qt, nur Standardbibliothek `zipfile`): `create_backup(base_dir, target_dir)` schreibt `dnd-tool_JJJJ-MM-TT_HHMM.zip` erst als `.tmp`, dann umbenennen. Behält die 10 neuesten Sicherungen und löscht ältere nur im Zielordner und nur Dateien mit genau diesem Namensmuster. Liest den Projektordner nur. `last_backup(target_dir)` liefert Zeitpunkt der neuesten Sicherung. `verify_backup(zip)`: ZIP vollständig lesbar, `.git/HEAD` vorhanden, Zahl der Dateien in `assets/` gleich der im Projektordner. Protokollzeile in `backup.log` im Zielordner
+- Zielordner: `%OneDrive%\dnd-tool-backup`. Ist OneDrive nicht gesetzt, kommt eine Meldung statt einer Sicherung irgendwohin
+- Aufruf per Hand: `.venv\Scripts\python -m dnd_tool.storage.backup` (Sicherung) und `... --pruefen` (Wiederherstellungstest der neuesten Sicherung in einen Testordner, danach aufräumen)
+- `ui_dm/window.py`: Knopf "Sicherung" in der Werkzeugleiste (per Hand im Tool, Vorschlag). Beim Schließen nach der bestehenden Abfrage zu ungespeicherten Änderungen: "Sicherung erstellen?" (Ja ist Standard). Fehler: Meldung, Schließen geht trotzdem
+- `app.py`: Hinweis in der Statuszeile beim Start, wenn die neueste Sicherung älter als 7 Tage ist oder fehlt
+
+Tests (nur `tmp_path`, nie das echte Projekt oder OneDrive): Inhalt und Ausnahmen, Projektordner nach der Sicherung unverändert (Prüfsummen), 10 behalten und fremde Dateien im Zielordner nie löschen, kein halbes ZIP bei Fehler, `verify_backup` erkennt beschädigte ZIP, Hinweis bei alter oder fehlender Sicherung, Schließen mit Ja/Nein/Fehler (Dialoge ersetzt), fehlendes OneDrive. Gegenprobe: Ausnahme `.venv` entfernt, Aufräumen ohne Namensprüfung.
+
+Praxischeck: Sicherung per Knopf, Datei in OneDrive sichtbar und synchronisiert, `--pruefen` meldet Erfolg, Schließen mit Abfrage, Hinweis nach Umstellen des Datums der letzten Sicherung (Test-Ordner).
+
+Größtes Risiko: Die Sicherung liegt nur lokal im OneDrive-Ordner, weil OneDrive pausiert oder abgemeldet ist. Das Tool kann den Synchronisationsstand nicht sicher prüfen [Wahrscheinlich]. Gegenmaßnahme: im Praxischeck einmal im OneDrive-Web nachsehen, Hinweis in der Anleitung.
+Zweites Risiko: Die Abfrage beim Schließen nervt und wird reflexhaft mit Nein beantwortet. Gegenmaßnahme: Hinweis bei Sicherungen älter als 7 Tage.
+Alternative: PowerShell-Skript mit `Compress-Archive` und Aufgabenplanung. Verworfen, weil das Tool beim Schließen sichern soll und Python-Code testbar ist.
+- Freigabe Emil im Chat (2026-11-17): Plan freigegeben (mit Knopf "Sicherung"), Nachtrag S1 stimmt, Commit freigegeben

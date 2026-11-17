@@ -68,6 +68,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-057 | 2026-11-17 | Abnahme M1b ohne die Hardware-Prüfpunkte: Vollbild-Knopf mit zweitem Bildschirm, Rahmen bei Windows-Skalierung 125 % und 150 %, Touchpad. Diese drei Punkte wandern in die Beamer-Abnahme M2 | Emil kann sie erst im Januar prüfen, sie hängen an Hardware, nicht an fehlenden Funktionen. Puffer zwischen M2 und Session 1 fängt späte Fehler auf. Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-058 | 2026-11-17 | Spieler-Kamera beim Herauszoomen bleibt wie in E-056: ganz herausgezoomt ist die ganze Karte zu sehen, bei abweichendem Seitenverhältnis mit Füllfläche in Fog-Farbe. Kein Stopp, sobald die Karte das Fenster füllt | Wunsch aus der Abnahme M1b (keine Füllfläche) und ganze Karte sichtbar schließen sich bei abweichendem Seitenverhältnis aus. Füllfläche hat seit E-054 die Fog-Farbe. Variante c, Entscheidung Emil im Chat | gültig |
 | E-059 | 2026-11-17 | M1b abgenommen. Checkliste Einheit 18 bestanden, Folgearbeiten aus der Abnahme umgesetzt (Spieler-Grid geglättet mit Zwischenspeicher, kein Kürzel für Speichern unter). Hardware-Prüfpunkte in M2 (E-057) | Probesession zur Abnahme M1b. Entscheidung Emil im Chat | gültig |
+| E-060 | 2026-11-17 | Sicherung (Q-16, neues Feature S1): datierte ZIP-Dateien des ganzen Projektordners mit Git-Historie und Karten in `%OneDrive%\dnd-tool-backup`, die 10 neuesten bleiben. Auslösen per Abfrage beim Schließen des Tools und jederzeit per Hand. Hinweis beim Start bei Sicherung älter als 7 Tage. `szenen/` bleibt unversioniert, gesichert nur über das ZIP (präzisiert E-043) | Heute gibt es von allem nur eine Kopie auf dem Laptop. Repo nicht in OneDrive verschieben (Synchronisation während der Arbeit). Antworten Emil im Chat | gültig, präzisiert E-043 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -145,3 +146,5 @@ Umgesetzt (Claude, 2026-11-17): E-057 (Abnahme M1b, Hardware-Punkte nach M2) neu
 Umgesetzt (Claude, 2026-11-17): E-058 (Herauszoomen bleibt, Füllfläche in Fog-Farbe) neu.
 
 Umgesetzt (Claude, 2026-11-17): E-059 (Abnahme M1b) neu.
+
+Umgesetzt (Claude, 2026-11-17): E-060 (Sicherung, S1) neu.
