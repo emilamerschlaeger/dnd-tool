@@ -616,7 +616,6 @@ class DmWindow(QMainWindow):
             "player_fullscreen": press(self.action_player_fullscreen),
             "release": press(self.action_release),
             "save": press(self.action_save),
-            "save_as": press(self.action_save_as),
             "open_map": press(self.action_open),
             "load": press(self.action_load),
             "help": self.show_shortcuts,

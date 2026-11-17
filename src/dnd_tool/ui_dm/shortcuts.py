@@ -158,7 +158,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     ),
     # Datei
     Shortcut("save", ("Ctrl+S",), "Szene speichern", FILE, target="action_save"),
-    Shortcut("save_as", ("Ctrl+Shift+S",), "Szene speichern unter", FILE, target="action_save_as"),
+    # Kein Kürzel für "Speichern unter" (Wunsch Emil, Abnahme M1b): nur über den Knopf
     Shortcut("open_map", ("Ctrl+O",), "Karte öffnen", FILE, target="action_open"),
     Shortcut("load", ("Ctrl+L",), "Szene laden", FILE, target="action_load"),
     # Allgemein

@@ -250,3 +250,9 @@ Anlass: Prüfung nur zum Befund P1, Entscheidungen Emil im Chat (E-056). Ändert
 - B3 (Standard-Zoom): N Felder waagerecht für die Fenstergröße beim Start bzw. Kartenwechsel, höchstens die Kartenbreite, die Mindestgröße hat Vorrang. Kennt das Programm die Fenstergröße beim Start noch nicht, rechnet es einmal nach, sobald sie kommt, solange der DM die Spieler-Kamera nicht bedient hat. Spätere Wechsel (Vollbild, Esc) behalten den Ausschnitt (B1).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
+
+## Nachtrag (Claude, 2026-11-17): B2 Kürzel nach der Abnahme M1b
+Anlass: Wunsch Emil in der Abnahme M1b. Ergänzt den Nachtrag "B2 Kürzel (Einheit 16)".
+- "Speichern unter" hat kein Kürzel mehr (bisher Strg+Umschalt+S). Es bleibt über den Knopf erreichbar. Strg+S speichert weiter.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)

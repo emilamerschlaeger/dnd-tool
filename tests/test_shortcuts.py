@@ -419,3 +419,12 @@ def test_run_shortcut_respects_modes(app):
     assert win.run_shortcut("dm_zoom_in")
     press(win, K.Key_Escape)
     assert win.run_shortcut("reveal_all")
+
+
+def test_no_shortcut_for_save_as(app, monkeypatch):
+    """Wunsch Emil (Abnahme M1b): Speichern unter nur über den Knopf."""
+    win = app.dm_window
+    monkeypatch.setattr(win, "ask_scene_name", lambda s: pytest.fail("Speichern unter"))
+    press(win, K.Key_S, CTRL_SHIFT)
+    assert "Ctrl+Shift+S" not in [normalized(k) for s in SHORTCUTS for k in s.all_keys]
+    assert "(" not in win.toolbar.widgetForAction(win.action_save_as).toolTip()

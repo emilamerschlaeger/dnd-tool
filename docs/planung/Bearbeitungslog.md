@@ -1149,3 +1149,19 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
 - Größtes Risiko: Die Hardware-Punkte zeigen erst kurz vor Session 1 einen Fehler. Gegenmaßnahme: Puffer zwischen M2 und Session 1. Alternative: M1b bis Januar offen lassen (Variante b), verworfen
 - Wartet auf Emil: Haken am Nachtrag Roadmap, Commit, danach Ergebnis der Checkliste
 - Freigabe Emil im Chat (2026-11-17): Nachtrag Roadmap stimmt, Commit freigegeben. Offen: Ergebnis der Checkliste
+
+## Aktueller Stand (2026-11-17, Abnahme M1b: Ergebnis und Folgearbeiten)
+- Ergebnis Emil im Chat (2026-11-17): Checkliste 1 bis 16 ok, mit drei Rückmeldungen:
+  - 2: Einzelne Grid-Linien der Spieler erscheinen je nach Zoomstufe mal, mal nicht (Fehler)
+  - 6: Kürzel für "Speichern unter" entfernen (Änderungswunsch)
+  - 11: Ganz herausgezoomt keine Füllfläche um die Karte (Änderungswunsch)
+- Entscheidungen Emil im Chat (2026-11-17): 11 Variante c, bleibt wie heute (E-058). 2 erst messen. 6 nur das Kürzel entfernen, Knopf bleibt
+- Umgesetzt 6: Eintrag "save_as" aus `ui_dm/shortcuts.py` entfernt, Test `test_no_shortcut_for_save_as`. Nachtrag B2 in [[Features und Integrationen]]
+- Nebenbefund: Der Leistungstest aus Einheit 17 lag in diesem Lauf bei 610 bis 623 ms (Grenze 600 ms, bei der Abnahme 459 ms), ohne Änderung am Renderer. Grenze nicht gesenkt, stattdessen Ursache behoben: Helligkeit und Kontrast werden jetzt in Byte-Paaren umgerechnet (`apply_tone`, zwei Tabellen mit 65536 Einträgen). Danach 368 bis 374 ms. Neuer Test: gleiches Ergebnis wie die Tabelle pro Byte. Alle sechs Gegenproben aus Einheit 17 schlagen weiter an. 655 Tests grün, 1 übersprungen
+- Messung zu 2 (ohne Codeänderung): Karte 3200 × 2000, Feld 100 px, Grid schwarz, Zoom 0,25 bis 1,0
+  - Grid 2 %, Kacheln wie heute (ungeglättet verkleinert): schwache oder fehlende Linien bei Zoom 0,25 bis 0,45 und vereinzelt bei 0,9
+  - Grid 2 %, Kacheln geglättet verkleinert: schwach nur noch bei 0,25 bis 0,45, ab 0,5 alle Linien sichtbar
+  - Grid 5 %, geglättet: alle Linien bei allen Zoomstufen sichtbar. Ungeglättet: ein Ausfall bei 0,4
+  - Ursache [Sicher]: Die Kacheln werden ungeglättet verkleinert, dünne Linien fallen dabei zwischen die Bildpunkte. Unter etwa halber Größe reicht auch Glätten bei 2 % nicht mehr
+- Wartet auf Emil: Haken am Nachtrag B2, Commits (Leistung, Kürzel), Entscheidung zum Plan für 2
+- Freigabe Emil im Chat (2026-11-17): Nachtrag B2 stimmt, beide Commits freigegeben, Plan A für 2 (Kacheln geglättet verkleinern) freigegeben
