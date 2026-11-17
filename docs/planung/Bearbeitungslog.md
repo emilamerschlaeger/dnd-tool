@@ -1136,3 +1136,16 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
 - Wartet auf Emil: Praxischeck, Commit "Einheit 17: Anzeige-Profile (B3)"
 - Check Emil im Chat (2026-11-17): Praxischeck 1 bis 10 bestanden (Ruckeln beim Ziehen der Regler nicht beanstandet), Commit freigegeben. Punkt 11 (Neustart) ohne eigene Rückmeldung, `einstellungen/anzeige.json` ist angelegt
 - Offener Punkt (mögliche Änderung, Wunsch Emil): `einstellungen/anzeige.json` vorerst nicht committen, obwohl E-053 sie als versioniert vorsieht. Kandidat für den Commit nach dem Einstellen der Beamer-Werte in M2. Bis dahin liegt die Datei unversioniert im Arbeitsbaum
+- Nachtrag Check Emil im Chat (2026-11-17): Punkt 11 (Neustart behält Werte und aktives Profil) bestanden
+
+## Aktueller Stand (2026-11-17, Plan Einheit 18: Abnahme M1b)
+- Entscheidung Emil im Chat (2026-11-17): Variante a. M1b wird jetzt abgenommen, die drei Hardware-Prüfpunkte wandern in die Beamer-Abnahme M2. E-057, Nachtrag in [[Implementierungsroadmap]]
+- Checkliste (Probesession mit echter Karte, ca. 45 bis 60 Minuten), Ergebnis pro Nummer im Chat:
+  - A Vorbereitung: 1 K7 Szenen beim Öffnen angeboten. 2 K3/K4 Kalibrieren (K, 400 %), G und Umschalt+G. 3 T2/T3/T1 Tokens anlegen, Farbe, Größe, Bild mit durchsichtigen Stellen. 4 T7 Strg+D, Kopie versteckt im Nachbarfeld. 5 T6 Notiz mit N, Tooltip nur im DM-Fenster. 6 K7 Strg+S und Strg+Umschalt+S
+  - B Spielablauf: 7 E-042 Laden mit Strg+L, Spielerfenster einfarbig bis Strg+Umschalt+Eingabe. 8 F1 Pinsel, Umschalt, Strg-Achsensperre, [ ]. 9 F7 Strg+Z/Strg+Y, Spieler sehen sofort den alten Stand. 10 B2/T5 Strg+Umschalt+H, Pfeiltasten und Ziehen mit Gleiten, ohne Markierung nichts. 11 B2 Kamera: S, Umschalt+S, Umschalt+Mausrad, Umschalt+Plus/Minus, mittlere Maustaste, DM-Zoom unabhängig, Rahmen gleich Spielerbild. 12 B3 Profilwechsel im Spiel. 13 B2 F1-Übersicht und Tooltips
+  - C Informationsschutz: 14 nie im Spielerfenster: versteckte Tokens, Notizen, Tooltips, DM-Grid, Pinselvorschau, Rahmen, Karteninhalt unter Fog, auch nach Profilwechsel
+  - D Robustheit: 15 E-043 harter Abbruch nach über 30 Sekunden, Wiederherstellung beim Neustart. 16 E-014 14 Tokens auf der größten Karte flüssig
+- Nach M2 verschoben: Vollbild-Knopf mit Monitor, Rahmen bei Windows-Skalierung 125 % und 150 %, Touchpad
+- Größtes Risiko: Die Hardware-Punkte zeigen erst kurz vor Session 1 einen Fehler. Gegenmaßnahme: Puffer zwischen M2 und Session 1. Alternative: M1b bis Januar offen lassen (Variante b), verworfen
+- Wartet auf Emil: Haken am Nachtrag Roadmap, Commit, danach Ergebnis der Checkliste
+- Freigabe Emil im Chat (2026-11-17): Nachtrag Roadmap stimmt, Commit freigegeben. Offen: Ergebnis der Checkliste

@@ -112,3 +112,9 @@ Anlass: Prüfbefund M4 zu Einheit 12. Dialoge des DM-Fensters (z. B. Token-Notiz
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
 
+## Nachtrag (Claude, 2026-11-17): Abnahme M1b ohne Hardware-Prüfpunkte
+Anlass: Emil kann drei Prüfpunkte erst im Januar prüfen (E-057). Ergänzt M1b und M2.
+- M1b wird ohne diese drei Punkte abgenommen (Checkliste Einheit 18 im [[Bearbeitungslog]]).
+- M2 (Ergänzung): Vollbild-Knopf mit angeschlossenem zweiten Bildschirm, Rahmen des Spieler-Ausschnitts bei Windows-Skalierung 125 % und 150 %, Bedienung mit dem Touchpad (Zwei-Finger-Zoom zoomt DM, Umschalt + Scrollen zoomt Spieler).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
