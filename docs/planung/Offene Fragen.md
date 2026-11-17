@@ -154,7 +154,7 @@ Das Repo hat kein Remote, es liegt nur auf dem Laptop. Die Karten in `assets/` s
 Optionen: privates Repo auf GitHub (Karten weiter ausgenommen, wegen Größe und Rechten), regelmäßige Kopie des ganzen Ordners `C:\dnd-tool` auf USB-Stick oder externe Platte, oder beides.
 Blockiert: nichts sofort. Klären spätestens vor der ersten echten Session (M3).
 Stand (Emil im Chat, 2026-11-14): später angehen, als offener Punkt notiert.
-- [ ] entschieden und eingerichtet
+- [x] entschieden und eingerichtet (Emil im Chat, 2026-11-17)
 
 Antwort Emil: (im Chat, 2026-11-17) OneDrive ist eingerichtet. Sicherung beim Schließen des Tools abfragen und jederzeit per Hand. Hinweis bei alter Sicherung ja. Szenen reichen im ZIP.
 

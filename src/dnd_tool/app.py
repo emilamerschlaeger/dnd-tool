@@ -21,6 +21,7 @@ from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
+from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
@@ -76,6 +77,8 @@ class App:
         # Anzeige-Profile (B3): vor dem ersten Spieler-Renderer laden (M6)
         self.profile_path = profile_file(self.base_dir)
         self.profiles, self._profile_hint = load_profiles(self.profile_path)
+        # Sicherung (S1, E-060): Zielordner im OneDrive
+        self.backup_target = default_target()
         pixmap = load_pixmap(map_path)
         self.scene, self.dm_renderer, self.player_renderer = self._build(
             self._new_scene(pixmap), pixmap
@@ -100,9 +103,11 @@ class App:
             display_profiles=self.profiles,
             on_display_preview=self.apply_display,
             on_display_save=self.save_display,
+            on_backup=self.backup,
         )
-        if self._profile_hint:
-            self.dm_window.statusBar().showMessage(self._profile_hint, 8000)
+        hints = [h for h in (self._profile_hint, backup_hint(self.backup_target)) if h]
+        if hints:
+            self.dm_window.statusBar().showMessage("  ".join(hints), 15000)
         self.player_window = PlayerWindow(self.player_renderer)
         self.player_window.on_viewport_size = self.camera.set_view_size
         self.camera.subscribe(self._apply_camera)
@@ -434,6 +439,19 @@ class App:
         self.dm_window.fit_map()
         self.camera.show_default(self.profiles.current.default_cells)
         self._apply_camera()
+
+    # --- Sicherung (S1) ---
+
+    def backup(self) -> str | None:
+        """Sichert den Projektordner. Rückgabe: Fehlertext oder None."""
+        if self.backup_target is None:
+            return "OneDrive ist nicht eingerichtet, keine Sicherung möglich."
+        self.dm_renderer.finish_glide()
+        try:
+            create_backup(self.base_dir, self.backup_target)
+        except OSError as error:
+            return f"Sicherung fehlgeschlagen: {error}"
+        return None
 
     # --- Anzeige-Profile (B3) ---
 

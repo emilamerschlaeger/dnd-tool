@@ -417,6 +417,7 @@ class DmWindow(QMainWindow):
         display_profiles: DisplayProfiles | None = None,
         on_display_preview: Callable[[DisplayProfiles], None] = lambda profiles: None,
         on_display_save: Callable[[DisplayProfiles], bool] = lambda profiles: True,
+        on_backup: Callable[[], str | None] | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -491,6 +492,12 @@ class DmWindow(QMainWindow):
         self.action_display = QAction(self)
         self.action_display.triggered.connect(self.edit_display)
         self._update_display_action()
+        # Sicherung (S1, E-060): per Knopf und beim Schließen
+        self._on_backup = on_backup
+        self.action_backup = QAction("Sicherung", self)
+        self.action_backup.setToolTip("Projekt jetzt nach OneDrive sichern")
+        self.action_backup.setEnabled(on_backup is not None)
+        self.action_backup.triggered.connect(self.run_backup)
         self.action_brush = QAction("Fog-Pinsel", self)
         self.action_brush.setCheckable(True)
         self.action_brush.toggled.connect(self._brush_toggled)
@@ -534,6 +541,7 @@ class DmWindow(QMainWindow):
             self.action_player_all,
             self.action_player_fullscreen,
             self.action_display,
+            self.action_backup,
         ):
             toolbar.addAction(action)
         toolbar.addWidget(self.brush_size_button)
@@ -889,6 +897,36 @@ class DmWindow(QMainWindow):
                 f"Anzeige gespeichert, aktiv: {dialog.profiles.active}.", 5000
             )
 
+    # --- Sicherung (S1) ---
+
+    def run_backup(self) -> bool:
+        """Sicherung jetzt. Erfolg in der Statuszeile, Fehler als Meldung."""
+        if self._on_backup is None:
+            return False
+        self.statusBar().showMessage("Sicherung läuft …")
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            error = self._on_backup()
+        finally:
+            QApplication.restoreOverrideCursor()
+        if error:
+            self.statusBar().clearMessage()
+            self.show_error("Sicherung", error)
+            return False
+        self.statusBar().showMessage("Sicherung erstellt.", 5000)
+        return True
+
+    def ask_backup(self) -> bool:
+        """Beim Schließen: Sicherung erstellen? Standard ist "Ja"."""
+        answer = QMessageBox.question(
+            self,
+            "Sicherung",
+            "Vor dem Beenden eine Sicherung nach OneDrive erstellen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def run_display_dialog(self, dialog: DisplayDialog) -> bool:
         """In Tests ersetzbar. True bei OK."""
         return dialog.exec() == QDialog.DialogCode.Accepted
@@ -1202,5 +1240,7 @@ class DmWindow(QMainWindow):
         if not self._on_before_leave():  # Prüfung H2: nichts unbemerkt verlieren
             event.ignore()
             return
+        if self._on_backup is not None and self.ask_backup():
+            self.run_backup()  # Fehler werden gemeldet, Schließen geht trotzdem (S1)
         QApplication.quit()
         super().closeEvent(event)

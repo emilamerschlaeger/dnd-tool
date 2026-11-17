@@ -1205,3 +1205,11 @@ Größtes Risiko: Die Sicherung liegt nur lokal im OneDrive-Ordner, weil OneDriv
 Zweites Risiko: Die Abfrage beim Schließen nervt und wird reflexhaft mit Nein beantwortet. Gegenmaßnahme: Hinweis bei Sicherungen älter als 7 Tage.
 Alternative: PowerShell-Skript mit `Compress-Archive` und Aufgabenplanung. Verworfen, weil das Tool beim Schließen sichern soll und Python-Code testbar ist.
 - Freigabe Emil im Chat (2026-11-17): Plan freigegeben (mit Knopf "Sicherung"), Nachtrag S1 stimmt, Commit freigegeben
+
+## Aktueller Stand (2026-11-17, Einheit 19 umgesetzt: Sicherung S1)
+- Umgesetzt: `storage/backup.py` (neu, nur Standardbibliothek): Sicherung, Aufräumen nur eigener Dateien, Hinweis, Prüfung mit Wiederherstellung und `git fsck`, Aufruf per Hand. `ui_dm/window.py`: Knopf "Sicherung", Abfrage beim Schließen nach der Abfrage zu ungespeicherten Änderungen, Wartecursor. `app.py`: Zielordner aus `%OneDrive%`, Hinweis beim Start zusammen mit dem Profil-Hinweis
+- Abweichung vom Plan: Dateiname mit Sekunden (`dnd-tool_JJJJ-MM-TT_HHMMSS.zip`), damit zwei Sicherungen in derselben Minute sich nicht überschreiben
+- Tests: `tests/test_backup.py` (16). `tests/conftest.py`: Jeder Test sichert in einen Testordner statt ins echte OneDrive, die Abfrage beim Schließen ist in Tests "Nein". 706 Tests grün, 1 übersprungen. Gegenprobe: ohne Ausnahme `.venv` und Aufräumen ohne Namensprüfung schlagen an
+- Messung mit dem echten Projekt (Ziel im Scratchpad, danach gelöscht): 64,7 MB in 7,2 s, Prüfung 2,0 s ohne Befund. Das Tool wartet beim Schließen so lange (Wartecursor)
+- Wartet auf Emil: Praxischeck, Commit "Einheit 19: Sicherung nach OneDrive (S1)", danach Haken bei Q-16
+- Check Emil im Chat (2026-11-17): Praxischeck 1 bis 8 bestanden (Datei in OneDrive im Web angekommen, Prüfbefehl bestanden, Wartezeit stört nicht), Commit freigegeben. Haken Q-16 in [[Offene Fragen]] gesetzt
