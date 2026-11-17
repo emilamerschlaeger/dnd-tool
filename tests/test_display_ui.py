@@ -509,3 +509,107 @@ def test_apply_tone_equals_per_byte_table():
         channels = want.reshape(37, 64, 4)
         channels[..., :3] = tone_table(brightness, contrast)[channels[..., :3]]
         assert np.array_equal(got, want), (brightness, contrast)
+
+
+# --- Grid-Linien bei allen Zoomstufen sichtbar (Abnahme M1b, Rückmeldung 2) ---
+
+
+def weak_grid_lines(width_pct: float, zoom: float) -> int:
+    """Zahl der senkrechten Grid-Linien, die gerendert weniger als 20 % abdunkeln."""
+    w, h, cell = 3200, 2000, 100
+    s, r = case(
+        color="#c8c8c8",
+        size=(w, h),
+        display=PlayerDisplay(grid_width=width_pct),
+        grid=Grid(0, 0, cell),
+    )
+    s.reveal_all()
+    rect = r.scene.sceneRect()
+    image = QImage(int(w * zoom), int(h * zoom), QImage.Format.Format_RGB32)
+    image.fill(QColor("black"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    r.scene.render(painter, QRectF(image.rect()), rect)
+    painter.end()
+    arr = np.frombuffer(image.constBits(), dtype=np.uint32).reshape(
+        image.height(), image.bytesPerLine() // 4
+    )[:, : image.width()]
+    band = (arr & 255).astype(float)[int(0.3 * image.height()) : int(0.7 * image.height())]
+    column = band.mean(axis=0)
+    weak = 0
+    for k in range(1, w // cell):
+        x = k * cell * zoom
+        darkening = 200 - column[max(int(x) - 1, 0) : int(x) + 3].min()
+        weak += darkening < 40
+    return weak
+
+
+@pytest.mark.parametrize("zoom", [float(z) for z in np.arange(0.5, 1.01, 0.05)])
+def test_thin_grid_lines_visible_from_half_size(qapp, zoom):
+    assert weak_grid_lines(2.0, zoom) == 0
+
+
+@pytest.mark.parametrize("zoom", [float(z) for z in np.arange(0.25, 1.01, 0.05)])
+def test_wide_grid_lines_visible_when_zoomed_out(qapp, zoom):
+    assert weak_grid_lines(5.0, zoom) == 0
+
+
+def test_tiles_scale_smoothly(qapp):
+    _, r = case()
+    assert all(
+        t.transformationMode() == Qt.TransformationMode.SmoothTransformation
+        for t in r._tiles.values()
+    )
+
+
+# --- Zwischenspeicher der Kacheln im echten Fenster (Abnahme M1b, Rückmeldung 2) ---
+
+
+def player_window_case(color, size=(1100, 700), display=None):
+    s, r = case(color=color, size=size, display=display, grid=None)
+    window = PlayerWindow(r)
+    window.resize(900, 600)
+    window.show()
+    QApplication.processEvents()
+    return s, r, window
+
+
+def test_cover_after_cached_reveal_in_window(qapp):
+    """Der Zwischenspeicher darf nach dem Zudecken nie den alten Inhalt zeigen."""
+    rgb = FOG_COLORS["dunkelblau"]
+    s, r, window = player_window_case(MAGENTA, display=PlayerDisplay(fog_rgb=rgb))
+    try:
+        for zoom_width in (1100, 2200, 600):
+            window.show_region(0, 0, zoom_width, zoom_width * 600 / 900)
+            s.reveal_all()
+            image = window_image(window)  # Zwischenspeicher gefüllt
+            assert (image == argb(MAGENTA)).any()
+            s.cover_all()
+            assert not (window_image(window) == argb(MAGENTA)).any()
+            s.reveal_all()
+            window_image(window)
+            s.cover_circle(300, 300, 150)
+            image = window_image(window)
+            scale = 900 / zoom_width
+            y, x = int(300 * scale), int(300 * scale)
+            if y < image.shape[0] and x < image.shape[1]:
+                assert image[y, x] == argb(rgb)
+            s.cover_all()
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("width", [600, 1100, 1700, 2300, 2700])  # Ausschnitt ganz auf der Karte
+def test_no_seams_in_window_with_cache(qapp, width):
+    rgb = FOG_COLORS["dunkelblau"]
+    s, r, window = player_window_case(
+        "#c8c8c8", size=(3200, 2000), display=PlayerDisplay(fog_rgb=rgb)
+    )
+    try:
+        s.reveal_all()
+        window.show_region(100, 100, width, width * 600 / 900)
+        image = window_image(window)
+        lum = (image & 255).astype(float)
+        assert (lum.mean(axis=1) > 190).all() and (lum.mean(axis=0) > 190).all()
+    finally:
+        window.close()

@@ -155,6 +155,11 @@ class PlayerTileItem(QGraphicsPixmapItem):
         self.setZValue(Z_MAP)
         self.setPos(x, y)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        # Geglättet verkleinern: Ungeglättet fallen dünne Grid-Linien je nach Zoom
+        # zwischen die Bildpunkte (Abnahme M1b, Rückmeldung 2)
+        self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        # Geglättetes Verkleinern einmal pro Zoomstufe statt bei jedem Neuzeichnen
+        self.setCacheMode(QGraphicsPixmapItem.CacheMode.DeviceCoordinateCache)
 
 
 class PlayerRenderer:

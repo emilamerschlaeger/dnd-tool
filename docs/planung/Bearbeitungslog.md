@@ -1165,3 +1165,12 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
   - Ursache [Sicher]: Die Kacheln werden ungeglättet verkleinert, dünne Linien fallen dabei zwischen die Bildpunkte. Unter etwa halber Größe reicht auch Glätten bei 2 % nicht mehr
 - Wartet auf Emil: Haken am Nachtrag B2, Commits (Leistung, Kürzel), Entscheidung zum Plan für 2
 - Freigabe Emil im Chat (2026-11-17): Nachtrag B2 stimmt, beide Commits freigegeben, Plan A für 2 (Kacheln geglättet verkleinern) freigegeben
+
+## Aktueller Stand (2026-11-17, Abnahme M1b: Grid-Linien der Spieler, Plan A umgesetzt)
+- Umgesetzt in `ui_player/renderer.py`: Kacheln werden geglättet verkleinert (`SmoothTransformation`)
+- Abweichung vom Plan: Allein mit Glätten stieg "Token ziehen" im Leistungstest aus M1a von 8 bis 11 ms auf 15 bis 17 ms (Grenze 16 ms), "Kamera player" von 4 auf 11 bis 12 ms. Deshalb zusätzlich ein Zwischenspeicher je Kachel (`DeviceCoordinateCache`): Das Glätten läuft einmal pro Zoomstufe, nicht bei jedem Neuzeichnen. Danach Token ziehen 8 ms, Pinselstrich 22 ms (vorher 29 ms), Kamera player 15 bis 18 ms (Grenze 33 ms, vorher 4 ms)
+- Neues Risiko durch den Zwischenspeicher: Er könnte nach dem Zudecken alten Inhalt zeigen. Neuer Test am echten Spielerfenster: aufdecken, Bild holen, zudecken, kein Karteninhalt mehr, bei drei Zoomstufen. Nahttest am echten Fenster bei fünf Ausschnitten
+- Tests: Grid 2 % bei Zoom 0,5 bis 1,0 und Grid 5 % bei 0,25 bis 1,0 ohne schwache Linien (Zoomstufen wie in der Messung), Kacheln geglättet, Zwischenspeicher-Tests. 689 Tests grün, 1 übersprungen
+- Gegenprobe: ohne Glätten schlagen zwei Tests an, ohne Zwischenspeicher der Leistungstest "Token ziehen"
+- Wartet auf Emil: Praxischeck, Commit "Spieler-Grid bei allen Zoomstufen sichtbar (K4, B3)", danach Abnahme M1b
+- Check Emil im Chat (2026-11-17): Praxischeck Grid-Linien 1 bis 5 bestanden, Commit freigegeben
