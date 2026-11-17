@@ -18,6 +18,7 @@ genau die Fog-Farbe, voll deckend.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
@@ -55,6 +56,26 @@ def tone_table(brightness: int, contrast: int) -> np.ndarray:
     v = np.arange(256, dtype=np.float64) / 255
     out = ((v - 0.5) * (contrast / 100) + 0.5 + brightness / 100) * 255
     return np.clip(np.round(out), 0, 255).astype(np.uint8)
+
+
+@lru_cache(maxsize=4)
+def _pair_tables(brightness: int, contrast: int) -> tuple[np.ndarray, np.ndarray]:
+    """Umrechnung für je zwei Bytes auf einmal (doppelt so schnell wie pro Byte).
+    RGB32 liegt als B, G, R, A im Speicher: Paar (B, G) und Paar (R, A), A bleibt 255."""
+    table = tone_table(brightness, contrast).astype(np.uint16)
+    index = np.arange(65536)
+    low = table[index & 255]
+    blue_green = low | (table[index >> 8] << 8)
+    red_alpha = low | np.uint16(0xFF00)
+    return blue_green.astype(np.uint16), red_alpha.astype(np.uint16)
+
+
+def apply_tone(raw: np.ndarray, width: int, brightness: int, contrast: int) -> None:
+    """Helligkeit und Kontrast auf die Zeilen eines RGB32-Bilds (Bytes), an Ort und Stelle."""
+    blue_green, red_alpha = _pair_tables(brightness, contrast)
+    pairs = raw[:, : width * 4].view(np.uint16)
+    pairs[:, 0::2] = blue_green[pairs[:, 0::2]]
+    pairs[:, 1::2] = red_alpha[pairs[:, 1::2]]
 
 
 class PlayerTokenImageItem(QGraphicsPixmapItem):
@@ -289,11 +310,8 @@ class PlayerRenderer:
         display = self._display
         if display.adjusts_map:
             # Helligkeit und Kontrast nur auf das Kartenbild, vor Grid und Schwärzung (B3).
-            # RGB32 liegt als B, G, R, A im Speicher; A bleibt unverändert.
-            table = tone_table(display.brightness, display.contrast)
             raw = np.frombuffer(image.bits(), dtype=np.uint8).reshape(h, image.bytesPerLine())
-            channels = raw[:, : w * 4].reshape(h, w, 4)
-            channels[..., :3] = table[channels[..., :3]]
+            apply_tone(raw, w, display.brightness, display.contrast)
         if grid is not None:
             pen_width = grid.cell_size * display.grid_width / 100
             margin = pen_width + 2  # Zeichenrand aus der Linienstärke (M3)

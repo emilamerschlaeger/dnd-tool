@@ -493,3 +493,19 @@ def test_broken_profile_file_hint_and_untouched(qapp, tmp_path):
     finally:
         a.player_window.close()
         a.dm_window.hide()
+
+
+def test_apply_tone_equals_per_byte_table():
+    """Schnelle Umrechnung in Byte-Paaren rechnet genau wie die Tabelle pro Byte."""
+    from dnd_tool.ui_player.renderer import apply_tone
+
+    rng = np.random.default_rng(1)
+    raw = rng.integers(0, 256, (37, 64 * 4), dtype=np.uint8)
+    raw[:, 3::4] = 255
+    for brightness, contrast in [(0, 100), (-50, 50), (50, 200), (13, 77)]:
+        got = raw.copy()
+        apply_tone(got, 64, brightness, contrast)
+        want = raw.copy()
+        channels = want.reshape(37, 64, 4)
+        channels[..., :3] = tone_table(brightness, contrast)[channels[..., :3]]
+        assert np.array_equal(got, want), (brightness, contrast)
