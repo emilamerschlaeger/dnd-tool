@@ -1070,3 +1070,29 @@ Alternative: Fog-Farbe in dieser Einheit nur Schwarz (Variante b), Dunkelgrau un
 
 - Wartet auf Emil: Haken an Nachtrag B3 und Nachtrag Architektur, Commit, zweite Prüfung in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-16): Nachtrag B3 und Nachtrag Architektur stimmen, Commit des überarbeiteten Plans freigegeben. Offen: zweite Prüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-17, Plan Einheit 17 nach zweiter Prüfung)
+- Zweite Prüfung in frischer Sitzung (Befunde P1 bis P7, N1 bis N8), Bewertung im Chat. Fehler im Plan von Claude: Standard-Zoom "N Felder breit, ein Feld hoch" sperrt das Hineinzoomen der Spieler (P1). Die erste Prüfung hatte die Höhe aus dem Seitenverhältnis des Spielerfensters vorgeschlagen
+- M8 (erste Prüfung) steht als Akzeptanz im Nachtrag B3, N1 (erste Prüfung) bewusst ohne Änderung
+- Entscheidungen Emil im Chat (2026-11-17): P1 Lösung nach Claude mit kurzer Prüfung nur zu P1, Profilwechsel im Dialog und Standardwerte wie vorgeschlagen. E-055, Nachtrag B3 (zweiter)
+
+Änderungen am Plan "Plan Einheit 17 überarbeitet, zweite Prüfung" (der Rest gilt weiter):
+- P1, Kamera (`core/camera.py`):
+  - `show_default(cells)`: Zielbereich N Felder breit (höchstens Kartenbreite), Höhe aus dem Seitenverhältnis des Spielerfensters (ohne gemeldete Größe aus dem Seitenverhältnis der Karte), mittig auf der Karte
+  - Obergrenze in `_set`: Der Zielbereich darf wachsen, bis die ganze Karte sichtbar ist (bisher: keine Seite größer als die Karte). Hochformat-Karten im Breitbild sind damit auch per Herauszoomen ganz zu sehen. Mindestgröße und Lage (`_inside`, Nachtrag B2) bleiben
+  - Geplante Änderung bestehender Tests: Tests zur Obergrenze in `tests/test_player_camera.py`. Neue Tests mit Grid: Hinein- und Herauszoomen nach dem Standard-Zoom, Hochformat-Karte per Zoom ganz sichtbar, Breitbild-Karte im Hochformat-Fenster
+  - Kurze Prüfung nur zu P1 in frischer Sitzung vor der Umsetzung
+- P2: Bei der ersten Kalibrierung springt nur die Spieler-Kamera auf den Standard-Zoom, das DM-Fenster bleibt unverändert (kein `fit_maps`)
+- P3: `App` und `storage` bekommen den Pfad der Profildatei (Standard `einstellungen/anzeige.json` unter `base_dir`). Tests nur in `tmp_path`, Bestandstests ohne `base_dir` lesen nie die echte Datei. Standardwerte beider Profile: Helligkeit 0 %, Kontrast 100 %, Fog Schwarz, Grid Schwarz 2 %, Token-Größe 100 %, Standard-Zoom "ganze Karte" (Entscheidung Emil)
+- P4: Fog-Farbe und Grid-Farbe als feste Schlüssel (schwarz, dunkelgrau, dunkelblau bzw. kleine Grid-Auswahl) mit festen RGB-Werten, Deckkraft immer 100 %. Pixel, FogItem und Hintergrund aus derselben Farbe
+- P5: Hintergrund-Test am echten `PlayerWindow` (Bild des Fensters, nicht `scene.render()`). Spielerfenster ohne Rahmen (N5). Profilwechsel läuft immer über `apply(letzter Snapshot)`. Gegenprobe 4: Hintergrund bleibt schwarz bei Dunkelblau. Gegenprobe 5: Profilwechsel blendet bei gesperrter Szene Kacheln ein
+- P6: Messung mit Helligkeit und Kontrast ungleich Standard, Grid 10 %, ganz aufgedeckt, Karte 4950 × 6750, Grenze 600 ms. Bei 0 % / 100 % entfällt die Umrechnung. Blockieren des DM-Fensters im Praxischeck bewerten
+- P7: Der Dialog bearbeitet beide Profile. OK speichert beide und das gewählte aktive Profil, Abbrechen verwirft alles, "Standard" setzt nur das gezeigte Profil zurück (Entscheidung Emil)
+- N1: Test, dass 0 % / 100 % jedes Pixel unverändert lässt. Rundung: auf die nächste ganze Zahl
+- N2: `ui_common/images.py` in der Modulliste (Bildcache verwirft alte Durchmesser)
+- N3: Akzeptanz "N Felder, höchstens die Kartenbreite"
+- N4: Fehlende Datei, unbekannte Formatversion oder fehlendes Profil: Standardwerte, Hinweis in der Statuszeile des DM-Fensters, Datei bleibt unangetastet bis OK
+- N6: Nahttest auch mit Fog Dunkelblau. N7: Test, dass `app.py` jeden Einstellungswert ans Spielerfenster überträgt. N8: Praxischeck mit vorher unterschiedlich eingestellten Profilen
+
+- Wartet auf Emil: Haken am Nachtrag B3 (zweiter), Commit, Prüfung nur zu P1 in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-17): Nachtrag B3 (zweiter) stimmt, Commit freigegeben. Offen: Prüfung nur zu P1 in frischer Sitzung

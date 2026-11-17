@@ -234,3 +234,12 @@ Anlass: Prüfung des Plans zu Einheit 17, Entscheidungen Emil im Chat (E-053, E-
 - Akzeptanz (Ergänzung): Profilwechsel ändert Helligkeit, Kontrast, Fog-Farbe, Grid und Token-Größe sofort. Der Standard-Zoom wirkt erst beim nächsten Start, Kartenwechsel oder Laden. Zugedeckte Stellen zeigen bei jeder Einstellung nur die Fog-Farbe. Abbrechen im Dialog stellt den vorherigen Stand her.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+
+## Nachtrag (Claude, 2026-11-17): B3 nach der zweiten Prüfung
+Anlass: Zweite Prüfung des Plans zu Einheit 17, Entscheidungen Emil im Chat (E-055). Ergänzt den Nachtrag "B3 Anzeige-Profile nach der ersten Prüfung", bei Widerspruch gilt dieser.
+- Standard-Zoom: N Felder waagerecht, höchstens die Kartenbreite. Danach lässt sich die Spieler-Kamera wie gewohnt hinein- und herauszoomen, bis die ganze Karte sichtbar ist, auch bei Hochformat-Karten. Bei der ersten Kalibrierung springt nur die Spieler-Kamera, das DM-Fenster bleibt.
+- Dialog: bearbeitet beide Profile. OK speichert beide und das gewählte aktive Profil, Abbrechen verwirft alles, "Standard" setzt nur das gezeigte Profil zurück.
+- Standardwerte beider Profile wie das Spielerfenster bisher: Helligkeit 0 %, Kontrast 100 %, Fog Schwarz, Grid Schwarz 2 %, Token-Größe 100 %, Standard-Zoom "ganze Karte".
+- Fehlende oder kaputte Datei, unbekannte Formatversion: Standardwerte, Hinweis in der Statuszeile, die Datei wird erst bei OK geschrieben.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
