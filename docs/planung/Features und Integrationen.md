@@ -243,3 +243,10 @@ Anlass: Zweite Prüfung des Plans zu Einheit 17, Entscheidungen Emil im Chat (E-
 - Fehlende oder kaputte Datei, unbekannte Formatversion: Standardwerte, Hinweis in der Statuszeile, die Datei wird erst bei OK geschrieben.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
+
+## Nachtrag (Claude, 2026-11-17): B3 und B2 nach der Prüfung zu P1
+Anlass: Prüfung nur zum Befund P1, Entscheidungen Emil im Chat (E-056). Ändert den Nachtrag "B3 nach der zweiten Prüfung" beim Standard-Zoom, bei Widerspruch gilt dieser.
+- B2 (Spieler-Kamera): Der Spieler-Ausschnitt ist nie breiter als die Karte und nie höher als die Karte, beide Grenzen gelten getrennt. Herauszoomen zeigt am Ende die ganze Karte, auch bei Hochformat-Karten im Breitbild. Nach jedem Fensterwechsel (Vollbild, Esc) zeigt das Spielerfenster höchstens die ganze Karte.
+- B3 (Standard-Zoom): N Felder waagerecht für die Fenstergröße beim Start bzw. Kartenwechsel, höchstens die Kartenbreite, die Mindestgröße hat Vorrang. Kennt das Programm die Fenstergröße beim Start noch nicht, rechnet es einmal nach, sobald sie kommt, solange der DM die Spieler-Kamera nicht bedient hat. Spätere Wechsel (Vollbild, Esc) behalten den Ausschnitt (B1).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)

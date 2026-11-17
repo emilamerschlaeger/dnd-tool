@@ -1096,3 +1096,23 @@ Alternative: Fog-Farbe in dieser Einheit nur Schwarz (Variante b), Dunkelgrau un
 
 - Wartet auf Emil: Haken am Nachtrag B3 (zweiter), Commit, Prüfung nur zu P1 in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-17): Nachtrag B3 (zweiter) stimmt, Commit freigegeben. Offen: Prüfung nur zu P1 in frischer Sitzung
+
+## Aktueller Stand (2026-11-17, Plan Einheit 17 nach Prüfung zu P1)
+- Prüfung nur zu P1 in frischer Sitzung (Befunde Q1 bis Q7), Bewertung im Chat. Fehler im Plan von Claude: Obergrenze "wachsen, bis die ganze Karte sichtbar ist" hängt von der Fenstergröße ab, nach Fensterwechsel ist die Karte zu klein zu sehen (Q1). Claudes Begründung gegen eine Grenze pro Achse war falsch: Die alte Regel blockierte, weil sie Breite und Höhe nur gemeinsam skalierte
+- Entscheidungen Emil im Chat (2026-11-17): Obergrenze pro Achse (Vorschlag der Prüfung), Standard-Zoom einmal nachrechnen bei erster gemeldeter Größe (Variante a), keine weitere Prüfung. E-056, Nachtrag B3 (dritter)
+
+Änderungen am Plan "Plan Einheit 17 nach zweiter Prüfung" (der Rest gilt weiter):
+- Kamera (`core/camera.py`), ersetzt die Obergrenze aus E-055:
+  - `_set`: Breite höchstens Kartenbreite, Höhe höchstens Kartenhöhe, unabhängig voneinander. Mindestgröße pro Achse wie bisher (Vorrang vor N). Lage über `_inside` unverändert. Vergleich mit dem bisherigen Zielbereich mit Toleranz, damit Rundung kein unnötiges Neuzeichnen auslöst (Q6)
+  - `show_default(cells)`: Breite N Felder (höchstens Kartenbreite), Höhe aus dem Seitenverhältnis des Spielerfensters, ohne gemeldete Größe aus dem Seitenverhältnis der Karte, mittig auf der Karte
+  - Vormerkung (Q2, Variante a): Ist beim Standard-Zoom noch keine Fenstergröße gemeldet, wird er einmal neu berechnet, sobald die erste Größe kommt, und nur, solange der DM die Spieler-Kamera nicht bedient hat. Spätere Größenwechsel (Vollbild, Esc) behalten den Zielbereich (B1 unverändert)
+- Bestandstests: keine Änderung (Q3)
+- Neue Tests (Q3): ganz herauszoomen, dann Größenwechsel, Vollbild und Esc (Karte ganz sichtbar, nie kleiner als "ganze Karte"). Nach dem Standard-Zoom bis zur Mindestgröße hineinzoomen. Standard-Zoom ohne gemeldete Größe, danach kommt die Größe (genau N Felder). Vormerkung verfällt nach Bedienung. Breitbild-Karte im Hochformat-Fenster mit N größer als die Kartenbreite. An der Obergrenze ein weiterer Zoomschritt ohne Benachrichtigung. Rahmen gleich Spielerbild nach Standard-Zoom und Herauszoomen. Umschalt+Mausrad und Umschalt+Plus/Minus nach dem Standard-Zoom. Neu-Kalibrieren mit größerem Feld nach dem Standard-Zoom. Kartenwechsel: erst reset, dann Standard-Zoom mit der Feldgröße der neuen Karte. Hochformat-Karte im Breitbild per Herauszoomen ganz sichtbar
+- Gegenprobe (zusätzlich): alte Obergrenze (gemeinsame Skalierung) muss den Hochformat-Test anschlagen lassen
+- Akzeptanz (Q5, Q2): "N Felder waagerecht für die Fenstergröße beim Start bzw. Kartenwechsel, höchstens die Kartenbreite, die Mindestgröße hat Vorrang"
+
+Größtes Risiko: Die Grenze pro Achse hat in Grenzfällen Zoomschritte ohne sichtbare Wirkung [Wahrscheinlich, laut Prüfung praktisch ohne Bedeutung]. Gegenmaßnahme: Tests an der Grenze, Praxischeck.
+Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Verworfen, verletzt B1.
+
+- Wartet auf Emil: Haken am Nachtrag B3 (dritter), Commit, danach Umsetzung
+- Freigabe Emil im Chat (2026-11-17): Nachtrag B3 und B2 (dritter) stimmt, Commit freigegeben. Umsetzung beginnt
