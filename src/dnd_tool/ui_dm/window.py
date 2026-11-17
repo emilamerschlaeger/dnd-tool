@@ -34,9 +34,11 @@ from PySide6.QtWidgets import (
 )
 
 from dnd_tool.core.camera import PlayerCamera
+from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
 from dnd_tool.ui_common.camera_view import CameraView
+from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
@@ -412,6 +414,9 @@ class DmWindow(QMainWindow):
         camera: PlayerCamera | None = None,
         on_toggle_player_fullscreen: Callable[[], bool] | None = None,
         can_player_fullscreen: Callable[[], bool] = lambda: False,
+        display_profiles: DisplayProfiles | None = None,
+        on_display_preview: Callable[[DisplayProfiles], None] = lambda profiles: None,
+        on_display_save: Callable[[DisplayProfiles], bool] = lambda profiles: True,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -479,6 +484,13 @@ class DmWindow(QMainWindow):
         self.action_player_fullscreen.triggered.connect(self.player_fullscreen)
         for action in (self.action_player_here, self.action_player_all):
             action.setEnabled(camera is not None)
+        # Anzeige-Profile (B3): Knopf zeigt das aktive Profil (N3, E-054)
+        self.display_profiles = display_profiles or DisplayProfiles()
+        self._on_display_preview = on_display_preview
+        self._on_display_save = on_display_save
+        self.action_display = QAction(self)
+        self.action_display.triggered.connect(self.edit_display)
+        self._update_display_action()
         self.action_brush = QAction("Fog-Pinsel", self)
         self.action_brush.setCheckable(True)
         self.action_brush.toggled.connect(self._brush_toggled)
@@ -521,6 +533,7 @@ class DmWindow(QMainWindow):
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
+            self.action_display,
         ):
             toolbar.addAction(action)
         toolbar.addWidget(self.brush_size_button)
@@ -854,6 +867,32 @@ class DmWindow(QMainWindow):
         if not self._toggle_player_fullscreen():
             self.statusBar().showMessage("Kein zweiter Bildschirm gefunden.", 4000)
         self.refresh_actions()
+
+    # --- Anzeige-Profile (B3) ---
+
+    def _update_display_action(self) -> None:
+        self.action_display.setText(f"Anzeige: {self.display_profiles.active} …")
+        self.action_display.setToolTip("Anzeige des Spielerfensters einstellen")
+
+    def set_display_profiles(self, profiles: DisplayProfiles) -> None:
+        self.display_profiles = profiles
+        self._update_display_action()
+
+    def edit_display(self) -> None:
+        """Dialog am DM-Fenster. Vorschau sofort, gespeichert wird nur bei OK."""
+        dialog = DisplayDialog(self, self.display_profiles, self._on_display_preview)
+        if not self.run_display_dialog(dialog):
+            return  # Abbrechen hat den alten Stand schon wiederhergestellt
+        # Die Spieler sehen die neuen Werte schon, der Knopf zeigt sie auch bei Fehlern
+        self.set_display_profiles(dialog.profiles)
+        if self._on_display_save(dialog.profiles):
+            self.statusBar().showMessage(
+                f"Anzeige gespeichert, aktiv: {dialog.profiles.active}.", 5000
+            )
+
+    def run_display_dialog(self, dialog: DisplayDialog) -> bool:
+        """In Tests ersetzbar. True bei OK."""
+        return dialog.exec() == QDialog.DialogCode.Accepted
 
     # --- Rückgängig für Fog (F7) ---
 

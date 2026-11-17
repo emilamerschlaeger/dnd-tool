@@ -18,6 +18,8 @@ Listener = Callable[[], None]
 
 # Mindestgröße des Zielbereichs ohne Grid: Anteil der Kartenbreite und -höhe (N4)
 MIN_FRACTION_WITHOUT_GRID = 1 / 32
+# Unterschied in Kartenpixeln, unter dem zwei Zielbereiche als gleich gelten (Q6)
+SAME_TOLERANCE = 1e-6
 
 
 def visible_region(target: Rect, view_width: int, view_height: int) -> Rect:
@@ -50,6 +52,8 @@ class PlayerCamera:
         self.map_width = map_width
         self.map_height = map_height
         self.target: Rect = (0.0, 0.0, float(map_width), float(map_height))
+        # Standard-Zoom, der bei der ersten gemeldeten Fenstergröße nachgerechnet wird
+        self._pending_default: int | None = None
 
     # --- Benachrichtigung ---
 
@@ -84,7 +88,13 @@ class PlayerCamera:
             return
         if self.view_size == (width, height):
             return
+        first = self.view_size is None
         self.view_size = (width, height)
+        if first and self._pending_default is not None:
+            # Standard-Zoom kam vor der ersten Größe: einmal nachrechnen (E-056).
+            # Eine Benachrichtigung für Größe und Zielbereich zusammen.
+            cells, self._pending_default = self._pending_default, None
+            self._set(self._default_rect(cells), notify=False)
         self._notify()
 
     def reset(self, map_width: int, map_height: int, cell_size: float | None = None) -> None:
@@ -92,6 +102,7 @@ class PlayerCamera:
         self.map_width = map_width
         self.map_height = map_height
         self.cell_size = cell_size
+        self._pending_default = None
         self.target = (0.0, 0.0, float(map_width), float(map_height))
         self._notify()
 
@@ -102,21 +113,54 @@ class PlayerCamera:
         self.cell_size = cell_size
         self._set(self.target)
 
-    # --- Befehle des DM ---
+    # --- Standard-Zoom (B3, E-055, E-056) ---
+
+    def show_default(self, cells: int | None) -> None:
+        """N Felder waagerecht (höchstens Kartenbreite), mittig auf der Karte. Höhe aus
+        dem Seitenverhältnis des Spielerfensters. Ohne Grid oder ohne N: ganze Karte.
+        Ohne gemeldete Fenstergröße zählt das Seitenverhältnis der Karte, und der
+        Standard-Zoom wird bei der ersten gemeldeten Größe einmal nachgerechnet."""
+        self._pending_default = None
+        if not cells or not self.cell_size:
+            self._set(self._full_map())
+            return
+        if self.view_size is None:
+            self._pending_default = cells
+        self._set(self._default_rect(cells))
+
+    def _default_rect(self, cells: int) -> Rect:
+        if not self.cell_size:
+            return self._full_map()
+        if self.view_size is not None:
+            ratio = self.view_size[0] / self.view_size[1]
+        else:
+            ratio = self.map_width / self.map_height
+        w = min(cells * self.cell_size, float(self.map_width))
+        h = w / ratio
+        return (self.map_width / 2 - w / 2, self.map_height / 2 - h / 2, w, h)
+
+    def _full_map(self) -> Rect:
+        return (0.0, 0.0, float(self.map_width), float(self.map_height))
+
+    # --- Befehle des DM (jede Bedienung beendet eine Vormerkung des Standard-Zooms) ---
 
     def show_all(self) -> None:
-        self._set((0.0, 0.0, float(self.map_width), float(self.map_height)))
+        self._pending_default = None
+        self._set(self._full_map())
 
     def center_on(self, x: float, y: float) -> None:
+        self._pending_default = None
         _, _, w, h = self.target
         self._set((x - w / 2, y - h / 2, w, h))
 
     def move_by(self, dx: float, dy: float) -> None:
+        self._pending_default = None
         x, y, w, h = self.target
         self._set((x + dx, y + dy, w, h))
 
     def zoom(self, factor: float) -> None:
         """factor > 1 zoomt hinein (kleinerer Zielbereich), um die Mitte des Bereichs."""
+        self._pending_default = None
         if factor <= 0:
             return
         x, y, w, h = self.target
@@ -134,19 +178,24 @@ class PlayerCamera:
             self.map_height * MIN_FRACTION_WITHOUT_GRID,
         )
 
-    def _set(self, rect: Rect) -> None:
+    def _set(self, rect: Rect, notify: bool = True) -> None:
         x, y, w, h = rect
         cx, cy = x + w / 2, y + h / 2
-        # Größe: gleichmäßig skaliert, höchstens die ganze Karte, mindestens 1 Feld
-        scale = min(1.0, self.map_width / w, self.map_height / h)
+        # Größe: Breite höchstens Kartenbreite, Höhe höchstens Kartenhöhe, getrennt
+        # (E-056). So zeigt Herauszoomen am Ende die ganze Karte, auch im Hochformat.
+        w = min(w, float(self.map_width))
+        h = min(h, float(self.map_height))
+        # Mindestens 1 Feld, gleichmäßig vergrößert (Vorrang vor der Obergrenze)
         min_w, min_h = self._min_size()
-        scale = max(scale, min_w / w, min_h / h)
+        scale = max(1.0, min_w / w, min_h / h)
         w, h = w * scale, h * scale
         # Lage: Zielbereich ganz auf der Karte (P8, Wunsch Emil nach dem Praxischeck)
         x = _inside(cx - w / 2, w, float(self.map_width))
         y = _inside(cy - h / 2, h, float(self.map_height))
         new = (x, y, w, h)
-        if new == self.target:
+        # Toleranz: Rundung an der Grenze löst kein neues Spielerbild aus (Q6)
+        if all(abs(a - b) <= SAME_TOLERANCE for a, b in zip(new, self.target, strict=True)):
             return
         self.target = new
-        self._notify()
+        if notify:
+            self._notify()

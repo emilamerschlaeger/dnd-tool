@@ -18,8 +18,10 @@ from PySide6.QtGui import QGuiApplication, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.camera import PlayerCamera
+from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import Scene
+from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
@@ -40,6 +42,7 @@ from dnd_tool.ui_dm.window import (
     ask_start_map,
     show_start_error,
 )
+from dnd_tool.ui_player.display import PlayerDisplay
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen
 
@@ -70,6 +73,9 @@ class App:
         self.base_dir = base_dir or default_base_dir()
         self.scenes_dir = self.base_dir / "szenen"
         self.scene_name: str | None = None
+        # Anzeige-Profile (B3): vor dem ersten Spieler-Renderer laden (M6)
+        self.profile_path = profile_file(self.base_dir)
+        self.profiles, self._profile_hint = load_profiles(self.profile_path)
         pixmap = load_pixmap(map_path)
         self.scene, self.dm_renderer, self.player_renderer = self._build(
             self._new_scene(pixmap), pixmap
@@ -91,7 +97,12 @@ class App:
             camera=self.camera,
             on_toggle_player_fullscreen=self.toggle_player_fullscreen,
             can_player_fullscreen=self.can_player_fullscreen,
+            display_profiles=self.profiles,
+            on_display_preview=self.apply_display,
+            on_display_save=self.save_display,
         )
+        if self._profile_hint:
+            self.dm_window.statusBar().showMessage(self._profile_hint, 8000)
         self.player_window = PlayerWindow(self.player_renderer)
         self.player_window.on_viewport_size = self.camera.set_view_size
         self.camera.subscribe(self._apply_camera)
@@ -111,7 +122,7 @@ class App:
 
     def _build(self, scene: Scene, pixmap: QPixmap) -> tuple[Scene, DmRenderer, PlayerRenderer]:
         dm_renderer = DmRenderer(scene, pixmap)
-        player_renderer = PlayerRenderer(pixmap)
+        player_renderer = PlayerRenderer(pixmap, self.player_display())
 
         # Einziger Weg zum Spielerfenster. Gebunden an genau diese Szene und diesen
         # Renderer: Eine alte Szene erreicht nach einem Wechsel nichts mehr.
@@ -119,14 +130,21 @@ class App:
             player_renderer.apply(project(scene))
 
         scene.subscribe(update_player)
+
         # Grid-Änderung begrenzt die Spieler-Kamera neu. Gebunden an genau diese Szene (P7)
-        scene.subscribe(
-            lambda: (
-                self.camera.set_cell_size(scene.grid.cell_size if scene.grid else None)
-                if getattr(self, "scene", None) is scene and hasattr(self, "camera")
-                else None
-            )
-        )
+        def grid_changed() -> None:
+            if getattr(self, "scene", None) is not scene or not hasattr(self, "camera"):
+                return
+            first_grid = self.camera.cell_size is None and scene.grid is not None
+            self.camera.set_cell_size(scene.grid.cell_size if scene.grid else None)
+            cells = self.profiles.current.default_cells
+            if first_grid and cells:
+                # Erste Kalibrierung: nur die Spieler springen auf den Standard-Zoom,
+                # das DM-Fenster bleibt (E-054, Prüfbefund P2). Bei "ganze Karte"
+                # bleibt der Ausschnitt, wie er ist.
+                self.camera.show_default(cells)
+
+        scene.subscribe(grid_changed)
         scene.subscribe(lambda: self._update_title() if self.scene is scene else None)
         update_player()
         return scene, dm_renderer, player_renderer
@@ -412,9 +430,38 @@ class App:
         return fullscreen
 
     def fit_maps(self) -> None:
+        """DM-Fenster einpassen, Spieler auf den Standard-Zoom (ohne Grid ganze Karte)."""
         self.dm_window.fit_map()
-        self.camera.show_all()
+        self.camera.show_default(self.profiles.current.default_cells)
         self._apply_camera()
+
+    # --- Anzeige-Profile (B3) ---
+
+    def player_display(self) -> PlayerDisplay:
+        """Überträgt das aktive Profil in den Wertetyp des Spielerfensters (E-054)."""
+        s = self.profiles.current
+        return PlayerDisplay(
+            brightness=s.brightness,
+            contrast=s.contrast,
+            fog_rgb=s.fog_rgb,
+            grid_rgb=s.grid_rgb,
+            grid_width=s.grid_width,
+            token_scale=s.token_scale,
+        )
+
+    def apply_display(self, profiles: DisplayProfiles) -> None:
+        """Vorschau aus dem Dialog: wirkt sofort, speichert nichts."""
+        self.profiles = profiles
+        self.player_window.set_display(self.player_display())
+
+    def save_display(self, profiles: DisplayProfiles) -> bool:
+        self.apply_display(profiles)
+        try:
+            save_profiles(self.profile_path, profiles)
+        except OSError as error:
+            self.dm_window.show_error("Anzeige speichern", f"Nicht gespeichert: {error}")
+            return False
+        return True
 
     # --- Spieler-Kamera (B2) und Vollbild (B1) ---
 

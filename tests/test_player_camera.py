@@ -391,3 +391,131 @@ def test_frame_inside_map_in_program(app, qapp):
     frame = app.dm_renderer.player_frame.rect()
     assert frame.right() <= 3200 + 1e-6 and frame.bottom() <= 2000 + 1e-6
     assert_frame_matches_player(app)
+
+
+# --- Standard-Zoom und Obergrenze pro Achse (Einheit 17, E-055, E-056) ---
+
+
+def default_cam(size=(3200, 2000), cell=100, view=(1600, 900)):
+    cam = PlayerCamera(*size)
+    cam.set_cell_size(cell)
+    if view is not None:
+        cam.set_view_size(*view)
+    return cam
+
+
+def test_default_shows_n_cells_centered():
+    cam = default_cam()
+    cam.show_default(10)
+    x, y, w, h = cam.visible()
+    assert w == pytest.approx(1000)
+    assert (x + w / 2, y + h / 2) == pytest.approx((1600, 1000))
+
+
+def test_default_without_grid_or_n_is_whole_map():
+    cam = default_cam(cell=None)
+    cam.show_default(10)
+    assert cam.target == pytest.approx((0, 0, 3200, 2000))
+    cam = default_cam()
+    cam.zoom(3)
+    cam.show_default(None)
+    assert cam.target == pytest.approx((0, 0, 3200, 2000))
+
+
+def test_zoom_in_after_default_down_to_minimum():
+    """P1: Nach dem Standard-Zoom lässt sich wieder hineinzoomen."""
+    cam = default_cam()
+    cam.show_default(10)
+    width = cam.visible()[2]
+    cam.zoom(1.15)
+    assert cam.visible()[2] < width
+    cam.zoom(1000)
+    assert min(cam.target[2], cam.target[3]) == pytest.approx(100)
+
+
+@pytest.mark.parametrize(
+    ("size", "view"),
+    [((1000, 2000), (1600, 900)), ((3200, 2000), (900, 1600)), ((3200, 2000), (1600, 900))],
+)
+def test_zoom_out_after_default_reaches_whole_map(size, view):
+    """P1: Herauszoomen zeigt am Ende die ganze Karte, auch Hochformat im Breitbild."""
+    cam = default_cam(size=size, view=view)
+    cam.show_default(5)
+    for _ in range(60):
+        cam.zoom(1 / 1.15)
+    x, y, w, h = cam.visible()
+    assert x <= 1e-6 and y <= 1e-6
+    assert x + w >= size[0] - 1e-6 and y + h >= size[1] - 1e-6
+    assert cam.target == pytest.approx((0, 0, *size))
+
+
+def test_target_never_larger_than_map_per_axis():
+    cam = default_cam(size=(1000, 2000))
+    cam.zoom(0.0001)
+    assert cam.target[2] <= 1000 + 1e-9 and cam.target[3] <= 2000 + 1e-9
+
+
+@pytest.mark.parametrize("new_view", [(500, 900), (1600, 900), (900, 1600), (1920, 1080)])
+def test_zoomed_out_then_resize_never_smaller_than_whole_map(new_view):
+    """Q1: Nach Fensterwechsel höchstens die ganze Karte sichtbar."""
+    cam = default_cam(size=(1000, 2000), view=(1000, 600))
+    cam.zoom(0.0001)
+    cam.set_view_size(*new_view)
+    full = visible_region((0, 0, 1000, 2000), *new_view)
+    assert cam.visible()[2] <= full[2] + 1e-6 and cam.visible()[3] <= full[3] + 1e-6
+
+
+def test_default_n_wider_than_map_in_portrait_window():
+    cam = default_cam(view=(900, 1600))
+    cam.show_default(40)  # 40 Felder, die Karte hat nur 32
+    x, y, w, h = cam.visible()
+    assert w == pytest.approx(3200)
+
+
+def test_default_pending_until_first_view_size():
+    """Q2, Variante a: ohne gemeldete Größe einmal nachrechnen."""
+    cam = default_cam(view=None)
+    calls = []
+    cam.subscribe(lambda: calls.append(1))
+    cam.show_default(10)
+    cam.set_view_size(1600, 900)
+    assert cam.visible()[2] == pytest.approx(1000)
+    assert len(calls) == 2  # Standard-Zoom, dann Größe und Nachrechnung zusammen
+    target = cam.target
+    cam.set_view_size(1920, 1080)  # spätere Wechsel behalten den Zielbereich (B1)
+    assert cam.target == target
+
+
+def test_default_pending_ends_with_operation():
+    cam = default_cam(view=None)
+    cam.show_default(10)
+    cam.zoom(1.15)
+    target = cam.target
+    cam.set_view_size(1600, 900)
+    assert cam.target == target
+
+
+def test_resize_after_default_keeps_target():
+    cam = default_cam()
+    cam.show_default(10)
+    target = cam.target
+    cam.set_view_size(1920, 1080)
+    assert cam.target == target
+
+
+def test_no_notify_for_zoom_at_upper_bound():
+    cam = default_cam()
+    cam.zoom(0.0001)
+    calls = []
+    cam.subscribe(lambda: calls.append(1))
+    cam.zoom(1 / 1.15)
+    cam.zoom(0.5)
+    assert calls == []
+
+
+def test_recalibration_after_default_keeps_minimum():
+    cam = default_cam()
+    cam.show_default(5)
+    cam.zoom(1000)
+    cam.set_cell_size(300)
+    assert min(cam.target[2], cam.target[3]) >= 300 - 1e-9

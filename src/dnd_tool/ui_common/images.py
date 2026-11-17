@@ -109,6 +109,11 @@ class TokenImageCache:
             self._round[key] = round_pixmap(image, key[1], background)
         return self._round[key]
 
+    def drop_sizes(self) -> None:
+        """Alle zugeschnittenen Größen vergessen, dekodierte Bilder behalten
+        (z. B. nach Wechsel der Token-Größe im Spielerfenster, B3)."""
+        self._round.clear()
+
     def keep_only(self, image_ids: set[str]) -> None:
         """Bilder vergessen, die gerade nicht gebraucht werden."""
         for image_id in [i for i in self._decoded if i not in image_ids]:

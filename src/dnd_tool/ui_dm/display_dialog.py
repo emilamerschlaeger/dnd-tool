@@ -1,0 +1,218 @@
+"""Dialog "Anzeige" (B3, E-053 bis E-055): Profile des Spielerfensters einstellen.
+
+Der Dialog bearbeitet beide Profile. Änderungen wirken sofort (gebündelt), OK
+übernimmt beide Profile und das gewählte aktive Profil, Abbrechen und das
+Schließkreuz stellen den Stand beim Öffnen wieder her. "Standard" setzt nur das
+gezeigte Profil zurück.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dnd_tool.core.display import (
+    BRIGHTNESS_RANGE,
+    CONTRAST_RANGE,
+    DEFAULT_CELLS_RANGE,
+    FOG_COLORS,
+    GRID_COLORS,
+    GRID_WIDTH_RANGE,
+    PROFILE_NAMES,
+    TOKEN_SCALE_RANGE,
+    DisplayProfiles,
+    DisplaySettings,
+)
+
+PREVIEW_DELAY_MS = 150  # Bündelung der Neuberechnung (Plan Einheit 17)
+COLOR_LABELS = {"schwarz": "Schwarz", "dunkelgrau": "Dunkelgrau", "dunkelblau": "Dunkelblau"}
+GRID_LABELS = {"schwarz": "Schwarz", "grau": "Grau", "weiß": "Weiß"}
+
+
+def _slider(bounds: tuple[int, int]) -> QSlider:
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(*bounds)
+    return slider
+
+
+def _combo(labels: dict[str, str], keys) -> QComboBox:
+    combo = QComboBox()
+    for key in keys:
+        combo.addItem(labels.get(key, key), key)
+    return combo
+
+
+class DisplayDialog(QDialog):
+    def __init__(
+        self,
+        parent,
+        profiles: DisplayProfiles,
+        on_change: Callable[[DisplayProfiles], None],
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Anzeige des Spielerfensters")
+        self.setModal(True)
+        self.original = profiles
+        self.profiles = profiles
+        self._on_change = on_change
+        self._loading = False
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(PREVIEW_DELAY_MS)
+        self.timer.timeout.connect(self._preview)
+
+        self.profile = QComboBox()
+        for name in PROFILE_NAMES:
+            self.profile.addItem(name, name)
+        self.brightness = _slider(BRIGHTNESS_RANGE)
+        self.contrast = _slider(CONTRAST_RANGE)
+        self.fog_color = _combo(COLOR_LABELS, FOG_COLORS)
+        self.grid_color = _combo(GRID_LABELS, GRID_COLORS)
+        self.grid_width = QDoubleSpinBox()
+        self.grid_width.setRange(*GRID_WIDTH_RANGE)
+        self.grid_width.setSingleStep(0.5)
+        self.grid_width.setSuffix(" % der Feldgröße")
+        self.token_scale = _slider(TOKEN_SCALE_RANGE)
+        self.whole_map = QCheckBox("Ganze Karte")
+        self.cells = QSpinBox()
+        self.cells.setRange(*DEFAULT_CELLS_RANGE)
+        self.cells.setSuffix(" Felder waagerecht")
+        self.value_labels: dict[QSlider, tuple[QLabel, str]] = {}
+
+        form = QFormLayout()
+        form.addRow("Profil (aktiv)", self.profile)
+        form.addRow("Helligkeit Karte", self._with_value(self.brightness, " %"))
+        form.addRow("Kontrast Karte", self._with_value(self.contrast, " %"))
+        form.addRow("Fog-Farbe", self.fog_color)
+        form.addRow("Grid-Farbe", self.grid_color)
+        form.addRow("Grid-Stärke", self.grid_width)
+        form.addRow("Token-Größe", self._with_value(self.token_scale, " %"))
+        zoom = QHBoxLayout()
+        zoom.addWidget(self.whole_map)
+        zoom.addWidget(self.cells)
+        zoom_box = QWidget()
+        zoom_box.setLayout(zoom)
+        form.addRow("Standard-Zoom", zoom_box)
+        hint = QLabel("Standard-Zoom wirkt beim nächsten Start, Kartenwechsel oder Laden.")
+        hint.setWordWrap(True)
+
+        self.defaults_button = QPushButton("Standard")
+        self.defaults_button.clicked.connect(self.reset_shown_profile)
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.buttons.addButton(self.defaults_button, QDialogButtonBox.ButtonRole.ResetRole)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(hint)
+        layout.addWidget(self.buttons)
+
+        self.profile.setCurrentIndex(PROFILE_NAMES.index(profiles.active))
+        self._load(profiles.current)
+        self.profile.currentIndexChanged.connect(self._profile_changed)
+        for slider in (self.brightness, self.contrast, self.token_scale):
+            slider.valueChanged.connect(self._changed)
+        for combo in (self.fog_color, self.grid_color):
+            combo.currentIndexChanged.connect(self._changed)
+        self.grid_width.valueChanged.connect(self._changed)
+        self.cells.valueChanged.connect(self._changed)
+        self.whole_map.toggled.connect(self._changed)
+
+    def _with_value(self, slider: QSlider, suffix: str) -> QWidget:
+        label = QLabel()
+        label.setMinimumWidth(48)
+        self.value_labels[slider] = (label, suffix)
+        slider.valueChanged.connect(lambda v: label.setText(f"{v}{suffix}"))
+        row = QHBoxLayout()
+        row.addWidget(slider)
+        row.addWidget(label)
+        box = QWidget()
+        box.setLayout(row)
+        return box
+
+    # --- Werte ---
+
+    @property
+    def shown(self) -> str:
+        return self.profile.currentData()
+
+    def _load(self, s: DisplaySettings) -> None:
+        self._loading = True
+        try:
+            self.brightness.setValue(s.brightness)
+            self.contrast.setValue(s.contrast)
+            self.fog_color.setCurrentIndex(self.fog_color.findData(s.fog_color))
+            self.grid_color.setCurrentIndex(self.grid_color.findData(s.grid_color))
+            self.grid_width.setValue(s.grid_width)
+            self.token_scale.setValue(s.token_scale)
+            self.whole_map.setChecked(s.default_cells is None)
+            self.cells.setValue(s.default_cells or 20)
+            self.cells.setEnabled(s.default_cells is not None)
+            for slider, (label, suffix) in self.value_labels.items():
+                label.setText(f"{slider.value()}{suffix}")
+        finally:
+            self._loading = False
+
+    def read(self) -> DisplaySettings:
+        return DisplaySettings(
+            brightness=self.brightness.value(),
+            contrast=self.contrast.value(),
+            fog_color=self.fog_color.currentData(),
+            grid_color=self.grid_color.currentData(),
+            grid_width=self.grid_width.value(),
+            token_scale=self.token_scale.value(),
+            default_cells=None if self.whole_map.isChecked() else self.cells.value(),
+        ).clamped()
+
+    def _changed(self, *_args) -> None:
+        if self._loading:
+            return
+        self.cells.setEnabled(not self.whole_map.isChecked())
+        self.profiles = self.profiles.with_profile(self.shown, self.read())
+        self.timer.start()
+
+    def _profile_changed(self, *_args) -> None:
+        self.profiles = self.profiles.with_active(self.shown)
+        self._load(self.profiles.current)
+        self.timer.start()
+
+    def reset_shown_profile(self) -> None:
+        """Nur das gezeigte Profil auf die Standardwerte (P7)."""
+        self.profiles = self.profiles.with_profile(self.shown, DisplaySettings())
+        self._load(self.profiles.current)
+        self.timer.start()
+
+    def _preview(self) -> None:
+        self._on_change(self.profiles)
+
+    # --- Abschluss ---
+
+    def accept(self) -> None:
+        self.timer.stop()
+        self._on_change(self.profiles)
+        super().accept()
+
+    def reject(self) -> None:
+        """Abbrechen und Schließkreuz: Timer stoppen, Stand beim Öffnen wiederherstellen."""
+        self.timer.stop()
+        self.profiles = self.original
+        self._on_change(self.original)
+        super().reject()

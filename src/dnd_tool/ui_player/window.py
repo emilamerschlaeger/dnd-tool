@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QResizeEvent, QScreen
-from PySide6.QtWidgets import QGraphicsView
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QKeyEvent, QResizeEvent, QScreen
+from PySide6.QtWidgets import QFrame, QGraphicsView
 
 from dnd_tool.ui_common.camera_view import CameraView
-from dnd_tool.ui_player.renderer import PlayerRenderer
+from dnd_tool.ui_player.display import PlayerDisplay
+from dnd_tool.ui_player.renderer import PlayerRenderer, opaque_argb
 
 # Anteil des Bildschirms im Fenstermodus, statt fester Pixelmaße
 WINDOWED_FRACTION = 0.6
@@ -38,6 +39,9 @@ class PlayerWindow(CameraView):
         self.setInteractive(False)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # Kein Systemrahmen: Das ganze Fenster hat die Fog-Farbe (N5, E-054)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.set_background(renderer.display.fog_rgb)
         # Rückkanal: nur die Größe der Ansichtsfläche (E-050)
         self.on_viewport_size: Callable[[int, int], None] | None = None
         self.region: tuple[float, float, float, float] | None = None
@@ -46,8 +50,18 @@ class PlayerWindow(CameraView):
         """Neue Spieler-Szene nach Kartenwechsel (startet vollständig zugedeckt, E-040)."""
         self.renderer = renderer
         self.setScene(renderer.scene)
+        self.set_background(renderer.display.fog_rgb)
         if self.region is not None:
             self.show_region(*self.region)
+
+    def set_background(self, rgb: str) -> None:
+        """Hintergrund außerhalb der Karte in der Fog-Farbe, voll deckend (E-054)."""
+        self.setBackgroundBrush(QBrush(QColor.fromRgba(opaque_argb(rgb))))
+
+    def set_display(self, display: PlayerDisplay) -> None:
+        """Darstellung ändern (B3): Renderer und Hintergrund zusammen."""
+        self.renderer.set_display(display)
+        self.set_background(display.fog_rgb)
 
     # --- Bereich anzeigen (B2) ---
 

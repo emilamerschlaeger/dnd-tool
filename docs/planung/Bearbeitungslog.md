@@ -1116,3 +1116,23 @@ Alternative: Obergrenze aus E-055 mit Neuanwendung bei jedem Größenwechsel. Ve
 
 - Wartet auf Emil: Haken am Nachtrag B3 (dritter), Commit, danach Umsetzung
 - Freigabe Emil im Chat (2026-11-17): Nachtrag B3 und B2 (dritter) stimmt, Commit freigegeben. Umsetzung beginnt
+
+## Aktueller Stand (2026-11-17, Einheit 17 umgesetzt: Anzeige-Profile)
+- Umgesetzt:
+  - `core/camera.py`: Obergrenze pro Achse (E-056), `show_default` mit Höhe aus dem Seitenverhältnis des Spielerfensters, Vormerkung bis zur ersten gemeldeten Größe, Vergleich mit Toleranz
+  - `core/display.py` (neu): `DisplaySettings`, `DisplayProfiles`, feste Farbschlüssel, Grenzen, fehlertolerantes Lesen
+  - `storage/display_profiles.py` (neu): `einstellungen/anzeige.json` mit Formatversion, Schreiben über `atomic_write_text`, kaputte Datei bleibt unangetastet
+  - `ui_player/display.py` (neu): `PlayerDisplay`. `ui_player/renderer.py`: Umrechnungstabelle vor Grid und Schwärzung, Fog-Farbe für Pixel und Fog-Fläche, Anzeige-Stand in `_dirty_tiles`, Grid-Rand aus der Linienstärke, Token-Größe ohne Kachel-Neuberechnung, `set_display` über den letzten Snapshot. `ui_player/window.py`: Hintergrund in Fog-Farbe, kein Rahmen
+  - `ui_common/images.py`: `drop_sizes` für den Bildcache
+  - `ui_dm/display_dialog.py` (neu), `ui_dm/window.py`: Knopf "Anzeige: Monitor …"/"Anzeige: Beamer …"
+  - `app.py`: Profile laden vor dem ersten Renderer, Werte übertragen, `fit_maps` mit Standard-Zoom, erste Kalibrierung nur Spieler-Kamera
+- Abweichungen vom Plan:
+  - Hintergrund über `setBackgroundBrush` am Spielerfenster selbst, `ui_common/camera_view.py` bleibt unverändert
+  - Erste Kalibrierung mit "ganze Karte": kein Sprung, der Ausschnitt bleibt (bei einer neuen Karte ist er ohnehin die ganze Karte)
+  - Der Hinweis zur fehlenden Datei erscheint bei jedem Start, bis einmal OK gedrückt wurde
+- Tests: `tests/test_display_profiles.py` (11), `tests/test_display_ui.py` (35), 17 neue Kamera-Tests in `tests/test_player_camera.py`. Bestandstests unverändert. 653 Tests grün, 1 übersprungen. Leistung: volle Neuberechnung 4950 × 6750 mit Helligkeit, Kontrast und Grid 10 %: 459 ms (Grenze 600 ms)
+- Gegenprobe (Sabotage, je Datei danach wiederhergestellt): Helligkeit/Kontrast nach der Schwärzung, Fog-Fläche fest schwarz, Anzeige-Stand fehlt in `_dirty_tiles`, Fensterhintergrund schwarz, Profilwechsel deckt gesperrte Szene auf, alte Obergrenze. Alle sechs schlagen an
+- Praxischeck: Liste im Chat (Emil liest nur den Chat)
+- Wartet auf Emil: Praxischeck, Commit "Einheit 17: Anzeige-Profile (B3)"
+- Check Emil im Chat (2026-11-17): Praxischeck 1 bis 10 bestanden (Ruckeln beim Ziehen der Regler nicht beanstandet), Commit freigegeben. Punkt 11 (Neustart) ohne eigene Rückmeldung, `einstellungen/anzeige.json` ist angelegt
+- Offener Punkt (mögliche Änderung, Wunsch Emil): `einstellungen/anzeige.json` vorerst nicht committen, obwohl E-053 sie als versioniert vorsieht. Kandidat für den Commit nach dem Einstellen der Beamer-Werte in M2. Bis dahin liegt die Datei unversioniert im Arbeitsbaum
