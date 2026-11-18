@@ -1325,3 +1325,14 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Einheiten: 20 umfasst Formatlogik, 21 Wand-Editor mit eigenem Rückgängig, 25 Vektorisierung `_dirty_tiles` und Überblendung
 - Wartet auf Emil: Haken an zwei Nachträgen, Commit, dritte kurze Prüfung nur der geänderten Punkte
 - Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2 nach zweiter Prüfung" und Nachtrag Architektur stimmen, Commit freigegeben. Offen: dritte kurze Prüfung
+
+## Aktueller Stand (2026-11-18, Architekturplan Phase 2 nach dritter Prüfung)
+- Dritte Prüfung in frischer Sitzung: vier hohe Befunde (H1 bis H4), M1 bis M9, N1 bis N6. Bewertung im Chat, alle Befunde zutreffend. H1 und H3 stammen aus der Vereinfachung von Claude in der zweiten Runde
+- Im Code nachgesehen: Gleit-Schritte rufen `move_token` (ui_dm/renderer.py), Einrasten auf Feldmitte und Gitterkreuzung (core/grid.py), automatische Sicherung wird vor dem Laden gelöscht (app.py `load`)
+- Entscheidungen Emil im Chat (2026-11-18), alle wie vorgeschlagen: E-065, Vorschlag E-066, Nachtrag "Akzeptanz Phase 2 nach dritter Prüfung" in [[Features und Integrationen]], Nachtrag "Phase 2 nach dritter Prüfung" in [[Architektur]]
+- Statusspalten nachgezogen (N6): E-052, E-062, E-063, E-064
+- Keine vierte große Prüfung. Kurze Prüfung in frischer Sitzung nur zu H1 (Gedächtnis-Ereignisse) und H3 (Figuren auf Wänden). Restrisiken über Tests in den Einheiten
+- Größtes offenes Risiko: H3 erst nach Messung auf einer Kopie der Cragmaw-Szene vor Einheit 23 entscheidbar
+- Fix "Sicherung erst nach erfolgreichem Laden löschen" als eigener Commit in Einheit 20
+- Wartet auf Emil: Haken an zwei Nachträgen, Commit, kurze Prüfung zu H1 und H3
+- Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2 nach dritter Prüfung" und Nachtrag "Phase 2 nach dritter Prüfung" stimmen, Commit freigegeben. Vermuteter Kodierungsfehler in der Quittung zu E-063 bestand nicht (Anzeigefehler der PowerShell), keine Änderung. Offen: kurze Prüfung zu H1 und H3

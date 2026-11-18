@@ -287,3 +287,16 @@ Anlass: Zweite Prüfung des Architekturplans, Entscheidungen Emil im Chat (E-064
 - Format: Szenen ohne Wände, ohne Spielerfiguren und mit ausgeschalteter Sicht bleiben in Format 2 und öffnen sich im Stand `m1b`. Eine Szene in Format 3 wird nie zurück in Format 2 gespeichert.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Akzeptanz Phase 2 nach dritter Prüfung
+Anlass: Dritte Prüfung des Architekturplans, Entscheidungen Emil im Chat (E-065). Ändert die Nachträge "Akzeptanz Phase 2" und "Akzeptanz Phase 2 nach zweiter Prüfung", bei Widerspruch gilt dieser.
+- F7 (Änderung): Strg+Z nimmt nur die Punkte des letzten Strichs zurück. Gedächtnis, das seit dem Strich entstanden ist, bleibt. Akzeptanz: Strich, dann Figur ablegen, dann Strg+Z: nur der Strich ist zurückgenommen.
+- F3 (Präzisierung): Gedächtnis entsteht nur bei drei Ereignissen: Ablegen einer Spielerfigur (nach Ende von Ziehen oder Gleiten), Umschalten einer Tür, Einschalten der automatischen Sicht. Wand-Änderungen, Grid und Laden berechnen nur die aktuelle Sicht. Eine Tür übernimmt das Gedächtnis erst nach der Doppelklick-Zeit des Systems, ein zweiter Klick davor bricht ab. Überblendet wird nur, wenn Punkte nur heller werden, sonst wechselt das Bild sofort. Die Abfrage beim Ausschalten der Sicht sagt: "Nach Szene zeigen sehen die Spieler alles Erkundete hell, auch Tokens darin. Vorher mit dem Pinsel aufräumen." Akzeptanz: Wand löschen und Strg+Z im Wand-Werkzeug lassen das Gedächtnis unverändert. Ein Doppelklick auf eine Tür lässt das Gedächtnis unverändert.
+- F2 (Präzisierung): Eine Mitte gilt als "auf der Wand" bis 0,5 Kartenpixel Abstand, in Berechnung und Testreferenz gleich. Auch die Referenz sieht dann nichts. Vor Einheit 23 wird auf einer Kopie der Cragmaw-Szene gemessen, wie oft das vorkommt. Danach entscheidet Emil zwischen "keine Sicht" und Plan B "Sicht beider Seiten vereinigt". Akzeptanz (ersetzt die Schranke 0,5 %): Jeder fehlende Punkt liegt höchstens einen Maskenpunkt von einer Wand oder einem Strahl durch einen Endpunkt entfernt. Kein Punkt ist zu viel sichtbar. Punkte auf einer Wand gelten in Berechnung und Referenz als nicht sichtbar.
+- W1, W2 (Ergänzung): Eine neue Wand wird an jeder Tür geteilt, die Tür bleibt. Nach jedem Anlegen und Verschieben wird die Wandliste bereinigt (Überlappungen zusammenführen, Länge null entfernen). Eine Tür auf einer Tür wird abgelehnt.
+- Duplizieren (Strg+D): Die Kopie einer Spielerfigur bekommt keine Markierung.
+- Laden: Nur Strukturfehler (fehlende Felder, falsche Typen, NaN) brechen ab. Regelverstöße bereinigt das Tool mit Warnung. Die Meldung nennt die Wandnummer und die OneDrive-Sicherung. Die automatische Sicherung wird erst nach erfolgreichem Laden gelöscht (K7).
+- Format: Warnung beim ersten Wechsel einer Szene auf Format 3. Bis M2 bekommt die Session-1-Szene keine Wände und keine Markierungen.
+- Bewusst hingenommen: `m1b` bietet Szenen in Format 3 an und meldet dann "Unbekannte Formatversion". Spielerfiguren sind beim Ziehen live und ungefiltert sichtbar, das verrät den Weg, nicht die Karte.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

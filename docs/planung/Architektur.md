@@ -173,3 +173,12 @@ Grundlage: E-061 bis E-064. Präzisiert die Abschnitte "Fog und Sicht" und "Info
 - Persistenz: Format 3 mit Wänden, Türen, Markierungen und Schalter. Format 2 bleibt für Szenen ohne diese Inhalte. Kaputte Wandliste: Laden bricht ab.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Phase 2 nach dritter Prüfung
+Grundlage: E-065. Ergänzt den Nachtrag "Phase 2, Wände und automatische Sicht", bei Widerspruch gilt dieser.
+- `core`: `Scene` aktualisiert den Sichtzustand selbst vor `_notify`, nicht als Listener. Ins Gedächtnis schreiben nur drei Ereignisse (Ablegen einer Spielerfigur, Tür umschalten, Sicht einschalten), alles andere berechnet nur die aktuelle Sicht. Wände haben einen Versionszähler für den Fingerabdruck. Die Bereinigung der Wandliste ist eine reine Funktion in `core/walls.py`. Der Pinsel speichert für Rückgängig nur die geänderten Punkte.
+- `ui_dm`: setzt das Signal "DM zieht oder gleitet" und nimmt es nach dem Gleiten, beim Loslassen ohne Gleiten und beim Moduswechsel zurück. Ein Timer prüft, ob noch eine Maustaste gedrückt ist. `core` hat keine Uhr.
+- Snapshot: `mask` ist 1 genau dann, wenn das neue Feld größer als 0 ist. Der Kachelvergleich läuft über das neue Feld. Der Renderer entscheidet aus dem Vergleich zweier Snapshots: Werden Punkte nur heller, überblendet er die Karte, sonst zeigt er sofort.
+- Persistenz (ergänzt): Format 2 nur ohne Wände, ohne Spielerfiguren und mit ausgeschalteter Sicht. Ein Szenenfeld hält fest, dass eine Szene einmal Format 3 war, und sie wird nie zurück zu Format 2. Nur Strukturfehler brechen das Laden ab.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
