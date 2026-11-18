@@ -300,3 +300,15 @@ Anlass: Dritte Prüfung des Architekturplans, Entscheidungen Emil im Chat (E-065
 - Bewusst hingenommen: `m1b` bietet Szenen in Format 3 an und meldet dann "Unbekannte Formatversion". Spielerfiguren sind beim Ziehen live und ungefiltert sichtbar, das verrät den Weg, nicht die Karte.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Akzeptanz Phase 2 nach vierter Prüfung
+Anlass: Vierte, kurze Prüfung zu H1 und H3, Entscheidungen Emil im Chat (E-067). Ändert die bisherigen Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- F3 (Änderung): Gedächtnis entsteht nur, wenn die automatische Sicht eingeschaltet **und** die Szene für die Spieler freigegeben ist. Automatische Ereignisse sind dann: Ablegen einer Spielerfigur, Tür umschalten, Sicht einschalten, "Szene zeigen". Pinsel, "Alles aufdecken" und Fog-Rückgängig bleiben bewusste Handlungen des DM. Sichtänderungen ohne Ereignis (Sichtbarkeit, Markierung, Größe) werden erst beim nächsten Ereignis übernommen. Laden setzt den Schalter direkt und ist kein Ereignis. Einschalten hebt die Sperre nicht auf und zeigt einen Hinweis, dass Gedächtnis entsteht. Akzeptanz: In einer gesperrten Szene entsteht nie Gedächtnis, auch nicht beim Ablegen einer Figur.
+- Türen (Ergänzung W3, F3): Eine geöffnete Tür sehen die Spieler erst nach der Doppelklick-Zeit offen, eine geschlossene sofort zu. Ein Tür-Klick beendet zuerst ein laufendes Gleiten. Der Timer gehört zur Szene und endet beim Szenenwechsel. Test mit echtem Doppelklick.
+- Ziehen: Pfeiltasten setzen das Signal "DM zieht oder gleitet". Ein Moduswechsel beendet zuerst das Ziehen. Für eine gezogene Figur zählt bei der Sicht die Position vom Beginn des Ziehens.
+- F2 (Präzisierung): "Auf der Wand" heißt höchstens 0,5 Kartenpixel Abstand zu einer Strecke einschließlich Endpunkten. Es zählen Wände und geschlossene Türen. Offene Türen zählen nicht, ihre Rahmenpunkte als Wand-Endpunkte schon. Eine Mitte auf dem Kartenrand oder außerhalb liefert keine Sicht. Rastern und Referenz nutzen dieselbe Randregel. Plan B "Sicht beider Seiten" entfällt, er macht geschlossene Türen durchsichtig.
+- W1 (Änderung): Wand-Endpunkte rasten nur an Gitterecken und bestehenden Endpunkten ein, nicht an Kantenmitten.
+- Messung vor Einheit 23: Das Tool zeigt alle Feldmitten und Kreuzungen auf einer Wand an, Emil markiert auf einer Kopie der Cragmaw-Szene die echten Standplätze. Bei mehr als 3 echten Standplätzen kommt Plan C (Ursprung rückt von der Wand weg), vorher Prüfung in frischer Sitzung.
+- F7 (Präzisierung): Strg+Z setzt einen Punkt nur zurück, wenn er seit dem Strich unverändert ist.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

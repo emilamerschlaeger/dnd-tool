@@ -1336,3 +1336,12 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Fix "Sicherung erst nach erfolgreichem Laden löschen" als eigener Commit in Einheit 20
 - Wartet auf Emil: Haken an zwei Nachträgen, Commit, kurze Prüfung zu H1 und H3
 - Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2 nach dritter Prüfung" und Nachtrag "Phase 2 nach dritter Prüfung" stimmen, Commit freigegeben. Vermuteter Kodierungsfehler in der Quittung zu E-063 bestand nicht (Anzeigefehler der PowerShell), keine Änderung. Offen: kurze Prüfung zu H1 und H3
+
+## Aktueller Stand (2026-11-18, Architekturplan Phase 2 nach vierter Prüfung)
+- Vierte, kurze Prüfung zu H1 und H3 in frischer Sitzung: hoch H-A, H-B, H-C, mittel M-A bis M-G, niedrig N-A bis N-E. Fehler im Plan von Claude: festgelegt, wann Gedächtnis entsteht, aber nicht unter welchen Bedingungen
+- Entscheidungen Emil im Chat (2026-11-18): alle Befunde wie vorgeschlagen, E-067, Nachträge "Akzeptanz Phase 2 nach vierter Prüfung" in [[Features und Integrationen]] und "Phase 2 nach vierter Prüfung" in [[Architektur]]
+- H3: Plan A (keine Sicht, Hinweis) mit Plan D (Wand-Endpunkte nur an Gitterecken), Plan B verworfen, Plan C nur bei mehr als 3 echten Standplätzen auf der Cragmaw-Kopie
+- Antwort Emil: In der Kampagne kommen große Spielerfiguren vor (Tiergestalt, Vergrößern, Reittiere). Folge: Plan A lässt große Figuren in Türen blind, Plan C wird vor Einheit 23 in frischer Sitzung geprüft, unabhängig von der Messung
+- Keine fünfte große Prüfung. Einheit 20 hängt von H3 nicht ab
+- Wartet auf Emil: Haken an zwei Nachträgen, Commit, Freigabe Plan Einheit 20
+- Freigabe Emil im Chat (2026-11-18): beide Nachträge zur vierten Prüfung stimmen, Commit freigegeben. Variante C2 (Sicht von den Mitten aller bedeckten Felder, ab Größe 2) kommt als Kandidat neben Plan C in die Prüfung vor Einheit 23. Einheit 20 freigegeben, Plan folgt zur Freigabe

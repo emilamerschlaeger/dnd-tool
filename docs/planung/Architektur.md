@@ -182,3 +182,11 @@ Grundlage: E-065. Ergänzt den Nachtrag "Phase 2, Wände und automatische Sicht"
 - Persistenz (ergänzt): Format 2 nur ohne Wände, ohne Spielerfiguren und mit ausgeschalteter Sicht. Ein Szenenfeld hält fest, dass eine Szene einmal Format 3 war, und sie wird nie zurück zu Format 2. Nur Strukturfehler brechen das Laden ab.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Phase 2 nach vierter Prüfung
+Grundlage: E-067. Ergänzt die Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- `core`: Die eine Methode, die das Gedächtnis schreibt, prüft selbst "Sicht an und Szene freigegeben". Kein anderer Weg schreibt Gedächtnis automatisch. Der Tür-Timer gehört zur Szene und wird beim Szenenwechsel (`_attach`) gestoppt.
+- `ui_dm`: Pfeiltasten setzen das Zieh-Signal, ein Moduswechsel beendet zuerst das Ziehen, ein Tür-Klick beendet zuerst das Gleiten.
+- `vision`: Abstand zur Strecke mit Endpunkten, Rand der Karte sperrt, dieselbe Randregel in Rastern und Referenz.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
