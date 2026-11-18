@@ -344,3 +344,14 @@ Anlass: Prüfung in frischer Sitzung nach E-068, Entscheidungen Emil im Chat (E-
 - Leistung (F2): Abnahme 200 ms vom Ablegen bis zum Bild bei 1500 Wandstücken, davon 120 ms Sicht und 80 ms Snapshot und Zeichnen. Messung in Einheit 23 mit 1500, 3000 und 5000 Wandstücken, je 20 Läufe, auf Emils Laptop. 5000 nur zur Information für W5.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Sicht nach Prüfung des Plans für Einheit 23
+Anlass: Prüfung des Plans für Einheit 23 in frischer Sitzung, Entscheidungen Emil im Chat (E-072). Ändert den Nachtrag "Sicht und Lückenschutz nach Prüfung von E-068", bei Widerspruch gilt dieser.
+- Lückenschutz (Änderung): Statt die Wände um 1 px zu verlängern, setzt die Sicht ein kurzes sperrendes Verbindungsstück von jedem Endpunkt zum nächsten Punkt einer anderen Strecke, wenn diese höchstens 1 Kartenpixel entfernt ist. Es ist dieselbe Regel wie bei den roten Punkten: Was nicht als offenes Ende markiert ist, ist für die Sicht geschlossen. Strahlen zielen auf die echten Endpunkte, die Enden der Verbindungsstücke und die Schnittpunkte. Offene Türen behalten ihre volle Breite.
+- Standort (Änderung): Der Standort ist der Teil, den die genaue Token-Mitte erreicht: der nächste Maskenpunkt, dessen Verbindung zur Mitte keine sperrende Strecke schneidet. Nur wenn die Mitte auf einer Wand liegt (höchstens 0,5 px), gilt der größte Teil. Die Hälfte-Regel gilt nur in diesem Fall, die 5 % beziehen sich auf den größeren Teil.
+- Token-Regel (Ergänzung): Ein Token, dessen Mitte auf einer Wand liegt und dessen Feld genau halbiert ist oder das keinen Ursprung hat, ist für die Spieler nicht sichtbar.
+- Festlegungen (Ergänzung): "Auf der Wand" heißt höchstens 0,5 px Abstand zu einer sperrenden Strecke. "Höchstens einen Maskenpunkt entfernt" heißt höchstens 4 px. Teile über Vierer-Nachbarschaft, eine Verbindung, die eine sperrende Strecke schneidet oder berührt (0,5 px), trennt. Das Quadrat des Fußabdrucks ist halboffen, gezählt wird nach Punktmitten. Der Kartenrand begrenzt nur die Strahlen und zählt für Ursprung, Teile und "Mitte auf Wand" nicht als Wand. Gleichstand beim Ursprung: kleinster Abstand, dann kleineres y, dann kleineres x. Status pro Figur zusätzlich "Mitte außerhalb der Karte" und "versteckt" (versteckte Figuren liefern keine Sicht).
+- Leistung (Änderung): 120 ms, wenn eine Figur abgelegt wird. 250 ms, wenn alle Figuren neu gerechnet werden (Tür, Laden, Wand ändern). Ein Türklick schaltet nur die Tür, die Vorbereitung der Wände hängt nur an ihrer Form.
+- Tests (Ergänzung): unabhängig von der Referenz geschlossene Zufallsräume mit Spalten unter 1 px (außerhalb nichts sichtbar), eine zusätzliche Wand vergrößert die Sicht nie, um 90° gedrehte Szene ergibt die gedrehte Maske. Zellgröße 70 im Test.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
