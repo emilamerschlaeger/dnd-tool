@@ -312,3 +312,18 @@ Anlass: Vierte, kurze Prüfung zu H1 und H3, Entscheidungen Emil im Chat (E-067)
 - F7 (Präzisierung): Strg+Z setzt einen Punkt nur zurück, wenn er seit dem Strich unverändert ist.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Organische Wände und Tokens auf Wandfeldern
+Anlass: Wunsch Emil im Chat. Die Karten haben organisch verlaufende Wände, für den Editor und später für die automatische Erkennung (W5). Entscheidungen Emil im Chat (E-068). Ändert die bisherigen Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- W1 (Änderung): Wand-Punkte werden frei gesetzt. Eingerastet wird nur an bestehenden Endpunkten und auf bestehenden Wänden, damit keine Lücken entstehen. Gitter-Einrasten nur mit gedrückter Alt-Taste. Ersetzt "Wand-Endpunkte nur an Gitterecken" (Plan D, E-067). W5 liefert später ebenfalls freie Linienzüge.
+- F3, F4 (Änderung): Ein Token ist für die Spieler sichtbar, sobald irgendein Teil seiner Felder in der aktuellen Sicht liegt. Liegt ein Token auf einem Feld, durch das eine Wand läuft, gilt es als im Raum und ist zu sehen. Bewusst hingenommen: Ein Token im Nachbarraum auf einem Feld, das eine dünne Trennwand schneidet, wird ebenfalls gezeigt (nur das Token, nicht die Karte).
+- F2 (Änderung): Liegt die Mitte einer Spielerfigur auf einer Wand (0,5 Kartenpixel), sieht sie vom größeren Teil ihrer Felder aus. Teilt die Wand die Felder genau zur Hälfte, gibt es keine Sicht und einen Hinweis im DM-Fenster. Ersetzt Plan A, die Messung auf Cragmaw und Plan C (E-067). Die genaue Regel für "größerer Teil" und "genau zur Hälfte" wird vor Einheit 23 in frischer Sitzung geprüft.
+- Akzeptanz zusätzlich: Ein Token auf einem Feld, durch das eine schräge Wand läuft, ist sichtbar, wenn der Raum sichtbar ist. Eine Spielerfigur auf einer schrägen Wand sieht den Raum, in dem der größere Teil ihres Felds liegt.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Rechteck-Räume rasten am Gitter ein
+Anlass: Plan Einheit 21, Entscheidung Emil im Chat (E-069). Ergänzt W1 im Nachtrag "Organische Wände und Tokens auf Wandfeldern".
+- W1 (Ergänzung): Die Ecken eines Rechteck-Raums rasten ohne Alt an Gitterecken ein, mit Alt sind sie frei. Für Linienzüge gilt weiter: frei, Gitter mit Alt.
+
+- [ ] Nachtrag stimmt

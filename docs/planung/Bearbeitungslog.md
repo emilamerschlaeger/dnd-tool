@@ -1355,3 +1355,13 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Tests: 753 grün, 1 übersprungen. Sabotage-Gegenprobe: 12 von 12 Sabotagen schlagen an (eine erst im zweiten Anlauf, der erste erzeugte nur einen Syntaxfehler)
 - Probe-Szene `szenen/probe-waende`: Kopie der Cragmaw-Szene mit Rechteck-Raum, geschlossener und offener Tür, schräger Wand. Cragmaw-Szene unverändert (geprüft)
 - Wartet auf Emil: Praxischeck, Freigabe der zwei Commits
+
+## Aktueller Stand (2026-11-18, Organische Wände und Tokens auf Wandfeldern)
+- Freigabe Emil im Chat (2026-11-18): Praxischeck Einheit 20 in Ordnung, Wände über den Tokens in Ordnung, Commits freigegeben. Commit A `a7f5cf9` (Sicherung, K7), Commit B `6bfdb12` (Einheit 20). Stand von Commit A einzeln getestet (216 grün)
+- Wunsch Emil: Wände verlaufen organisch (Editor und später W5). Tokens auf Feldern, durch die Wände laufen, gelten als im Raum und sind zu sehen
+- Folge (Claude): Mit organischen Wänden ist "Mitte auf Wand" der Normalfall. Plan D und Plan A aus E-067 sind nicht haltbar, die Messung auf Cragmaw entfällt
+- Entscheidungen Emil im Chat (2026-11-18): 1 freie Punkte, Einrasten an Endpunkten und auf Wänden, Gitter mit Alt. 2 Token sichtbar, sobald ein Teil seiner Felder sichtbar ist, Leck an dünnen Trennwänden bewusst hingenommen. 3 Variante b: Figur sieht vom größeren Teil ihrer Felder, bei genau halbiertem Feld keine Sicht und Hinweis. 4 Prüfung in frischer Sitzung vor Einheit 23, Plan Einheit 21 schon jetzt
+- E-068, Nachtrag "Organische Wände und Tokens auf Wandfeldern" in [[Features und Integrationen]]
+- Leistung [Wahrscheinlich]: Organische Höhlen und W5 erzeugen mehr Wandstücke als 1500. Für W5 später Vereinfachung der Linienzüge
+- Wartet auf Emil: Haken am Nachtrag, Commit, Freigabe Plan Einheit 21, Prüfung in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-18): Nachtrag E-068 stimmt, Commit freigegeben. Plan Einheit 21 freigegeben (W Wände zeichnen, Umschalt+W Wände auswählen). Rechteck-Räume rasten ohne Alt am Gitter ein (E-069, Nachtrag wartet auf Haken). Prüfprompt für E-068 übergeben
