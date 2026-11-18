@@ -1219,3 +1219,60 @@ Alternative: PowerShell-Skript mit `Compress-Archive` und Aufgabenplanung. Verwo
 - Regeln für Phase 2 bis M2 (E-061): erst W1, W2, W3 und F2 (DM-Fenster, Modell, `vision`), Teile im Spieler-Renderer (F3, F4) erst nach M2. Jede Einheit lässt das Tool spielbereit zurück, neue Ebenen bleiben DM-only bis zur Abnahme. Korrekturen aus M2 als eigene Commits mit "M2" in der Nachricht. Einheiten vor dem Engpass (ab 18. Dezember) abschließen
 - Session 1 auf dem Stand `m1b` spielen: `git checkout m1b` (danach zurück mit `git checkout main`), oder auf `main`, wenn Phase 2 bis dahin nichts für Spieler Sichtbares verändert hat
 - Nächster Schritt: Architekturplan Phase 2 (Datenmodell Wände und Türen, Schnittstelle `vision`, Eingriff der Sichtstufen in die Schwärzung), Prüfung in frischer Sitzung vor dem ersten Code
+
+## Aktueller Stand (2026-11-18, Architekturplan Phase 2: Wände und automatische Sicht)
+Status: Vorschlag Claude, wartet auf Antworten Emil, danach Prüfung in frischer Sitzung. Grundlage: W1, W2, W3, F2, F3, F4 in [[Features und Integrationen]], [[Architektur]] "Fog und Sicht", E-007, E-008, E-014, E-039, E-040, E-044, E-045, E-054, E-061. Abnahme Phase 2 laut [[Implementierungsroadmap]]: Dungeon-Abschnitt der Session-1-Karte (Cragmaw Hideout, 2800 × 1900, 28 × 19 Felder) in unter 45 Minuten eingezeichnet, Sicht und Gedächtnis korrekt an Ecken und Türen.
+
+Datenmodell (`core`, ohne Qt):
+- `core/walls.py`: `Wall` mit ID, zwei Endpunkten in Kartenpixeln, Art `wall` oder `door`, bei Türen `open`. Wände sperren nur die Sicht, keine Bewegung (Tokens bleiben frei verschiebbar)
+- `Scene.walls` (nach ID). Änderungen nur über Methoden der Szene (anlegen, löschen, Tür umschalten), Benachrichtigung wie bisher
+- Endpunkte rasten beim Zeichnen auf Gridpunkte (Ecken und Kantenmitten), damit aneinanderstoßende Wände exakt denselben Punkt teilen (keine Lichtlecks)
+- `Token.gives_vision` (Spielerfigur, Standard nein): nur solche Tokens erzeugen Sicht, und nur, wenn sie für Spieler sichtbar sind
+- `Scene.explored`: Erkundungsgedächtnis als Bitmaske wie der Fog (1/4 Kartenauflösung, E-044)
+- Schalter pro Szene `auto_vision` (Standard aus). Aus: alles wie heute (Pinsel). An: siehe Zusammenspiel unten
+
+Sicht (`vision`, nur `core` und numpy):
+- `vision/segments.py`: Sichtsperren aus Wänden und geschlossenen Türen, dazu der Kartenrand
+- `vision/polygon.py`: Sichtpolygon pro Ursprung über Strahlen auf alle Wand-Endpunkte plus je zwei Strahlen knapp daneben (Architektur, F2). Rein, deterministisch, ohne Qt
+- `vision/raster.py`: Polygon in eine Maske gleicher Auflösung wie der Fog rastern (Zeilen-Füllverfahren mit numpy, keine neue Abhängigkeit)
+- `vision/party.py`: Vereinigung der Sicht aller Spielerfiguren (F4, bis 4 Figuren, E-014)
+
+Zusammenspiel mit dem Fog-Pinsel (E-008: Pinsel bleibt dauerhaft als Override), Vorschlag:
+- `auto_vision` aus: wie heute, die Pinsel-Maske ist die Spielersicht
+- `auto_vision` an: aktuell sichtbar = Sicht der Spielerfiguren. Erkundet = Gedächtnis (alles je Gesehene) plus mit dem Pinsel aufgedeckte Bereiche. Pinsel zudecken entfernt aus dem Gedächtnis, nie aus der aktuellen Sicht
+- Rückgängig (F7) gilt weiter für Pinsel-Schritte
+
+Spielersicht (`core/player_snapshot.py`, nach M2, E-061):
+- Drei Stufen (F3): unbekannt = Fog-Farbe, voll deckend (E-040, E-054). Erkundet = Karte abgedunkelt, ohne Tokens. Sichtbar = Karte normal mit Tokens
+- `PlayerFog` bekommt eine zweite Maske (erkundet). Tokens werden nach der aktuellen Sicht gefiltert, nicht nach dem Gedächtnis. Wände, Türen, Spielerfiguren-Kennzeichen und Sichtpolygone kommen nie in den Snapshot (feste Feldliste, Erweiterung nur nach Prüfung)
+- Spieler-Renderer: Schwärzung pro Kachel mit drei Stufen. Abdunklung "erkundet" als neuer Wert im Anzeige-Profil (E-040)
+
+DM-Fenster (`ui_dm`, DM-only):
+- Wand-Werkzeug: Polylinie mit Klicks (Doppelklick oder Esc beendet), Rechteck-Raum durch Ziehen (vier Wände), Wand anklicken und löschen. Tür-Werkzeug: Tür auf einer Wandstrecke anlegen. Im Spiel: Tür anklicken öffnet oder schließt (W3)
+- Ebenen nur in der DM-Szene: Wände, Türen (Farbe nach Zustand), Umriss der aktuellen Sicht und des Gedächtnisses als Vorschau. Kürzel über die zentrale Liste (E-052)
+
+Neuberechnung:
+- Sicht neu bei Ablegen eines Tokens (nach dem Gleiten), Tür umschalten, Wand ändern, Spielerfigur umschalten, `auto_vision` umschalten. Nicht bei jeder Mausbewegung während des Ziehens (Vorschlag)
+- Ziel: Sicht für 4 Spielerfiguren auf der größten Karte mit 500 Wandstücken höchstens 50 ms (ohne Kacheln). Grenzwert vor der Messung festgelegt
+
+Speichern (`storage`): Format 3 mit Wänden, Türzustand, `gives_vision`, `auto_vision` und Gedächtnis-Maske (komprimiert wie der Fog, E-045). Format 2 lädt weiter (ohne Wände, Gedächtnis leer).
+
+Einheiten (E-061: bis M2 nichts für Spieler Sichtbares, jede Einheit vor dem 18. Dezember fertig):
+- 20 W1a Datenmodell Wände und Türen, Speichern Format 3, Anzeige im DM-Fenster
+- 21 W1b Wand-Editor: Polylinie, Rechteck-Raum, Snap, Löschen
+- 22 W2/W3 Türen anlegen und im Spiel umschalten
+- 23 F2a `vision`: Sichtpolygon, Rastern, Party, Leistungstest (ohne Oberfläche)
+- 24 F2b Spielerfigur markieren, Sicht-Vorschau im DM-Fenster
+- nach M2: 25 F3/F4 Gedächtnis, Snapshot mit drei Stufen, Spieler-Renderer, Schalter `auto_vision`. 26 Abnahme Phase 2
+
+Tests: Lichtlecks (Ecken, T-Stöße, Türen, Strahl genau durch Endpunkt, kollineare Wände), Sicht nie durch geschlossene Tür, Kartenrand, Rastern gegen Referenz, Party als Vereinigung, Formatwechsel 2 zu 3, Wände und Gedächtnis nie im Snapshot (Kennwort-Test), Leistung.
+
+Größtes Risiko: Lichtlecks an Ecken und Stößen (Rundung, Strahl genau durch einen Endpunkt). Ein Leck zeigt den Spielern Räume hinter Wänden. Gegenmaßnahme: gemeinsame Endpunkte durch Snap, Strahlen mit kleinem Winkelversatz, eigene Leck-Testsammlung, Gegenproben.
+Zweites Risiko: Neuberechnung der Kacheln bei jeder Bewegung zu langsam (Sicht ändert große Flächen). Gegenmaßnahme: Neuberechnung nur beim Ablegen, Messung in Einheit 23.
+Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte). Einfacher und robuster gegen Lecks, aber grob: schräge Wände und halbe Felder gehen verloren.
+- Antworten Emil im Chat (2026-11-18): 1 Pinsel und automatische Sicht wie vorgeschlagen. 2 Neuberechnung beim Ablegen, mit Überblendung. 3 Spielerfigur über das Rechtsklick-Menü. 4 Tür per Klick im DM-Fenster, mit Überblendung. 5 Erkundet als abgedunkelte Karte ohne Tokens. E-062
+- Ergänzung zum Plan (Überblendung, Auslegung Claude): Ändert sich die Sicht (Ablegen, Tür, Wand), blendet das Spielerfenster vom alten zum neuen Stand über, statt zu springen. Umsetzung im Spieler-Renderer (Einheit 25, nach M2): Für jede geänderte Kachel liegt die alte Fassung kurz über der neuen und wird ausgeblendet (Deckkraft 1 nach 0). Die Kacheln werden dafür nicht pro Bild neu gerechnet. Dauer als Wert im Anzeige-Profil (Vorschlag 0,4 s, 0 schaltet aus). Tokens blenden mit ein und aus. Informationsschutz: Übergeblendet wird nur zwischen zwei Zuständen, die beide für die Spieler erlaubt sind. Wird die Szene gesperrt oder ganz zugedeckt, gibt es keine Überblendung, der Wechsel ist sofort. Eine neue Änderung während einer laufenden Überblendung beendet diese sofort
+- Zusätzliche Tests (Einheit 25): Überblendung endet im Zielzustand, gesperrt oder zugedeckt ohne Überblendung, keine alte Kachel bleibt nach dem Ende in der Szene, Bestandsliste der Spieler-Szene während der Überblendung nur erlaubte Elementtypen
+- Zusätzliches Risiko: Alte Kachelfassungen bleiben durch einen Fehler stehen und zeigen veralteten Inhalt. Gegenmaßnahme: Test auf leere Überblend-Ebene nach dem Ende, Gegenprobe
+- Wartet auf Emil: Commit des Plans, Prüfung in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-18): Auslegung der Überblendung passt, Commit freigegeben. Offen: Prüfung in frischer Sitzung

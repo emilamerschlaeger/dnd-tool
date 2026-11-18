@@ -70,6 +70,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-059 | 2026-11-17 | M1b abgenommen. Checkliste Einheit 18 bestanden, Folgearbeiten aus der Abnahme umgesetzt (Spieler-Grid geglättet mit Zwischenspeicher, kein Kürzel für Speichern unter). Hardware-Prüfpunkte in M2 (E-057) | Probesession zur Abnahme M1b. Entscheidung Emil im Chat | gültig |
 | E-060 | 2026-11-17 | Sicherung (Q-16, neues Feature S1): datierte ZIP-Dateien des ganzen Projektordners mit Git-Historie und Karten in `%OneDrive%\dnd-tool-backup`, die 10 neuesten bleiben. Auslösen per Abfrage beim Schließen des Tools und jederzeit per Hand. Hinweis beim Start bei Sicherung älter als 7 Tage. `szenen/` bleibt unversioniert, gesichert nur über das ZIP (präzisiert E-043) | Heute gibt es von allem nur eine Kopie auf dem Laptop. Repo nicht in OneDrive verschieben (Synchronisation während der Arbeit). Antworten Emil im Chat | gültig, präzisiert E-043 |
 | E-061 | 2026-11-18 | Phase 2 startet vor der Beamer-Abnahme M2 (Phasenregel 4). Reihenfolge: W1, W2, W3 und F2 zuerst, F3 und F4 (Eingriff in den Spieler-Renderer) erst nach M2. Jede Einheit lässt das Tool spielbereit, neue Ebenen DM-only bis zur Abnahme. Git-Tag `m1b` als Rückfallstand für Session 1 | M2 prüft vor allem Hardware und Einstellungen, Phase 2 liegt größtenteils in anderen Modulen. F3 vor M2 hätte die Schwärzung zweimal kurz hintereinander geändert. Vorschlag Claude, Entscheidung Emil im Chat | gültig |
+| E-062 | 2026-11-18 | Phase 2, Rahmen der Sicht: Schalter "Automatische Sicht" pro Szene. Ist er an, kommt die aktuelle Sicht nur von Spielerfiguren (Markierung im Rechtsklick-Menü, nur für Spieler sichtbare Tokens). Pinsel aufdecken ergänzt das Erkundungsgedächtnis, zudecken entfernt daraus, die aktuelle Sicht verdeckt der Pinsel nicht. Neuberechnung beim Ablegen eines Tokens und beim Umschalten einer Tür (Klick im DM-Fenster), jeweils mit Überblendung im Spielerfenster. Erkundete Bereiche zeigen die Karte abgedunkelt ohne Tokens | E-008 (Pinsel als Override) war für die automatische Sicht nicht festgelegt. Vorschläge Claude, Antworten Emil im Chat. Prüfung des Architekturplans in frischer Sitzung folgt | gültig, präzisiert E-008 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -151,3 +152,5 @@ Umgesetzt (Claude, 2026-11-17): E-059 (Abnahme M1b) neu.
 Umgesetzt (Claude, 2026-11-17): E-060 (Sicherung, S1) neu.
 
 Umgesetzt (Claude, 2026-11-18): E-061 (Phase 2 vor M2, Tag m1b) neu.
+
+Umgesetzt (Claude, 2026-11-18): E-062 (Rahmen der Sicht in Phase 2) neu.
