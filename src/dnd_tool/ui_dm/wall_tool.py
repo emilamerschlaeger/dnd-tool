@@ -14,9 +14,18 @@ from __future__ import annotations
 
 import math
 
-from dnd_tool.core.walls import SNAP_FREE, WallIndex
+from dnd_tool.core.walls import (
+    LENGTH_EPS,
+    ON_WALL_EPS,
+    SNAP_FREE,
+    Wall,
+    WallIndex,
+    door_span,
+    point_at,
+    project,
+)
 from dnd_tool.ui_dm.renderer import DmRenderer
-from dnd_tool.ui_dm.shortcuts import WALL_DRAW, WALL_SELECT
+from dnd_tool.ui_dm.shortcuts import DOOR_PLACE, WALL_DRAW, WALL_SELECT
 
 # Bildschirmpixel
 SNAP_PX = 10  # Fangradius für Endpunkte und Wände
@@ -31,6 +40,11 @@ SELECT_HINT = (
     "Wände auswählen: Klick wählt, Entf löscht, Endpunkt ziehen verschiebt. Alt: Gitter. "
     "Esc beendet."
 )
+DOOR_HINT = (
+    "Türen setzen: Klick auf eine Wand setzt eine Tür von einem Feld, Ziehen entlang der "
+    "Wand eine freie Länge. Alt: ohne Gitter. Esc beendet."
+)
+DOOR_REJECTED = "Keine Tür gesetzt: zu kurz oder hier liegt schon eine Tür."
 
 Point = tuple[float, float]
 
@@ -39,12 +53,12 @@ class WallTool:
     """Zustand eines Wand-Werkzeugs. ``mode`` ist WALL_DRAW oder WALL_SELECT."""
 
     def __init__(self, renderer: DmRenderer, mode: str) -> None:
-        if mode not in (WALL_DRAW, WALL_SELECT):
+        if mode not in (WALL_DRAW, WALL_SELECT, DOOR_PLACE):
             raise ValueError(f"Unbekanntes Wand-Werkzeug: {mode}")
         self.renderer = renderer
         self.mode = mode
-        self._index: WallIndex | None = None
-        self._index_version: int | None = None
+        self.message: str | None = None  # Meldung für die Statusleiste (z. B. Tür abgelehnt)
+        self._door_wall: Wall | None = None  # Wand, auf der die Tür entsteht
         self.points: list[Point] = []  # aktiver Linienzug (Zeichnen)
         self._press: Point | None = None
         self._dragging = False  # Mausweg über CLICK_PX seit dem Drücken
@@ -53,7 +67,7 @@ class WallTool:
 
     @property
     def hint(self) -> str:
-        return DRAW_HINT if self.mode == WALL_DRAW else SELECT_HINT
+        return {WALL_DRAW: DRAW_HINT, WALL_SELECT: SELECT_HINT, DOOR_PLACE: DOOR_HINT}[self.mode]
 
     @property
     def model(self):
@@ -61,10 +75,7 @@ class WallTool:
 
     @property
     def index(self) -> WallIndex:
-        if self._index is None or self._index_version != self.model.walls_version:
-            self._index = WallIndex(self.model.walls.values())
-            self._index_version = self.model.walls_version
-        return self._index
+        return self.renderer.wall_index()
 
     # --- Einrasten ---
 
@@ -93,8 +104,12 @@ class WallTool:
     def press(self, x: float, y: float, alt: bool, px: float) -> None:
         self._press = (x, y)
         self._dragging = False
+        self.message = None
         if self.mode == WALL_SELECT:
             self._select_press(x, y, px)
+        elif self.mode == DOOR_PLACE:
+            hit = self.index.nearest_wall(x, y, SNAP_PX * px, walls_only=True)
+            self._door_wall = self.model.walls[hit[0]] if hit else None
 
     def move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
         if button and self._press is not None and not self._dragging:
@@ -102,16 +117,20 @@ class WallTool:
             self._dragging = math.hypot(x - px0, y - py0) > CLICK_PX * px
         if self.mode == WALL_DRAW:
             self._draw_move(x, y, alt, px, button)
-        else:
+        elif self.mode == WALL_SELECT:
             self._select_move(x, y, alt, px, button)
+        else:
+            self._door_move(x, y, alt, px, button)
 
     def release(self, x: float, y: float, alt: bool, px: float) -> None:
         if self._press is None:
             return  # z. B. das Loslassen nach einem Doppelklick
         if self.mode == WALL_DRAW:
             self._draw_release(x, y, alt, px)
-        else:
+        elif self.mode == WALL_SELECT:
             self._select_release()
+        else:
+            self._door_release(x, y, alt)
         self._press = None
         self._dragging = False
 
@@ -218,6 +237,56 @@ class WallTool:
         self._drag_target = None
         self.renderer.show_wall_preview([])
         self.renderer.show_snap_mark(None)
+
+    # --- Türen setzen (W2) ---
+
+    def _snap_t(self, wall: Wall, t: float, alt: bool) -> float:
+        """Türpunkt am Gitter einrasten, wenn die Gitterecke genau auf der Wand liegt
+        (Wände auf Gitterlinien). Organische Wände und Alt: frei."""
+        grid = self.model.grid
+        if alt or grid is None:
+            return t
+        cx, cy = grid.snap(*point_at(wall, t), 2.0)
+        tc = project(wall, cx, cy)
+        px, py = point_at(wall, tc)
+        if math.hypot(px - cx, py - cy) > ON_WALL_EPS:
+            return t
+        return tc
+
+    def _door_points(self, x: float, y: float, alt: bool) -> list[Point] | None:
+        wall = self._door_wall
+        if wall is None or self._press is None or self.model.grid is None:
+            return None
+        if self._dragging:
+            t0 = project(wall, *self._press)
+            t1 = project(wall, x, y)
+        else:  # Klick: eine Tür von einem Feld Länge
+            t0, t1 = door_span(wall, project(wall, *self._press), self.model.grid.cell_size)
+        t0, t1 = sorted((self._snap_t(wall, t0, alt), self._snap_t(wall, t1, alt)))
+        a, b = point_at(wall, t0), point_at(wall, t1)
+        # Exakte Wandendpunkte statt gerechneter, damit keine Lücke entsteht
+        a = (wall.x1, wall.y1) if t0 == 0.0 else a
+        b = (wall.x2, wall.y2) if t1 == 1.0 else b
+        if math.hypot(b[0] - a[0], b[1] - a[1]) <= LENGTH_EPS:
+            return None
+        return [a, b]
+
+    def _door_move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+        if not (button and self._dragging):
+            hit = self.index.nearest_wall(x, y, SNAP_PX * px, walls_only=True)
+            self.renderer.show_snap_mark(hit[1] if hit else None)
+            return
+        points = self._door_points(x, y, alt)
+        self.renderer.show_wall_preview([(*points[0], *points[1])] if points else [])
+
+    def _door_release(self, x: float, y: float, alt: bool) -> None:
+        points = self._door_points(x, y, alt)
+        self.renderer.show_wall_preview([])
+        self._door_wall = None
+        if points is None:
+            return
+        if not self.model.add_door(*points[0], *points[1]):
+            self.message = DOOR_REJECTED
 
     def delete_selected(self) -> bool:
         wall_id = self.renderer.selected_wall

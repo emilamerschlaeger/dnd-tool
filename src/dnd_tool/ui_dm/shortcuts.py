@@ -18,8 +18,9 @@ BRUSH = "brush"  # Fog-Pinsel (F1)
 PICK = "pick"  # Grid kalibrieren (K3)
 WALL_DRAW = "wall_draw"  # Wände zeichnen (W1b)
 WALL_SELECT = "wall_select"  # Wände auswählen (W1b)
+DOOR_PLACE = "door_place"  # Türen setzen (W2)
 
-WALL_MODES = frozenset({WALL_DRAW, WALL_SELECT})
+WALL_MODES = frozenset({WALL_DRAW, WALL_SELECT, DOOR_PLACE})
 ALL_MODES = frozenset({NORMAL, BRUSH, PICK}) | WALL_MODES
 NORMAL_ONLY = frozenset({NORMAL})
 NORMAL_AND_BRUSH = frozenset({NORMAL, BRUSH})
@@ -139,6 +140,14 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         WALLS,
         modes=TOOLS,
         target="action_walls_select",
+    ),
+    Shortcut(
+        "doors",
+        ("T",),
+        "Türen setzen an/aus (Klick auf eine Wand: ein Feld, Ziehen: frei)",
+        WALLS,
+        modes=TOOLS,
+        target="action_doors",
     ),
     # Ansicht
     Shortcut(

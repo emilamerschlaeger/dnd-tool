@@ -304,6 +304,7 @@ class WallIndex:
         radius: float,
         exclude_ids: Iterable[str] = (),
         walls_only: bool = False,
+        doors_only: bool = False,
     ) -> tuple[str, tuple[float, float]] | None:
         """Nächstes Wandstück innerhalb ``radius`` und der nächste Punkt darauf."""
         if not self.walls:
@@ -313,6 +314,8 @@ class WallIndex:
         mask = np.array([i not in skip for i in self.ids], dtype=bool)
         if walls_only:
             mask &= ~self.is_door
+        if doors_only:
+            mask &= self.is_door
         dist = np.where(mask, dist, np.inf)
         best = int(np.argmin(dist))
         if dist[best] > radius:
@@ -339,6 +342,29 @@ class WallIndex:
         if hit is not None:
             return (*hit[1], SNAP_WALL)
         return (x, y, SNAP_FREE)
+
+
+def project(wall: Wall, x: float, y: float) -> float:
+    """Lage des Lotfußpunkts auf der Strecke: 0 am Anfang, 1 am Ende (begrenzt)."""
+    dx, dy = wall.x2 - wall.x1, wall.y2 - wall.y1
+    length2 = dx * dx + dy * dy
+    if length2 <= 0:
+        return 0.0
+    return min(1.0, max(0.0, ((x - wall.x1) * dx + (y - wall.y1) * dy) / length2))
+
+
+def point_at(wall: Wall, t: float) -> tuple[float, float]:
+    return (wall.x1 + t * (wall.x2 - wall.x1), wall.y1 + t * (wall.y2 - wall.y1))
+
+
+def door_span(wall: Wall, t_center: float, length: float) -> tuple[float, float]:
+    """Tür von ``length`` Kartenpixeln mittig bei ``t_center``, auf die Wand begrenzt.
+    Ist die Wand kürzer, wird die ganze Wand zur Tür (W2)."""
+    if wall.length <= length:
+        return (0.0, 1.0)
+    half = length / 2 / wall.length
+    t0 = min(max(t_center - half, 0.0), 1.0 - 2 * half)
+    return (t0, t0 + 2 * half)
 
 
 def _interior_contains(wall: Wall, x: float, y: float) -> bool:

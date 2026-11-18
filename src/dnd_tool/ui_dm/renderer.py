@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from dnd_tool.core.grid import Grid, grid_lines
 from dnd_tool.core.scene import Scene, Token
+from dnd_tool.core.walls import WallIndex
 from dnd_tool.ui_common.images import TokenImageCache
 
 # Dauer des Gleitens ins eingerastete Feld (Nachtrag T5, Wunsch Emil)
@@ -229,6 +230,8 @@ class DmRenderer:
             self.scene.addItem(layer)
             self.wall_layers[name] = layer
         self._walls_version: int | None = None
+        self._index: WallIndex | None = None
+        self._index_version: int | None = None
         # Wand-Editor: Vorschau (gestrichelt), Auswahl (dicker), Fangpunkt (Kreis)
         self.wall_preview = self._edit_item(WALL_PREVIEW_COLOR, WALL_WIDTH_PX, Qt.PenStyle.DashLine)
         self.wall_selection = self._edit_item(WALL_SELECTED_COLOR, WALL_WIDTH_PX + 3)
@@ -316,6 +319,18 @@ class DmRenderer:
             paths[name].lineTo(wall.x2, wall.y2)
         for name, layer in self.wall_layers.items():
             layer.setPath(paths[name])
+
+    def wall_index(self) -> WallIndex:
+        """Abfragen auf die Wände (Einrasten, Treffer), neu gebaut je Wandstand."""
+        if self._index is None or self._index_version != self.model.walls_version:
+            self._index = WallIndex(self.model.walls.values())
+            self._index_version = self.model.walls_version
+        return self._index
+
+    def door_at(self, x: float, y: float, radius: float) -> str | None:
+        """Tür innerhalb ``radius`` Kartenpixeln (W3), sonst None."""
+        hit = self.wall_index().nearest_wall(x, y, radius, doors_only=True)
+        return hit[0] if hit else None
 
     def _edit_item(
         self, color: str, width: float, style: Qt.PenStyle = Qt.PenStyle.SolidLine

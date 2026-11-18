@@ -8,7 +8,7 @@ from enum import Enum
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -43,6 +43,7 @@ from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
     BY_NAME,
+    DOOR_PLACE,
     NORMAL,
     PICK,
     SHORTCUTS,
@@ -61,6 +62,9 @@ FORMAT3_QUESTION = (
     "sie dann nicht mehr öffnen. Bis zur Abnahme M2 bekommt die Session-1-Szene keine "
     "Wände. Weiter?"
 )
+# Tür-Klick (W3, E-064): Trefferbreite und erlaubter Mausweg in Bildschirmpixeln
+DOOR_HIT_PX = 6
+DOOR_CLICK_PX = 4
 RECALIBRATED_WITH_WALLS = (
     "Grid neu kalibriert. Die Wände bleiben an ihrer Stelle auf der Karte, bitte prüfen."
 )
@@ -114,6 +118,11 @@ class DmView(CameraView):
         # Wand-Werkzeug (W1b): bekommt die Mausereignisse in Kartenkoordinaten
         self.tool: WallTool | None = None
         self._on_tool_cancel: Callable[[], None] | None = None
+        self.on_tool_message: Callable[[str], None] | None = None
+        # Tür-Klick im normalen Modus (W3, Ausnahme von E-052 nach E-064):
+        # (x, y, Kartenpixel je Bildschirmpixel)
+        self.on_door_click: Callable[[float, float, float], None] | None = None
+        self._door_press: tuple[QPoint, bool] | None = None
 
     # --- Wand-Werkzeug (W1b) ---
 
@@ -239,7 +248,24 @@ class DmView(CameraView):
             if event.button() == Qt.MouseButton.LeftButton:
                 self.tool.press(*self._tool_args(event))
             return
+        self._door_press = None
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and self.on_door_click is not None
+        ):
+            pos = event.position().toPoint()
+            self._door_press = (pos, self._token_at(pos))
         super().mousePressEvent(event)
+
+    def _token_at(self, pos: QPoint) -> bool:
+        """Liegt ein Token unter dem Mauszeiger? Es hat Vorrang vor der Tür (W3)."""
+        for item in self.items(pos):
+            while item is not None:
+                if isinstance(item, DmTokenItem):
+                    return True
+                item = item.parentItem()
+        return False
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
         if self.tool is not None:
@@ -284,8 +310,18 @@ class DmView(CameraView):
         if self.tool is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.tool.release(*self._tool_args(event))
+                if self.tool.message and self.on_tool_message is not None:
+                    self.on_tool_message(self.tool.message)
             return
         super().mouseReleaseEvent(event)
+        press, self._door_press = self._door_press, None
+        if press is None or event.button() != Qt.MouseButton.LeftButton:
+            return
+        start, on_token = press
+        moved = (event.position().toPoint() - start).manhattanLength()
+        if on_token or moved >= DOOR_CLICK_PX or self.on_door_click is None:
+            return  # Ziehen verschiebt nur die Karte oder das Token
+        self.on_door_click(*self._tool_args(event)[:2], 1.0 / max(self.zoom(), 1e-6))
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
         if event.key() == Qt.Key.Key_Escape and self._on_pick_cancel is not None:
@@ -606,6 +642,12 @@ class DmWindow(QMainWindow):
         self.action_walls_select = QAction("Wände auswählen", self)
         self.action_walls_select.setCheckable(True)
         self.action_walls_select.toggled.connect(lambda on: self._wall_toggled(WALL_SELECT, on))
+        self.action_doors = QAction("Türen setzen", self)
+        self.action_doors.setCheckable(True)
+        self.action_doors.toggled.connect(lambda on: self._wall_toggled(DOOR_PLACE, on))
+        # Tür-Klick im normalen Modus (W3) und Meldungen der Werkzeuge
+        self.view.on_door_click = self.door_clicked
+        self.view.on_tool_message = lambda text: self.statusBar().showMessage(text, 5000)
         for action in (
             self.action_save,
             self.action_save_as,
@@ -621,6 +663,7 @@ class DmWindow(QMainWindow):
             self.action_brush,
             self.action_walls_draw,
             self.action_walls_select,
+            self.action_doors,
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
@@ -698,6 +741,7 @@ class DmWindow(QMainWindow):
             "redo_fog": self.redo_pressed,
             "walls_draw": press(self.action_walls_draw),
             "walls_select": press(self.action_walls_select),
+            "doors": press(self.action_doors),
             "reveal_all": press(self.action_reveal),
             "cover_all": press(self.action_cover),
             "grid_dm": press(self.action_grid_dm),
@@ -786,6 +830,7 @@ class DmWindow(QMainWindow):
         self.action_brush.setEnabled(has_grid)  # Pinsel nur mit Grid (E-045)
         self.action_walls_draw.setEnabled(has_grid)  # Wände nur mit Grid (E-063)
         self.action_walls_select.setEnabled(has_grid)
+        self.action_doors.setEnabled(has_grid)
 
     def _update_lock_hint(self) -> None:
         """Gesperrte Szene (E-042): Knopf "Szene zeigen" hervorheben. Deckt der DM dabei
@@ -1068,10 +1113,35 @@ class DmWindow(QMainWindow):
         for action, own in (
             (self.action_walls_draw, WALL_DRAW),
             (self.action_walls_select, WALL_SELECT),
+            (self.action_doors, DOOR_PLACE),
         ):
             action.blockSignals(True)
             action.setChecked(mode == own)
             action.blockSignals(False)
+
+    def door_clicked(self, x: float, y: float, px: float) -> bool:
+        """Klick im normalen Modus auf eine Tür öffnet oder schließt sie (W3)."""
+        door = self.renderer.door_at(x, y, DOOR_HIT_PX * px)
+        if door is None:
+            return False
+        self.toggle_door(door)
+        return True
+
+    def toggle_door(self, door_id: str) -> None:
+        is_open = self.renderer.model.toggle_door(door_id)
+        self.statusBar().showMessage("Tür geöffnet." if is_open else "Tür geschlossen.", 3000)
+
+    def _door_near(self, x: float, y: float) -> str | None:
+        return self.renderer.door_at(x, y, DOOR_HIT_PX / max(self.view.zoom(), 1e-6))
+
+    def _add_door_action(self, menu: QMenu, door_id: str | None) -> None:
+        """Rechtsklick-Menü: Tür umschalten, auch wenn ein Token sie verdeckt (W3)."""
+        if door_id is None:
+            return
+        is_open = self.renderer.model.walls[door_id].open
+        action = menu.addAction("Tür schließen" if is_open else "Tür öffnen")
+        action.triggered.connect(lambda: self.toggle_door(door_id))
+        menu.addSeparator()
 
     def ask_format3(self) -> bool:
         """Erste Wand in einer Szene im Format 2 (E-065). Standard ist "Abbrechen"."""
@@ -1316,12 +1386,17 @@ class DmWindow(QMainWindow):
     def _show_context_menu(
         self, x: float, y: float, token_id: str | None, event: QContextMenuEvent
     ) -> None:
-        menu = self.token_menu(token_id) if token_id else self.map_menu(x, y)
-        menu.exec(event.globalPos())
+        self.context_menu(x, y, token_id).exec(event.globalPos())
 
-    def map_menu(self, x: float, y: float) -> QMenu:
+    def context_menu(self, x: float, y: float, token_id: str | None) -> QMenu:
+        """Menü für Token oder Karte, oben "Tür öffnen/schließen", wenn eine Tür nah ist."""
+        door = self._door_near(x, y)
+        return self.token_menu(token_id, door) if token_id else self.map_menu(x, y, door)
+
+    def map_menu(self, x: float, y: float, door_id: str | None = None) -> QMenu:
         """Rechtsklick auf die Karte: Token anlegen (nur mit Grid, T2)."""
         menu = QMenu(self)
+        self._add_door_action(menu, door_id)
         if self.renderer.model.grid is None:
             hint = menu.addAction("Token anlegen: erst Grid kalibrieren")
             hint.setEnabled(False)
@@ -1332,11 +1407,12 @@ class DmWindow(QMainWindow):
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
         return menu
 
-    def token_menu(self, token_id: str) -> QMenu:
+    def token_menu(self, token_id: str, door_id: str | None = None) -> QMenu:
         """Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Löschen."""
         model = self.renderer.model
         token = model.tokens[token_id]
         menu = QMenu(self)
+        self._add_door_action(menu, door_id)  # Token verdeckt die Tür (W3)
         sizes = menu.addMenu("Größe")
         size_group = QActionGroup(sizes)
         for size, name in TOKEN_SIZES.items():

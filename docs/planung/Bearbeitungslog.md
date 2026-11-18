@@ -1378,3 +1378,15 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Sabotage-Gegenprobe: 15 von 17 schlagen an. Zwei unerkannt, weil die Stellen doppelt abgesichert sind: Merker für das Loslassen nach dem Doppelklick (entfernt, überflüssig) und `setInteractive(False)` im Werkzeug (zweite Sicherung wie beim Pinsel, bleibt). Neuer Test mit echtem Qt-Doppelklick
 - Wartet auf Emil: Praxischeck, Haken am Nachtrag E-069, Commit
 - Freigabe Emil im Chat (2026-11-18): Praxischeck Einheit 21 in Ordnung (Punkte 2 bis 11), Nachtrag E-069 stimmt, Commit freigegeben
+
+## Aktueller Stand (2026-11-18, Einheit 22: W2, W3 Türen)
+- Plan freigegeben von Emil im Chat (2026-11-18), Taste T, Klick setzt eine Tür von einem Feld. Probe-Zeichnen aus Einheit 21: Zeit nach Emil "ausreichend kurz, dass es akzeptabel war"
+- `core/scene.py`: `add_door` (Probelauf der Bereinigung, Tür auf Tür ändert nichts), `toggle_door` (Inhaltsänderung, kein Rückgängig-Schritt, E-064). Die Bereinigung teilt die Wand unter der Tür
+- `core/walls.py`: `project`, `point_at`, `door_span` (ein Feld mittig am Klick, auf die Wand begrenzt, kurze Wand wird ganz zur Tür), Abfrage nur Türen im `WallIndex`
+- `ui_dm/wall_tool.py`: Werkzeug "Türen setzen" (T). Klick auf eine Wand: ein Feld. Ziehen: vom Druck- bis zum Loslasspunkt, bleibt auf dem Wandstück, auf dem es beginnt. Punkte rasten an Gitterecken, wenn diese genau auf der Wand liegen, sonst frei. Alt: frei
+- `ui_dm/window.py`: Tür-Klick im normalen Modus (Trefferbreite 6, Mausweg unter 4 Bildschirmpixeln, Token hat Vorrang), Rechtsklick-Menü "Tür öffnen/schließen" oben, auch über einem Token. Strg+Z im Tür-Werkzeug nimmt Wandänderungen zurück
+- Verzögerte Tür für die Spieler (E-067) erst mit der Sicht in Einheit 25
+- Tests: 805 grün, 1 übersprungen. Eigener Denkfehler im Test "Tür auf Tür per Ziehen": Das Werkzeug bleibt auf dem getroffenen Wandstück, Tür auf Tür entsteht so nicht. Test durch zwei richtige ersetzt
+- Sabotage-Gegenprobe: 12 von 14 schlagen an. Zwei unerkannt, weil doppelt abgesichert: Teilen an den Tür-Endpunkten (macht schon die Bereinigung, Aufruf entfernt) und `return` beim Drücken im Werkzeug (das Loslassen kehrt ohnehin früher zurück, bleibt)
+- Wartet auf Emil: Praxischeck, Commit. Danach Prüfung E-068 in frischer Sitzung vor Einheit 23
+- Freigabe Emil im Chat (2026-11-18): Praxischeck Einheit 22 in Ordnung (Punkte 1 bis 11), Einrasten auf schrägen Wänden frei bestätigt, Commit freigegeben

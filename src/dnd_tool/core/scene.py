@@ -16,6 +16,7 @@ import numpy as np
 
 from dnd_tool.core.grid import Grid
 from dnd_tool.core.walls import (
+    DOOR,
     LENGTH_EPS,
     WALL,
     Wall,
@@ -589,6 +590,31 @@ class Scene:
         points = [(w.x1, w.y1) for w in added] + [(w.x2, w.y2) for w in added]
         existing = split_at_points(self.walls.values(), points, self._new_wall_id)
         return self._edit_walls(existing + added)
+
+    def add_door(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """Tür auf eine Wand legen (W2). Die Bereinigung teilt die Wand in Wand, Tür,
+        Wand. False, wenn keine Tür entsteht (Länge null oder Tür auf Tür)."""
+        if math.hypot(x2 - x1, y2 - y1) <= LENGTH_EPS:
+            return False
+        # Probelauf ohne Änderung: Lehnt die Bereinigung die Tür ab (Tür auf Tür)?
+        probe = Wall("_probe", x1, y1, x2, y2, DOOR)
+        spare = iter(range(10**9))
+        kept, _ = normalize_walls([*self.walls.values(), probe], lambda: f"_p{next(spare)}")
+        if all(w.id != "_probe" for w in kept):
+            return False
+        # Die Bereinigung teilt die Wand unter der Tür (Wand, Tür, Wand)
+        self._edit_walls([*self.walls.values(), replace(probe, id=self._new_wall_id())])
+        return True
+
+    def toggle_door(self, wall_id: str) -> bool:
+        """Tür öffnen oder schließen (W3). Kein Rückgängig: ein zweiter Klick schließt
+        (E-064). Rückgabe: neuer Zustand offen."""
+        wall = self.walls[wall_id]
+        if not wall.is_door:
+            raise ValueError(f"{wall_id} ist keine Tür.")
+        changed = replace(wall, open=not wall.open)
+        self._replace_walls({k: changed if k == wall_id else v for k, v in self.walls.items()})
+        return changed.open
 
     def remove_wall(self, wall_id: str) -> None:
         """Wand löschen. Eine Tür wird wieder zur Wand, die Teilung bleibt (W2, E-064)."""
