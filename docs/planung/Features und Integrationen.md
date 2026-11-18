@@ -263,3 +263,15 @@ Anlass: Q-16 in [[Offene Fragen]], Antworten Emil im Chat (E-060). Phase 1, vor 
 - Akzeptanz: Eine Sicherung lässt sich mit dem Prüfbefehl vollständig wiederherstellen (Git-Historie und alle Karten vorhanden). Der Projektordner wird beim Sichern nie verändert. Im Zielordner werden nur eigene Sicherungen gelöscht.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
+
+## Nachtrag (Claude, 2026-11-18): Akzeptanz Phase 2 (W1 bis W3, F2 bis F4, F7)
+Anlass: Prüfung des Architekturplans Phase 2 (Befund H7), Entscheidungen Emil im Chat (E-062, E-063). Ergänzt die Features ohne bisheriges "Akzeptanz:".
+- W1: Wände nur mit Grid. Polylinie (mit "schließen"), Rechteck-Raum, Fangen auf Gitterpunkte (Ecken und Kantenmitten), bestehende Endpunkte haben Vorrang, Endpunkte verschieben, Wand löschen. Akzeptanz: Der Dungeon-Abschnitt von Cragmaw Hideout ist in unter 45 Minuten eingezeichnet (Stoppuhr). Es gibt keine Wand der Länge null und keine doppelte Wand. Wände erscheinen nie im Spielerfenster.
+- W2: In Phase 2 nur Türen. Eine Tür auf einer Wand teilt sie in Wand, Tür, Wand. Akzeptanz: Eine geschlossene Tür sperrt die Sicht wie eine Wand, eine offene gar nicht. Eine gelöschte Tür wird wieder zur Wand, ohne Lücke.
+- W3: Klick auf eine Tür im DM-Fenster öffnet oder schließt sie. Ein Token unter dem Mauszeiger hat Vorrang, in den Werkzeugen wirkt der Klick nicht. Akzeptanz: Nach dem Öffnen sieht die Figur durch die Tür, nach dem Schließen nicht mehr. Strg+Z nimmt das Umschalten samt neu Erkundetem zurück.
+- F2: Sicht aus Wänden und geschlossenen Türen, unbegrenzte Sichtweite bis F5 (Phase 3). Akzeptanz: Kein Punkt ist sichtbar, den die Prüfung der Sichtlinie gegen alle Wände nicht sieht, in Zufallsräumen und in den Sonderfällen (Ecken, T-Stöße, kollineare Wände, Strahl durch einen Endpunkt, Token auf einer Wand). Vom Ablegen einer Figur bis zum fertigen Spielerbild höchstens 200 ms ohne Überblendung (Town Square, 1500 Wandstücke, 4 Figuren).
+- F3: Drei Stufen bei den Spielern: unbekannt in Fog-Farbe voll deckend, erkundet als abgedunkelte Karte ohne Tokens außer Spielerfiguren, sichtbar normal. Akzeptanz: Das Gedächtnis überlebt Speichern und Neustart. Pinsel aufdecken ergänzt es, zudecken entfernt daraus. Eine kaputte Wandliste schaltet die automatische Sicht beim Laden aus, mit Warnung. Wechsel der Sicht beim Ablegen und bei Türen werden übergeblendet, alles, was verdeckt, wirkt sofort.
+- F4: Die Sicht ist die Vereinigung aller Spielerfiguren (bis 4), die für die Spieler sichtbar sind. Akzeptanz: Eine versteckte Figur trägt nichts bei und erscheint nicht bei den Spielern.
+- F7 (Erweiterung): Strg+Z und Strg+Y gelten gemeinsam für Fog, Wände, Türen und Tür-Umschalten.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

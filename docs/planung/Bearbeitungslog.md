@@ -1276,3 +1276,29 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Zusätzliches Risiko: Alte Kachelfassungen bleiben durch einen Fehler stehen und zeigen veralteten Inhalt. Gegenmaßnahme: Test auf leere Überblend-Ebene nach dem Ende, Gegenprobe
 - Wartet auf Emil: Commit des Plans, Prüfung in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-18): Auslegung der Überblendung passt, Commit freigegeben. Offen: Prüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-18, Architekturplan Phase 2 nach erster Prüfung)
+- Erste Prüfung in frischer Sitzung (Befunde H1 bis H7, M1 bis M10, N1 bis N8), Bewertung im Chat. Fehler im Plan von Claude: Sonderfälle mit möglichen Lichtlecks offen (Tür als Teil einer Wand, Token auf einer Wand, Strahl auf einen Endpunkt), Auslöser der Neuberechnung unvollständig, keine Akzeptanzkriterien
+- Entscheidungen Emil im Chat (2026-11-18): H5 Variante a, M1 eine Maske mit Rückgängig über geänderte Punkte, gemeinsames Rückgängig für Fog, Wände und Türen, Einheit 25 nach Session 1, W2 in Phase 2 nur Türen. E-063, Nachtrag mit Akzeptanz in [[Features und Integrationen]]
+
+Änderungen am Plan "Architekturplan Phase 2" (der Rest gilt weiter):
+- Türen (H1): Das Tür-Werkzeug teilt die Wand in Wand, Tür, Wand mit gemeinsamen Endpunkten. Tür löschen macht daraus wieder Wand ohne Lücke
+- Ursprung der Sicht (H2): Liegt die Token-Mitte auf einer Wand, rückt der Ursprung minimal auf die Seite, von der das Token kam. Ohne bekannte Herkunft feste Seite und Hinweis im DM-Fenster
+- Strahlen (H3): Der Strahl auf einen Endpunkt endet dort, nur die beiden versetzten Strahlen laufen weiter. Kollineare und überlappende Wände (N3): parallel gilt als kein Treffer, bei gleichem Winkel nach Abstand sortiert. Ursprung außerhalb der Karte (N2): keine Sicht
+- Sichtzustand (H4): in `core` mit Fingerabdruck aus Positionen und Größen der Spielerfiguren, ihrer Sichtbarkeit, Wänden, Türen und `auto_vision`. Was die Sicht verkleinert, wird sofort neu berechnet (verstecken, löschen, Größe, Laden, Wiederherstellen, Rückgängig, Tür schließen, Wand anlegen). Bewegung wartet, solange `ui_dm` Ziehen oder Gleiten meldet. Während des Ziehens wird die Sicht entlang des Wegs höchstens alle 100 ms ins Gedächtnis übernommen, nur intern (M2)
+- Format (H5, Entscheidung Emil a): Format 2, solange eine Szene keine Wände hat und `auto_vision` aus ist, sonst Format 3. So öffnet `m1b` alles, was ohne Wände vorbereitet wird
+- Laden (H6): Ist die Wandliste kaputt, geht `auto_vision` aus, Warnung. Rückfrage beim Einschalten von `auto_vision` auf einer Szene ohne Wände
+- Masken (M1, M9, Entscheidung Emil): eine Maske "bekannt" für Pinsel und Gedächtnis. Spieler-Snapshot mit einer Maske, Werte 0 unbekannt, 1 erkundet, 2 sichtbar. Ist `auto_vision` aus, zeigt das Tool alles Bekannte normal hell wie heute. Der Zweig "nicht freigegeben" setzt alles auf 0
+- Rückgängig (M1, M3, M4, Entscheidung Emil): Strg+Z und Strg+Y gemeinsam für Fog, Wände, Türen und Tür-Umschalten, gespeichert werden nur die geänderten Punkte bzw. Wände. Erweitert F7
+- Spielerfiguren (M2, N5): nicht nach der Sicht gefiltert (ihre Position ist kein DM-Wissen). Versteckte Figuren fehlen bei den Spielern und tragen keine Sicht bei
+- Tür im Spiel (M3): Token hat Vorrang vor der Tür, Trefferfläche ist eine schmale Linie, Klick nur ohne Mausbewegung und außerhalb der Werkzeuge
+- Wand-Editor (M4, M5, N7): Endpunkte verschieben, bestehende Endpunkte haben beim Fangen Vorrang, keine Wände der Länge null und keine doppelten, ohne Grid keine Wände, Polylinie mit "schließen". Probe-Einzeichnen von Cragmaw Hideout mit Stoppuhr schon in Einheit 21
+- Leistung (M6): Grenze vom Ablegen bis zum fertigen Bild ohne Überblendung höchstens 200 ms, gemessen auf Town Square (4800 × 4000) mit 1500 Wandstücken und 4 Spielerfiguren. `_dirty_tiles` wird vektorisiert
+- Überblendung (M7): nur beim Ablegen und bei Türen. Sofort ohne Überblendung: Token verstecken, Pinsel zudecken, Laden, Kartenwechsel, Anzeige ändern. Ein verstecktes Token verschwindet auch während einer Überblendung sofort
+- Abtastung und Testreferenz (M10): Ein Maskenpunkt ist sichtbar, wenn seine Mitte im Polygon liegt. Referenz: Sichtlinie pro Maskenpunkt einzeln gegen alle Wände. Bedingung: kein sichtbarer Punkt, den die Referenz nicht sieht, Abweichung sonst klein. Geprüft mit Zufallsräumen und allen Sonderfällen
+- Hinweise (N6, N8): Beim Einschalten von `auto_vision` Hinweis, dass Tokens in nur aufgedeckten Bereichen verschwinden können. Test für große Tokens mit Mitte auf einer Wandlinie
+- W2 (N1, Entscheidung Emil): in Phase 2 nur Türen, andere bewegliche Objekte als Vorschlag für später
+- Einheiten (M8, Entscheidung Emil): 20 bis 24 wie geplant vor M2, 25 (drei Stufen bei den Spielern, Überblendung) erst nach Session 1, danach 26 Abnahme Phase 2
+- "Sicht pro Feld" bleibt Plan B mit derselben Schnittstelle (`vision` gibt nur eine Maske zurück), falls die Lecks in Einheit 23 nicht sicher im Griff sind
+- Wartet auf Emil: Haken am Nachtrag Akzeptanz Phase 2, Commit, zweite Prüfung in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2" stimmt, Commit freigegeben. Offen: zweite Prüfung in frischer Sitzung
