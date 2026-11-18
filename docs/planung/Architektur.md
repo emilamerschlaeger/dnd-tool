@@ -190,3 +190,12 @@ Grundlage: E-067. Ergänzt die Nachträge zu Phase 2, bei Widerspruch gilt diese
 - `vision`: Abstand zur Strecke mit Endpunkten, Rand der Karte sperrt, dieselbe Randregel in Rastern und Referenz.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Sicht nach Prüfung von E-068
+Grundlage: E-071. Ergänzt die Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- `vision` liefert die Sichtmaske und zusätzlich pro Spielerfigur Status und Ursprung (für den Hinweis im DM-Fenster). Status und Ursprung sind DM-Daten und kommen nie in den Snapshot. Die Token-Filterung im Snapshot braucht nur Fußabdruck, Standort-Teil und Sichtmaske.
+- `vision` bereitet die Wände einmal pro Wandstand vor: sperrende Strecken um 1 Kartenpixel verlängert, Schnittpunkte von Kreuzungen als zusätzliche Strahlziele. Die gespeicherten Wände bleiben unverändert.
+- Eine Funktion für Fußabdruck, Teile und Ursprung, genutzt von Sicht, Token-Filterung und Testreferenz.
+- Der Ausweichplan "Sicht pro Feld" heißt ab jetzt "Feldsicht" (der Name "Plan B" war doppelt belegt).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

@@ -1397,3 +1397,11 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Tests: 812 grün, 1 übersprungen. Sabotage-Gegenprobe 6 von 6
 - Wartet auf Emil: Praxischeck, Haken am Nachtrag, Commit. Danach Prüfung E-068 in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-18): Praxischeck Strg-Sperre in Ordnung (Punkte 1 bis 6), Nachtrag stimmt, Commit freigegeben
+
+## Aktueller Stand (2026-11-18, Prüfung von E-068 und Entscheidungen)
+- Prüfung in frischer Sitzung: hoch H1 (Kreuzungen ohne gemeinsamen Punkt), H2 (Lücken, die geschlossen aussehen), H3 (Lecks durch "irgendein Teil sichtbar"), mittel M1 bis M5, niedrig N1 bis N5. Fehler Claude: E-070 "Sperre vor Einrasten" lief gegen das Lückenziel aus E-068
+- N4 trifft nicht zu: Auch die Wand-Werkzeuge verlangen ein Grid, ohne Grid entstehen Wände nur beim Laden
+- Entscheidungen Emil im Chat (2026-11-18): 1 alle Vorschläge aus der Bewertung. 2 H3 Variante C (Standort-Regel). 3 Statt Prüfung der Entscheidungen eine Prüfung des Plans für Einheit 23. 4 Editor-Teil (Strg fängt Schnittpunkt, Rechteck-Ecken an Endpunkten, offene Enden) als eigene Einheit 22b vor Einheit 23
+- E-071, Nachträge "Sicht und Lückenschutz nach Prüfung von E-068" in [[Features und Integrationen]] und "Sicht nach Prüfung von E-068" in [[Architektur]], Statusspalten E-040, E-064, E-067 bis E-070
+- Wartet auf Emil: Haken an zwei Nachträgen, Commit, Freigabe Plan Einheit 22b
+- Freigabe Emil im Chat (2026-11-18): beide Nachträge zu E-071 stimmen, auch die Ersetzung der Token-Regel aus E-068. Commit freigegeben. Plan Einheit 22b freigegeben
