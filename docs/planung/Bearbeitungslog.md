@@ -1415,3 +1415,33 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Tests: 821 grün, 1 übersprungen. Sabotage-Gegenprobe 10 von 10
 - Wartet auf Emil: Praxischeck, Commit. Danach Plan Einheit 23 und Prüfung des Plans in frischer Sitzung- Praxischeck Emil (2026-11-18): "Der Test schlägt vollständig fehl". Ursache gefunden (Fehler Claude): Qt verwirft eine Linie auf denselben Punkt, die roten Punkte wurden nie gezeichnet. Die Tests prüften nur die Punktliste, nicht das Bild. Behoben mit einem unsichtbar kurzen Stück und runder Kappe. Neuer Test zählt rote Pixel im gerenderten Bild, Gegenprobe mit dem alten Fehler schlägt an. 822 grün. Offen: Rückmeldung Emil, ob weitere Punkte des Praxischecks fehlschlugen
 - Freigabe Emil im Chat (2026-11-18): zweiter Praxischeck Einheit 22b in Ordnung (Punkte 1 bis 7), rote Punkte helfen beim Zeichnen. Commit freigegeben
+
+## Aktueller Stand (2026-11-18, Plan Einheit 23: F2a Sicht ohne Oberfläche)
+Status: Vorschlag Claude, wartet auf Freigabe Emil, danach Prüfung des Plans in frischer Sitzung (E-071). Grundlage: E-062 bis E-071, Nachträge zu Phase 2 in [[Features und Integrationen]] und [[Architektur]].
+
+Ziel: Das Paket `vision` berechnet aus Wänden, Türen und Spielerfiguren die Sichtmaske, dazu pro Figur Status und Ursprung. Ohne Oberfläche, ohne Änderung am Snapshot, nichts für Spieler oder DM sichtbar. Oberfläche und Markierung kommen in Einheit 24, Snapshot und Gedächtnis in Einheit 25.
+
+Module (nur `core` und numpy, Importregel per Test):
+- `vision/segments.py`: Vorbereitung je Wandstand (Cache über `walls_version`): sperrende Strecken (Wände und geschlossene Türen) um `GAP_CLOSE` = 1 px an beiden Enden verlängert, Kartenrand als vier Strecken, Schnittpunkte sich kreuzender Strecken als zusätzliche Strahlziele (E-071, H1). Die gespeicherten Wände bleiben unverändert
+- `vision/polygon.py`: Sichtpolygon pro Ursprung. Strahlen auf jeden Endpunkt und jeden Schnittpunkt, dazu je zwei Strahlen um einen kleinen Winkel daneben. "Im Zweifel blockieren": Jeder Endpunkt, den ein Strahl berührt, zählt als Treffer, der Strahl auf sein Ziel endet dort (E-064). Umsetzung zuerst als vektorisierte Strahlprüfung mit numpy (alle Strahlen gegen alle Strecken, in Blöcken)
+- `vision/raster.py`: Polygon in eine Maske in Fog-Auflösung (MASK_SCALE = 4). Ein Maskenpunkt ist sichtbar, wenn seine Mitte echt im Polygon liegt. Punkte genau auf dem Rand oder auf einer Wand gelten als nicht sichtbar (E-065)
+- `vision/footprint.py`: eine Funktion für Fußabdruck, Teile, Standort und Ursprung (E-071). Fußabdruck: Quadrat mit Seite `token_diameter` um die Mitte, nur Punkte in der Karte. Teile: Maskenpunkte, die über Nachbarn zusammenhängen, wenn die Verbindung ihrer Mitten keine sperrende Strecke schneidet (im Zweifel getrennt). Standort: der Teil mit der Mitte, liegt die Mitte auf einer Wand der größte Teil. Hälfte: zwei größte Teile höchstens 2 Punkte oder 5 % auseinander. Ursprung: Maskenpunkt im Standort mit mindestens 2 px Abstand zu jeder Wand, der Mitte am nächsten. Status pro Figur: sieht, Mitte auf Wand und halbiert, kein Ursprung
+- `vision/party.py`: Vereinigung der Sicht aller Spielerfiguren (beliebig viele, gemessen mit 4). Ergebnis: Sichtmaske plus Status und Ursprung pro Figur (DM-Daten, nie im Snapshot)
+- Testreferenz (nur in `tests/`, nicht im Paket): prüft pro Maskenpunkt die Sichtlinie einzeln gegen die vorbereiteten Strecken und nutzt dieselbe Fußabdruck-Funktion
+
+Nicht in dieser Einheit: Markierung "Spielerfigur" am Token, Schalter `auto_vision`, Format-Änderung, Gedächtnis, Snapshot, Überblendung, Token-Filterung im Snapshot (alles Einheit 24 und 25). Die Token-Regel (Standort-Teil sichtbar) wird hier nur als reine Funktion gebaut und getestet.
+
+Tests:
+- Leck-Sammlung: Ecke, T-Stoß, geschlossene und offene Tür (auch zwischen zwei Rechteck-Räumen), Strahl genau durch einen Endpunkt, kollineare Wände, Kreuzung ohne gemeinsamen Punkt, Spalt 0,3 px und 0,9 px (zu), Spalt 1,5 px (offen, so gewollt), Kartenrand, schräge und organische Linienzüge
+- Referenzvergleich auf Zufallsräumen und der Probe-Szene: kein Punkt sichtbar, den die Referenz nicht sieht. Fehlende Punkte höchstens einen Maskenpunkt von einer Wand oder einem Strahl durch einen Endpunkt entfernt (E-065)
+- Fußabdruck: Größen 0,5 bis 4, Mitte frei, Mitte auf gerader und schräger Wand, genau halbiert (Hinweis), kein Ursprung, nicht konvexe Teilflächen, Kartenrand
+- Token-Regel als Funktion: Token hinter geschlossener Tür, großes Token durch dicke Wand, Ecke, Wand am Feldrand (Token im Raum)
+- Vereinigung mehrerer Figuren, Figur ohne Sicht trägt nichts bei
+- Importregel: `vision` importiert kein Qt und nur `core` und numpy
+- Leistung (E-071): Sicht für 4 Figuren bei 1500, 3000 und 5000 Wandstücken auf Town Square (4800 × 4000), je 20 Läufe, Zeit pro Stufe (Vorbereitung, Polygon, Rastern, Fußabdruck). Grenze 120 ms bei 1500 Stücken, 3000 und 5000 nur gemessen und berichtet
+- Sabotage-Gegenprobe
+
+Größtes Risiko: Leistung der Strahlprüfung. Alle Strahlen gegen alle Strecken sind bei 1500 Stücken rund 9000 Strahlen mal 1500 Strecken pro Figur [Vermutung: 50 bis 150 ms pro Figur mit numpy]. Gegenmaßnahmen der Reihe nach: Strecken außerhalb der Reichweite verwerfen, Winkel-Sweep nur für die Strahlenreihenfolge, Raster der Strecken nach Lage. Wird die Grenze trotzdem gerissen, entscheidet Emil zwischen längerer Grenze und Feldsicht.
+Zweites Risiko: Lecks an entarteter Geometrie (Rundung, Strahl genau durch Endpunkte, Kreuzungen). Gegenmaßnahme: Referenzvergleich mit Zufallsräumen, Sabotage-Gegenprobe, Leck-Sammlung als Pflichttests.
+Alternative: Feldsicht (Sicht von Feldmitte zu Feldmitte). Einfacher und schneller, aber grob an schrägen Wänden, passt nicht zu organischen Wänden (E-068).
+- Freigabe Emil im Chat (2026-11-18): Plan Einheit 23 freigegeben, Commit freigegeben. Offen: Prüfung des Plans in frischer Sitzung
