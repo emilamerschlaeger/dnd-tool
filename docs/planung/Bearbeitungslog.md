@@ -1302,3 +1302,26 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - "Sicht pro Feld" bleibt Plan B mit derselben Schnittstelle (`vision` gibt nur eine Maske zurück), falls die Lecks in Einheit 23 nicht sicher im Griff sind
 - Wartet auf Emil: Haken am Nachtrag Akzeptanz Phase 2, Commit, zweite Prüfung in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2" stimmt, Commit freigegeben. Offen: zweite Prüfung in frischer Sitzung
+
+## Aktueller Stand (2026-11-18, Architekturplan Phase 2 nach zweiter Prüfung: Vereinfachung)
+- Zweite Prüfung in frischer Sitzung (fünf hohe Befunde, B1 bis B11, niedrige), Bewertung im Chat. Fehler im Plan von Claude: Gedächtnis entlang des Wegs, Herkunftsseite und gemeinsames Rückgängig aus der ersten Runde erzeugten neue Lücken. Statt weiterer Sonderregeln vereinfacht
+- Entscheidungen Emil im Chat (2026-11-18), alle wie vorgeschlagen: E-064, Nachtrag "Akzeptanz Phase 2 nach zweiter Prüfung" in [[Features und Integrationen]], Nachtrag Phase 2 in [[Architektur]]
+
+Änderungen am Plan (ersetzen die genannten Punkte aus "Architekturplan Phase 2 nach erster Prüfung", der Rest gilt weiter):
+- Automatische Sicht ausschalten sperrt das Spielerbild, bis der DM wieder "Szene zeigen" klickt (E-042)
+- Gedächtnis nur am Ablageort, kein Gedächtnis entlang des Wegs (ersetzt M2-Regel). Spielerfiguren werden weiter nicht nach Sicht gefiltert
+- Figur mit Mitte auf einer Wand oder geschlossenen Tür liefert keine Sicht, Hinweis im DM-Fenster (ersetzt Herkunftsseite, H2). Damit entfällt der minimale Versatz des Ursprungs (B9)
+- Überblendung nur für die Kacheln der Karte. Tokens erscheinen und verschwinden sofort. Kein neues Snapshot-Feld für die Überblendung
+- Strahlen: "im Zweifel blockieren". Jeder Wand-Endpunkt, den ein Strahl unterwegs berührt, zählt als Treffer, in der Sichtberechnung und in der Testreferenz gleich. Der Strahl auf seinen Ziel-Endpunkt endet dort (H3), nur die versetzten Strahlen laufen weiter
+- Wände: Überlappende Wände auf derselben Linie werden beim Anlegen zusammengeführt (B1). "Tür löschen" setzt nur die Art zurück, die drei Stücke bleiben (B2). Verschieben eines Endpunkts nimmt alle dort angeschlossenen Wände mit, Fangpunkt auch auf bestehenden Wänden, getrennte Werkzeuge "Zeichnen" und "Auswählen" (B3). Nach Neu-Kalibrieren mit vorhandenen Wänden Hinweis im DM-Fenster
+- Neuberechnung (B4): bei jeder Benachrichtigung der Szene Vergleich eines Fingerabdrucks (Spielerfiguren mit Position, Größe, Sichtbarkeit, Markierung, Wände, Türen, `auto_vision`, Grid). Bei Bewegung erst nach dem Ablegen. Das Signal "DM zieht oder gleitet" fällt beim Loslassen, bei jedem Moduswechsel und spätestens nach 2 Sekunden zurück
+- Leistung (B5): Kachelkosten als reiner Leistungstest schon in Einheit 23, Vektorisierung von `_dirty_tiles` in Einheit 25. Akzeptanz 200 ms in Einheit 25
+- Format (B6): Format 2 nur ohne Wände, ohne Spielerfiguren und mit `auto_vision` aus. Eine Szene in Format 3 wird nie wieder als Format 2 gespeichert. Laden mit kaputter Wandliste bricht mit Meldung ab, die Datei bleibt unverändert (ersetzt H6-Regel aus E-063). Probe-Einzeichnen auf einer Kopie der Session-1-Szene
+- Rückgängig (ersetzt das gemeinsame Rückgängig aus E-063): Außerhalb des Wand-Werkzeugs bleibt Strg+Z reines Fog-Rückgängig wie heute (F7 unverändert). Im Wand-Werkzeug nimmt Strg+Z Wandänderungen zurück (eigene Liste). Eine fälschlich geöffnete Tür schließt ein zweiter Klick, kurz Gesehenes entfernt der Pinsel aus dem Gedächtnis
+- Tür-Klick (B8): Ausnahme von E-052 im Entscheidungslog (E-064). Trefferbreite in Bildschirmpixeln, Klick nur bei Mausbewegung unter 4 Pixeln, Rechtsklick-Menü "Tür öffnen/schließen", wenn ein Token die Tür verdeckt
+- Snapshot (B11): neues Feld für die Werte 0, 1, 2 statt Umdeutung von `mask`, Whitelist-Test ändert sich bewusst
+- Prüfbare Schranke (B10): höchstens 0,5 % der Punkte, die die Referenz sieht, fehlen in der berechneten Sicht. Kein Punkt sichtbar, den die Referenz nicht sieht
+- Weitere: beliebig viele Spielerfiguren (gemessen mit 4). E-040 Vermerk in der Statusspalte (Spielerfiguren nicht nach Sicht gefiltert). Mit dem Pinsel Zugedecktes in der aktuellen Sicht kommt bei Neuberechnung zurück (gewollt, E-062). Unbegrenzte Sichtweite steht bereits in der Akzeptanz F2
+- Einheiten: 20 umfasst Formatlogik, 21 Wand-Editor mit eigenem Rückgängig, 25 Vektorisierung `_dirty_tiles` und Überblendung
+- Wartet auf Emil: Haken an zwei Nachträgen, Commit, dritte kurze Prüfung nur der geänderten Punkte
+- Freigabe Emil im Chat (2026-11-18): Nachtrag "Akzeptanz Phase 2 nach zweiter Prüfung" und Nachtrag Architektur stimmen, Commit freigegeben. Offen: dritte kurze Prüfung

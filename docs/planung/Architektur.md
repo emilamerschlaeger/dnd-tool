@@ -164,3 +164,12 @@ Grundlage: E-053, E-054. Präzisiert den Abschnitt "Anzeige-Einstellungen des Sp
 - Fog-Deckkraft und Beschriftungen entfallen in B3.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-16)
+## Nachtrag (Claude, 2026-11-18): Phase 2, Wände und automatische Sicht
+Grundlage: E-061 bis E-064. Präzisiert die Abschnitte "Fog und Sicht" und "Informationsschutz". Ältere Texte bleiben stehen, bei Widerspruch gilt dieser Nachtrag.
+- `core`: Wände und Türen als Strecken in Kartenpixeln (`core/walls.py`), Markierung "Spielerfigur" am Token, Schalter "Automatische Sicht" pro Szene, eine Maske "bekannt" für Pinsel und Gedächtnis. Der Sichtzustand mit Fingerabdruck liegt in `core`.
+- `vision` (nur `core` und numpy): Sichtpolygon über Strahlen auf Wand-Endpunkte mit der Regel "im Zweifel blockieren", Rastern in die Maske, Vereinigung der Spielerfiguren. Nach außen nur eine Maske, damit "Sicht pro Feld" als Plan B austauschbar bleibt.
+- Spielersicht: ein neues Snapshot-Feld mit Werten 0 (unbekannt), 1 (erkundet), 2 (sichtbar). Wände, Türen, Markierungen und Sichtpolygone kommen nie in den Snapshot. Spielerfiguren werden nicht nach Sicht gefiltert, andere Tokens nur in "sichtbar" gezeigt.
+- Ausschalten der automatischen Sicht sperrt das Spielerbild bis "Szene zeigen" (E-042).
+- Persistenz: Format 3 mit Wänden, Türen, Markierungen und Schalter. Format 2 bleibt für Szenen ohne diese Inhalte. Kaputte Wandliste: Laden bricht ab.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

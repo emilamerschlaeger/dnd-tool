@@ -275,3 +275,15 @@ Anlass: Prüfung des Architekturplans Phase 2 (Befund H7), Entscheidungen Emil i
 - F7 (Erweiterung): Strg+Z und Strg+Y gelten gemeinsam für Fog, Wände, Türen und Tür-Umschalten.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Akzeptanz Phase 2 nach zweiter Prüfung
+Anlass: Zweite Prüfung des Architekturplans, Entscheidungen Emil im Chat (E-064). Ändert den Nachtrag "Akzeptanz Phase 2", bei Widerspruch gilt dieser.
+- F7: bleibt unverändert (Strg+Z nur für Fog). Die Erweiterung auf Wände und Türen entfällt. Im Wand-Werkzeug nimmt Strg+Z Wandänderungen zurück.
+- W1 (Ergänzung): Werkzeuge "Zeichnen" und "Auswählen" getrennt. Ein verschobener Endpunkt nimmt alle angeschlossenen Wände mit. Überlappende Wände auf einer Linie gibt es nicht. Akzeptanz zusätzlich: Strg+Z im Wand-Werkzeug nimmt die letzte Wandänderung zurück.
+- W2 (Änderung): Tür löschen macht sie wieder zur Wand, die Teilung bleibt. Akzeptanz: Eine offene Tür sperrt die Sicht nicht, auch zwischen zwei angrenzenden Rechteck-Räumen.
+- W3 (Änderung): Statt Strg+Z schließt ein zweiter Klick die Tür. Verdeckt ein Token die Tür, schaltet das Rechtsklick-Menü. Als Klick zählt nur eine Mausbewegung unter 4 Bildschirmpixeln.
+- F2 (Ergänzung): Eine Figur, deren Mitte auf einer Wand oder geschlossenen Tür liegt, liefert keine Sicht, das DM-Fenster zeigt einen Hinweis. Akzeptanz: Höchstens 0,5 % der Punkte, die die Sichtlinien-Prüfung sieht, fehlen. Kein Punkt ist sichtbar, den sie nicht sieht.
+- F3 (Änderung): Gedächtnis entsteht nur an den Orten, an denen Figuren abgelegt werden. Ausschalten der automatischen Sicht sperrt das Spielerbild bis "Szene zeigen". Eine Szene mit kaputter Wandliste lädt nicht, die Datei bleibt unverändert. Überblendet wird nur die Karte, Tokens erscheinen und verschwinden sofort.
+- Format: Szenen ohne Wände, ohne Spielerfiguren und mit ausgeschalteter Sicht bleiben in Format 2 und öffnen sich im Stand `m1b`. Eine Szene in Format 3 wird nie zurück in Format 2 gespeichert.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
