@@ -52,7 +52,7 @@ Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 ## Phase 2: Wände und automatische Sicht
 Features: W1, W2, W3, F2, F3, F4
 - Abnahme: Dungeon-Abschnitt der Session-1-Karte in unter 45 Minuten eingezeichnet, Sicht und Gedächtnis korrekt an Ecken und Türen
-- [ ] Phase 2 gestartet, freigegeben von Emil
+- [x] Phase 2 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-18)
 - [ ] Phase 2 abgenommen (Emil)
 
 ## Phase 3: Komfort
@@ -119,3 +119,5 @@ Anlass: Emil kann drei Prüfpunkte erst im Januar prüfen (E-057). Ergänzt M1b 
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-17)
 Umgesetzt (Claude, 2026-11-17): M1b nach der Checkliste Einheit 18 abgenommen (Haken nach Freigabe im Chat). Hardware-Prüfpunkte in M2 (E-057). E-059.
+
+Umgesetzt (Claude, 2026-11-18): Phase 2 vor der Beamer-Abnahme gestartet (Phasenregel 4, E-061). Git-Tag `m1b` als Rückfallstand für Session 1.

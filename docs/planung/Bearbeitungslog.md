@@ -1213,3 +1213,9 @@ Alternative: PowerShell-Skript mit `Compress-Archive` und Aufgabenplanung. Verwo
 - Messung mit dem echten Projekt (Ziel im Scratchpad, danach gelöscht): 64,7 MB in 7,2 s, Prüfung 2,0 s ohne Befund. Das Tool wartet beim Schließen so lange (Wartecursor)
 - Wartet auf Emil: Praxischeck, Commit "Einheit 19: Sicherung nach OneDrive (S1)", danach Haken bei Q-16
 - Check Emil im Chat (2026-11-17): Praxischeck 1 bis 8 bestanden (Datei in OneDrive im Web angekommen, Prüfbefehl bestanden, Wartezeit stört nicht), Commit freigegeben. Haken Q-16 in [[Offene Fragen]] gesetzt
+
+## Aktueller Stand (2026-11-18, Phase 2 gestartet vor M2)
+- Entscheidung Emil im Chat (2026-11-18): Phase 2 jetzt starten (Phasenregel 4), Haken in [[Implementierungsroadmap]]. Git-Tag `m1b` auf `cfc7a51` als abgenommener Rückfallstand für Session 1. E-061
+- Regeln für Phase 2 bis M2 (E-061): erst W1, W2, W3 und F2 (DM-Fenster, Modell, `vision`), Teile im Spieler-Renderer (F3, F4) erst nach M2. Jede Einheit lässt das Tool spielbereit zurück, neue Ebenen bleiben DM-only bis zur Abnahme. Korrekturen aus M2 als eigene Commits mit "M2" in der Nachricht. Einheiten vor dem Engpass (ab 18. Dezember) abschließen
+- Session 1 auf dem Stand `m1b` spielen: `git checkout m1b` (danach zurück mit `git checkout main`), oder auf `main`, wenn Phase 2 bis dahin nichts für Spieler Sichtbares verändert hat
+- Nächster Schritt: Architekturplan Phase 2 (Datenmodell Wände und Türen, Schnittstelle `vision`, Eingriff der Sichtstufen in die Schwärzung), Prüfung in frischer Sitzung vor dem ersten Code
