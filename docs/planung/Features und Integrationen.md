@@ -327,3 +327,9 @@ Anlass: Plan Einheit 21, Entscheidung Emil im Chat (E-069). Ergänzt W1 im Nacht
 - W1 (Ergänzung): Die Ecken eines Rechteck-Raums rasten ohne Alt an Gitterecken ein, mit Alt sind sie frei. Für Linienzüge gilt weiter: frei, Gitter mit Alt.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-18): Strg-Sperre beim Wände zeichnen
+Anlass: Wunsch Emil im Chat, Entscheidung Emil im Chat (E-070). Ergänzt W1.
+- W1 (Ergänzung): Mit gedrückter Strg-Taste verläuft das nächste Stück eines Linienzugs vom letzten Punkt aus genau waagerecht oder senkrecht, wie die Strg-Sperre beim Pinsel. Die Achse folgt pro Stück der größeren Mausbewegung. Die Sperre geht dem Einrasten vor. Ein Endpunkt, der genau auf der gesperrten Linie liegt, fängt trotzdem (zum Beispiel der Startpunkt beim Schließen). Strg+Alt setzt die freie Koordinate auf die nächste Gitterlinie. Erster Punkt, Rechteck-Räume, Auswählen und Türen bleiben unverändert.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

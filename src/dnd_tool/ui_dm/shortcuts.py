@@ -128,7 +128,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut(
         "walls_draw",
         ("W",),
-        "Wände zeichnen an/aus",
+        "Wände zeichnen an/aus (Strg: waagerecht/senkrecht, Alt: Gitter)",
         WALLS,
         modes=TOOLS,
         target="action_walls_draw",

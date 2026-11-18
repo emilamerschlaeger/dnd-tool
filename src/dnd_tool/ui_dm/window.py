@@ -293,7 +293,7 @@ class DmView(CameraView):
             return
         if self.tool is not None:
             left = bool(event.buttons() & Qt.MouseButton.LeftButton)
-            self.tool.move(*self._tool_args(event), left)
+            self.tool.move(*self._tool_args(event), left, ctrl=self._axis_lock(event))
             return
         super().mouseMoveEvent(event)
 
@@ -309,7 +309,7 @@ class DmView(CameraView):
             return
         if self.tool is not None:
             if event.button() == Qt.MouseButton.LeftButton:
-                self.tool.release(*self._tool_args(event))
+                self.tool.release(*self._tool_args(event), ctrl=self._axis_lock(event))
                 if self.tool.message and self.on_tool_message is not None:
                     self.on_tool_message(self.tool.message)
             return

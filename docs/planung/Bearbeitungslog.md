@@ -1390,3 +1390,10 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Sabotage-Gegenprobe: 12 von 14 schlagen an. Zwei unerkannt, weil doppelt abgesichert: Teilen an den Tür-Endpunkten (macht schon die Bereinigung, Aufruf entfernt) und `return` beim Drücken im Werkzeug (das Loslassen kehrt ohnehin früher zurück, bleibt)
 - Wartet auf Emil: Praxischeck, Commit. Danach Prüfung E-068 in frischer Sitzung vor Einheit 23
 - Freigabe Emil im Chat (2026-11-18): Praxischeck Einheit 22 in Ordnung (Punkte 1 bis 11), Einrasten auf schrägen Wänden frei bestätigt, Commit freigegeben
+
+## Aktueller Stand (2026-11-18, W1 Ergänzung: Strg-Sperre beim Wände zeichnen)
+- Wunsch Emil vor der Prüfung von E-068: Strg sperrt beim freien Zeichnen waagerecht/senkrecht wie beim Pinsel. Plan und Antworten Emil im Chat (2026-11-18): Achse pro Stück, Sperre vor Einrasten, Strg+Alt Gitter, Endpunkt auf der gesperrten Linie fängt, nicht beim Verschieben von Endpunkten. E-070, Nachtrag in [[Features und Integrationen]]
+- `ui_dm/wall_tool.py`: `locked_point` und `line_point`, `ui_dm/window.py` gibt Strg an das Werkzeug. Statushinweis und F1-Übersicht nennen Strg
+- Tests: 812 grün, 1 übersprungen. Sabotage-Gegenprobe 6 von 6
+- Wartet auf Emil: Praxischeck, Haken am Nachtrag, Commit. Danach Prüfung E-068 in frischer Sitzung
+- Freigabe Emil im Chat (2026-11-18): Praxischeck Strg-Sperre in Ordnung (Punkte 1 bis 6), Nachtrag stimmt, Commit freigegeben

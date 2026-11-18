@@ -438,3 +438,73 @@ def test_scene_switch_stops_tool(app, tmp_path):
     image.save(str(other))
     app.open_map(other)
     assert win.mode() == NORMAL and not win.action_walls_draw.isChecked()
+
+
+# --- Strg-Sperre im Linienzug (E-070) ---
+
+
+def click_ctrl(tool, x, y, alt=False):
+    tool.press(x, y, alt, 1.0)
+    tool.release(x, y, alt, 1.0, ctrl=True)
+
+
+def test_ctrl_locks_axis_per_segment(app):
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 17)
+    click_ctrl(tool, 113, 29)  # mehr waagerecht: y bleibt 17
+    click_ctrl(tool, 121, 140)  # mehr senkrecht: x bleibt 113
+    assert segs(app.scene) == {seg((13, 17), (113, 17)), seg((113, 17), (113, 140))}
+
+
+def test_ctrl_lock_beats_snapping(app):
+    app.scene.add_wall_segments([(100, 20, 100, 80)])  # Endpunkt (100, 20) nah am Weg
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 17)
+    click_ctrl(tool, 103, 22)  # ohne Sperre würde (100, 20) fangen
+    assert seg((13, 17), (103, 17)) in segs(app.scene)
+
+
+def test_ctrl_alt_snaps_free_coordinate_to_grid(app):
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 17)
+    click_ctrl(tool, 113, 29, alt=True)  # x auf die Gitterlinie 100
+    assert segs(app.scene) == {seg((13, 17), (100, 17))}
+
+
+def test_ctrl_closes_room_when_start_lies_on_locked_line(app):
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 20, 20)
+    click_ctrl(tool, 120, 24)  # (120, 20)
+    click_ctrl(tool, 123, 120)  # (120, 120)
+    click(tool, 20, 120)  # ohne Strg: Ecke genau unter dem Start
+    click_ctrl(tool, 22, 26)  # senkrecht x = 20: Start (20, 20) liegt auf der Linie, fängt
+    assert tool.points == []  # Raum geschlossen
+    assert seg((20, 120), (20, 20)) in segs(app.scene) and len(app.scene.walls) == 4
+
+
+def test_ctrl_does_not_bend_to_start_off_the_line(app):
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 20, 20)
+    click_ctrl(tool, 120, 24)  # (120, 20)
+    click_ctrl(tool, 123, 120)  # (120, 120)
+    click_ctrl(tool, 26, 118)  # (26, 120)
+    click_ctrl(tool, 22, 26)  # senkrecht x = 26: Start (20, 20) nicht auf der Linie
+    assert seg((26, 120), (26, 26)) in segs(app.scene)
+    assert tool.points  # nicht geschlossen, keine schräge Verbindung zum Start
+
+
+def test_ctrl_without_line_and_first_point_unchanged(app):
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click_ctrl(tool, 13, 17)  # erster Punkt: keine Sperre, frei
+    assert tool.points == [(13, 17)]
+
+
+def test_real_ctrl_click_draws_straight_wall(app):
+    win = app.dm_window
+    press(win, K.Key_W)
+    viewport = win.view.viewport()
+    QTest.mouseClick(viewport, LEFT, NO, view_point(win, 23, 37))
+    QTest.mouseMove(viewport, view_point(win, 123, 49))
+    QTest.mouseClick(viewport, LEFT, CTRL, view_point(win, 123, 49))
+    assert segs(app.scene) == {seg((23, 37), (123, 37))}
+    assert "Strg" in win.statusBar().currentMessage()

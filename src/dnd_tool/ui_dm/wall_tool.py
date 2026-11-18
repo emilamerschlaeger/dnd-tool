@@ -34,7 +34,7 @@ CLICK_PX = 4  # weniger Mausweg zählt als Klick, nicht als Ziehen (wie beim Tü
 
 DRAW_HINT = (
     "Wände zeichnen: Klick setzt Punkte, Doppelklick oder Eingabe beendet, Ziehen zeichnet "
-    "einen Raum. Alt: Gitter (beim Raum: frei). Esc beendet."
+    "einen Raum. Strg: waagerecht/senkrecht. Alt: Gitter (beim Raum: frei). Esc beendet."
 )
 SELECT_HINT = (
     "Wände auswählen: Klick wählt, Entf löscht, Endpunkt ziehen verschiebt. Alt: Gitter. "
@@ -91,6 +91,34 @@ class WallTool:
         sx, sy, _ = self.index.snap(x, y, SNAP_PX * px, **exclude)
         return (sx, sy)
 
+    def locked_point(self, x: float, y: float, alt: bool, px: float) -> Point:
+        """Strg-Sperre (E-070): Stück vom letzten Punkt genau waagerecht oder senkrecht.
+
+        Die Achse folgt der größeren Mausbewegung seit dem letzten Punkt. Die Sperre geht
+        dem Einrasten vor. Mit Alt springt die freie Koordinate auf die nächste
+        Gitterlinie. Ein Endpunkt, der genau auf der gesperrten Linie liegt, fängt den
+        Punkt trotzdem (z. B. der Startpunkt beim Schließen eines Raums).
+        """
+        lx, ly = self.points[-1]
+        horizontal = abs(x - lx) >= abs(y - ly)
+        grid = self.model.grid
+        if alt and grid is not None:
+            gx, gy = grid.snap(x, y, 2.0)
+            x, y = gx, gy
+        point = (x, ly) if horizontal else (lx, y)
+        endpoint = self.index.nearest_endpoint(*point, SNAP_PX * px)
+        if endpoint is not None:
+            fixed = 1 if horizontal else 0  # gesperrte Koordinate
+            if abs(endpoint[fixed] - point[fixed]) <= LENGTH_EPS:
+                return endpoint
+        return point
+
+    def line_point(self, x: float, y: float, alt: bool, px: float, ctrl: bool) -> Point:
+        """Nächster Punkt des Linienzugs: gesperrt mit Strg, sonst eingerastet."""
+        if ctrl and self.points:
+            return self.locked_point(x, y, alt, px)
+        return self.snap_line_point(x, y, alt, px)
+
     def snap_room_corner(self, x: float, y: float, alt: bool, px: float) -> Point:
         if alt:
             return self.snap_line_point(x, y, False, px)
@@ -111,22 +139,24 @@ class WallTool:
             hit = self.index.nearest_wall(x, y, SNAP_PX * px, walls_only=True)
             self._door_wall = self.model.walls[hit[0]] if hit else None
 
-    def move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+    def move(
+        self, x: float, y: float, alt: bool, px: float, button: bool, ctrl: bool = False
+    ) -> None:
         if button and self._press is not None and not self._dragging:
             px0, py0 = self._press
             self._dragging = math.hypot(x - px0, y - py0) > CLICK_PX * px
         if self.mode == WALL_DRAW:
-            self._draw_move(x, y, alt, px, button)
+            self._draw_move(x, y, alt, px, button, ctrl)
         elif self.mode == WALL_SELECT:
             self._select_move(x, y, alt, px, button)
         else:
             self._door_move(x, y, alt, px, button)
 
-    def release(self, x: float, y: float, alt: bool, px: float) -> None:
+    def release(self, x: float, y: float, alt: bool, px: float, ctrl: bool = False) -> None:
         if self._press is None:
             return  # z. B. das Loslassen nach einem Doppelklick
         if self.mode == WALL_DRAW:
-            self._draw_release(x, y, alt, px)
+            self._draw_release(x, y, alt, px, ctrl)
         elif self.mode == WALL_SELECT:
             self._select_release()
         else:
@@ -151,21 +181,26 @@ class WallTool:
 
     # --- Zeichnen ---
 
-    def _draw_move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+    def _draw_move(
+        self, x: float, y: float, alt: bool, px: float, button: bool, ctrl: bool = False
+    ) -> None:
         if self._dragging and not self.points and self._press is not None:
             a = self.snap_room_corner(*self._press, alt, px)
             b = self.snap_room_corner(x, y, alt, px)
             self.renderer.show_wall_preview(_rectangle(a, b))
             self.renderer.show_snap_mark(b)
             return
-        point = self.snap_line_point(x, y, alt, px)
-        snapped = alt or self._is_snapped(x, y, px)
+        point = self.line_point(x, y, alt, px, ctrl)
+        if ctrl and self.points:
+            snapped = alt or self.index.nearest_endpoint(*point, 0.0) is not None
+        else:
+            snapped = alt or self._is_snapped(x, y, px)
         self.renderer.show_snap_mark(point if snapped else None)
         if self.points:
             lx, ly = self.points[-1]
             self.renderer.show_wall_preview([(lx, ly, *point)])
 
-    def _draw_release(self, x: float, y: float, alt: bool, px: float) -> None:
+    def _draw_release(self, x: float, y: float, alt: bool, px: float, ctrl: bool = False) -> None:
         if self._dragging and not self.points and self._press is not None:
             a = self.snap_room_corner(*self._press, alt, px)
             b = self.snap_room_corner(x, y, alt, px)
@@ -173,7 +208,7 @@ class WallTool:
             if abs(a[0] - b[0]) > 0 and abs(a[1] - b[1]) > 0:
                 self.model.add_wall_segments(_rectangle(a, b))
             return
-        point = self.snap_line_point(x, y, alt, px)
+        point = self.line_point(x, y, alt, px, ctrl)
         if not self.points:
             self.points = [point]
             return
