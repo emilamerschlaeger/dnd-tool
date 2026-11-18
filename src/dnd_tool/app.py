@@ -350,7 +350,11 @@ class App:
             if self.dm_window.ask_restore(_time_of(backup), name):
                 self._load_file(backup, name, restored=True)
                 return
+            # Abgelehnte Sicherung erst nach erfolgreichem Laden löschen (M6, E-065):
+            # Scheitert das Laden, ist sie vielleicht die einzige gute Fassung.
+            self._load_file(file, name, restored=False)
             remove_file(backup)
+            return
         self._load_file(file, name, restored=False)
 
     def offer_unsaved_restore(self) -> bool:

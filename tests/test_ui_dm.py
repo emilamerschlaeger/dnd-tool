@@ -1136,6 +1136,22 @@ def test_load_offers_newer_backup_no(k7, monkeypatch):
     assert not backup.exists()
 
 
+def test_rejected_backup_survives_failed_load(k7, monkeypatch):
+    """M6 (E-065): Scheitert das Laden, bleibt die abgelehnte Sicherung erhalten."""
+    k7.dm_window.action_save.trigger()
+    k7.scene.cover_all()
+    k7.autosave_tick()
+    backup = autosave_path(k7, "Hinterhalt")
+    file = k7.scenes_dir / "Hinterhalt" / "scene.json"
+    file.write_text("{kaputt", encoding="utf-8")
+    make_newer(backup, file)
+    kept = backup.read_bytes()
+    monkeypatch.setattr(k7.dm_window, "ask_restore", lambda when, name: False)
+    with pytest.raises(ValueError):
+        k7.load("Hinterhalt")
+    assert backup.read_bytes() == kept
+
+
 def test_older_backup_is_not_offered(k7, monkeypatch):
     k7.dm_window.action_save.trigger()
     k7.scene.cover_all()
