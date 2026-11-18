@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from dnd_tool.core.grid import Grid, grid_lines
 from dnd_tool.core.scene import Scene, Token
-from dnd_tool.core.walls import WallIndex
+from dnd_tool.core.walls import WallIndex, open_ends
 from dnd_tool.ui_common.images import TokenImageCache
 
 # Dauer des Gleitens ins eingerastete Feld (Nachtrag T5, Wunsch Emil)
@@ -44,6 +44,10 @@ Z_WALL_EDIT = 130
 WALL_PREVIEW_COLOR = "#ffd040"
 WALL_SELECTED_COLOR = "#30c0ff"
 SNAP_MARK_PX = 6  # Radius der Fangpunkt-Markierung in Bildschirmpixeln
+# Offene Enden (E-071): rote Punkte, nur in den Wand-Werkzeugen
+OPEN_END_COLOR = "#ff2020"
+OPEN_END_PX = 10  # Durchmesser in Bildschirmpixeln
+OPEN_END_STUB = 1e-3  # Kartenpixel, unsichtbar kurz, aber nicht null
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -246,6 +250,19 @@ class DmRenderer:
         self.snap_mark.setRect(-SNAP_MARK_PX, -SNAP_MARK_PX, 2 * SNAP_MARK_PX, 2 * SNAP_MARK_PX)
         self.snap_mark.setVisible(False)
         self.scene.addItem(self.snap_mark)
+        # Offene Enden: Punkte als Strecken der Länge null mit runder, kosmetischer Kappe,
+        # damit sie bei jedem Zoom gleich groß bleiben
+        self.open_end_layer = QGraphicsPathItem()
+        end_pen = QPen(QColor(OPEN_END_COLOR), OPEN_END_PX)
+        end_pen.setCosmetic(True)
+        end_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        self.open_end_layer.setPen(end_pen)
+        self.open_end_layer.setZValue(Z_WALL_EDIT)
+        self.open_end_layer.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.open_end_layer.setVisible(False)
+        self.scene.addItem(self.open_end_layer)
+        self.open_end_points: list[tuple[float, float]] = []
+        self._open_ends_version: int | None = None
         self.items: dict[str, DmTokenItem] = {}
         self.images = TokenImageCache()
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
@@ -307,6 +324,27 @@ class DmRenderer:
             self._draw_walls()
             self._draw_selection()  # gelöschte oder geteilte Wand: Auswahl folgt
             self._walls_version = self.model.walls_version
+        if self.open_end_layer.isVisible():
+            self._draw_open_ends()
+
+    def set_open_ends_visible(self, visible: bool) -> None:
+        """Offene Enden nur in den Wand-Werkzeugen zeigen (E-071)."""
+        self.open_end_layer.setVisible(visible)
+        if visible:
+            self._draw_open_ends()
+
+    def _draw_open_ends(self) -> None:
+        if self._open_ends_version == self.model.walls_version:
+            return
+        self._open_ends_version = self.model.walls_version
+        self.open_end_points = open_ends(self.model.walls.values())
+        path = QPainterPath()
+        for x, y in self.open_end_points:
+            path.moveTo(x, y)
+            # Qt verwirft eine Linie auf denselben Punkt (Fehler im Praxischeck 22b).
+            # Ein winziges Stück mit runder Kappe ergibt den Punkt.
+            path.lineTo(x + OPEN_END_STUB, y)
+        self.open_end_layer.setPath(path)
 
     def _draw_walls(self) -> None:
         paths = {name: QPainterPath() for name in self.wall_layers}

@@ -1405,3 +1405,13 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - E-071, Nachträge "Sicht und Lückenschutz nach Prüfung von E-068" in [[Features und Integrationen]] und "Sicht nach Prüfung von E-068" in [[Architektur]], Statusspalten E-040, E-064, E-067 bis E-070
 - Wartet auf Emil: Haken an zwei Nachträgen, Commit, Freigabe Plan Einheit 22b
 - Freigabe Emil im Chat (2026-11-18): beide Nachträge zu E-071 stimmen, auch die Ersetzung der Token-Regel aus E-068. Commit freigegeben. Plan Einheit 22b freigegeben
+
+## Aktueller Stand (2026-11-18, Einheit 22b: Lückenschutz im Editor)
+- `core/walls.py`: `WallIndex.axis_crossing` (Schnittpunkt der gesperrten Linie mit einer Wand im Fangradius, Türen ausgenommen, gesperrte Koordinate exakt), `open_ends` (Endpunkte ohne zweite Strecke, mit Spalt-Toleranz `GAP_CLOSE` = 1 px, wie später die Sicht)
+- `ui_dm/wall_tool.py`: Strg-Sperre fängt Endpunkt auf der Linie, sonst Schnittpunkt mit naher Wand (die Wand wird dort geteilt). Rechteck-Ecken rasten an einem Endpunkt im Fangradius ein, sonst am Gitter. Vorschau beim Verschieben mit derselben Toleranz wie das Verschieben (N2)
+- `ui_dm/renderer.py`: offene Enden als rote Punkte (10 Bildschirmpixel), nur in den Werkzeugen W, Umschalt+W und T, neu berechnet je Wandstand
+- Ein bestehender Test erwartete eine Lücke von 6 px zur oberen Wand. Nach E-071 fängt der Schnittpunkt, Erwartung angepasst (gewollte Verhaltensänderung)
+- Eigene schwache Prüfung im neuen Test (fast immer wahr) durch eine genaue Erwartung ersetzt
+- Tests: 821 grün, 1 übersprungen. Sabotage-Gegenprobe 10 von 10
+- Wartet auf Emil: Praxischeck, Commit. Danach Plan Einheit 23 und Prüfung des Plans in frischer Sitzung- Praxischeck Emil (2026-11-18): "Der Test schlägt vollständig fehl". Ursache gefunden (Fehler Claude): Qt verwirft eine Linie auf denselben Punkt, die roten Punkte wurden nie gezeichnet. Die Tests prüften nur die Punktliste, nicht das Bild. Behoben mit einem unsichtbar kurzen Stück und runder Kappe. Neuer Test zählt rote Pixel im gerenderten Bild, Gegenprobe mit dem alten Fehler schlägt an. 822 grün. Offen: Rückmeldung Emil, ob weitere Punkte des Praxischecks fehlschlugen
+- Freigabe Emil im Chat (2026-11-18): zweiter Praxischeck Einheit 22b in Ordnung (Punkte 1 bis 7), rote Punkte helfen beim Zeichnen. Commit freigegeben

@@ -1097,6 +1097,7 @@ class DmWindow(QMainWindow):
             self.renderer.clear_wall_edit()
         tool = WallTool(self.renderer, mode)
         self.view.start_tool(tool, self.stop_wall_tool)
+        self.renderer.set_open_ends_visible(True)  # offene Enden nur im Werkzeug (E-071)
         self._set_wall_checked()
         self.statusBar().showMessage(tool.hint)
 
@@ -1104,6 +1105,7 @@ class DmWindow(QMainWindow):
         hint = self.view.tool.hint if self.view.tool is not None else None
         self.view.stop_tool()
         self.renderer.clear_wall_edit()
+        self.renderer.set_open_ends_visible(False)
         self._set_wall_checked()
         if hint is not None and self.statusBar().currentMessage() == hint:
             self.statusBar().clearMessage()

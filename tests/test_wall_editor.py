@@ -6,7 +6,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -22,6 +22,7 @@ from dnd_tool.core.walls import (  # noqa: E402
     WALL,
     Wall,
     WallIndex,
+    open_ends,
 )
 from dnd_tool.ui_dm.shortcuts import NORMAL, WALL_DRAW, WALL_SELECT  # noqa: E402
 from dnd_tool.ui_dm.wall_tool import WallTool  # noqa: E402
@@ -489,8 +490,12 @@ def test_ctrl_does_not_bend_to_start_off_the_line(app):
     click_ctrl(tool, 123, 120)  # (120, 120)
     click_ctrl(tool, 26, 118)  # (26, 120)
     click_ctrl(tool, 22, 26)  # senkrecht x = 26: Start (20, 20) nicht auf der Linie
-    assert seg((26, 120), (26, 26)) in segs(app.scene)
-    assert tool.points  # nicht geschlossen, keine schräge Verbindung zum Start
+    # E-071: Die gesperrte Linie trifft die obere Wand bei (26, 20) und fängt dort,
+    # die obere Wand wird geteilt (T-Stoß). Keine schräge Verbindung zum Start.
+    assert seg((26, 120), (26, 20)) in segs(app.scene)
+    assert seg((20, 20), (26, 20)) in segs(app.scene)
+    assert seg((26, 20), (120, 20)) in segs(app.scene)
+    assert tool.points  # Linienzug läuft weiter, nicht geschlossen
 
 
 def test_ctrl_without_line_and_first_point_unchanged(app):
@@ -508,3 +513,137 @@ def test_real_ctrl_click_draws_straight_wall(app):
     QTest.mouseClick(viewport, LEFT, CTRL, view_point(win, 123, 49))
     assert segs(app.scene) == {seg((23, 37), (123, 37))}
     assert "Strg" in win.statusBar().currentMessage()
+
+
+# --- Lückenschutz im Editor (Einheit 22b, E-071) ---
+
+
+def test_ctrl_snaps_to_crossing_with_straight_wall(app):
+    app.scene.add_wall_segments([(100, 0, 100, 200)])
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 50)
+    click_ctrl(tool, 93, 55)  # waagerecht y = 50, Wand x = 100 liegt 7 px weiter
+    assert seg((13, 50), (100, 50)) in segs(app.scene)
+    assert {seg((100, 0), (100, 50)), seg((100, 50), (100, 200))} <= segs(app.scene)
+
+
+def test_ctrl_snaps_to_crossing_with_oblique_wall(app):
+    app.scene.add_wall_segments([(100, 0, 140, 200)])  # schräg: bei y = 50 ist x = 110
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 50)
+    click_ctrl(tool, 104, 52)
+    hit = [w for w in app.scene.walls.values() if (w.x1, w.y1) == (13, 50)][0]
+    assert hit.y2 == 50 and abs(hit.x2 - 110) < 1e-9  # gesperrte Koordinate exakt
+    # Schnittpunkt ist geteilt und verbunden: offen sind nur die drei freien Enden
+    assert set(open_ends(app.scene.walls.values())) == {(13, 50), (100, 0), (140, 200)}
+
+
+def test_ctrl_crossing_ignores_doors(app):
+    app.scene.set_walls([Wall("t1", 100, 0, 100, 200, DOOR)])
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    click(tool, 13, 50)
+    click_ctrl(tool, 93, 55)
+    assert seg((13, 50), (93, 50)) in segs(app.scene)  # Türen werden nicht geteilt
+
+
+def test_room_corner_snaps_to_existing_endpoint_before_grid(app):
+    app.scene.add_wall_segments([(13, 17, 13, 117)])  # Endpunkt (13, 17) neben dem Gitter
+    tool = WallTool(app.dm_renderer, WALL_DRAW)
+    drag(tool, (16, 20), (153, 148))
+    assert seg((13, 17), (150, 17)) in segs(app.scene)  # Ecke am Endpunkt, Gegenecke am Gitter
+
+
+def test_open_ends_function():
+    room = [
+        Wall("a", 0, 0, 100, 0),
+        Wall("b", 100, 0, 100, 100),
+        Wall("c", 100, 100, 0, 100),
+        Wall("d", 0, 100, 0, 0),
+    ]
+    assert open_ends(room) == []
+    assert open_ends(room[:3]) == [(0, 0), (0, 100)]
+    t_junction = [*room, Wall("e", 50, 0, 50, 60)]  # T-Stoß ohne Teilung, freies Ende unten
+    assert open_ends(t_junction) == [(50, 60)]
+    gap = [Wall("f", 0, 0, 100, 0), Wall("g", 50, 0.5, 50, 80)]  # Spalt 0,5 px: zu
+    assert open_ends(gap) == [(0, 0), (100, 0), (50, 80)]
+    with_door = [Wall("w", 0, 0, 100, 0), Wall("t", 100, 0, 150, 0, DOOR)]
+    assert open_ends(with_door) == [(0, 0), (150, 0)]
+
+
+def test_open_ends_fast_with_3000_walls():
+    walls = [
+        Wall(f"w{i}", (i % 60) * 50, (i // 60) * 50, (i % 60) * 50 + 50, (i // 60) * 50)
+        for i in range(3000)
+    ]
+    start = time.perf_counter()
+    ends = open_ends(walls)
+    assert time.perf_counter() - start < 0.5
+    assert len(ends) == 100  # je Zeile Anfang und Ende
+
+
+def test_open_ends_shown_only_in_wall_tools(app):
+    win = app.dm_window
+    app.scene.add_wall_segments([(50, 50, 150, 50)])
+    layer = app.dm_renderer.open_end_layer
+    assert not layer.isVisible()
+    press(win, K.Key_W)
+    assert layer.isVisible() and app.dm_renderer.open_end_points == [(50, 50), (150, 50)]
+    QTest.mouseClick(win.view.viewport(), LEFT, NO, view_point(win, 150, 50))
+    QTest.mouseClick(win.view.viewport(), LEFT, NO, view_point(win, 150, 120))
+    assert app.dm_renderer.open_end_points == [(50, 50), (150, 120)]  # folgt dem Zeichnen
+    press(win, K.Key_Escape)
+    press(win, K.Key_Escape)
+    assert not layer.isVisible()
+    press(win, K.Key_T)
+    assert layer.isVisible()
+    press(win, K.Key_Escape)
+    assert not layer.isVisible()
+
+
+def test_open_ends_never_reach_player_scene(app):
+    win = app.dm_window
+    app.scene.reveal_all()
+    app.scene.release_to_players()
+    before = sorted(type(i).__name__ for i in app.player_renderer.scene.items())
+    app.scene.add_wall_segments([(50, 50, 150, 50)])
+    press(win, K.Key_W)
+    after = sorted(type(i).__name__ for i in app.player_renderer.scene.items())
+    assert after == before
+    assert app.dm_renderer.open_end_layer.scene() is app.dm_renderer.scene
+
+
+def test_drag_preview_uses_tolerance(app):
+    """N2: Vorschau und Verschieben erkennen angeschlossene Wände gleich."""
+    app.scene.set_walls([Wall("a", 0, 0, 100, 0), Wall("b", 100 + 1e-9, 0, 100, 100)])
+    tool = WallTool(app.dm_renderer, WALL_SELECT)
+    tool.press(100, 0, False, 1.0)
+    tool.move(130, 30, False, 1.0, True)
+    assert len(tool._attached((100, 0))) == 2
+    assert len(app.dm_renderer.wall_preview.path().toSubpathPolygons()) == 2
+
+
+def test_open_ends_are_really_drawn(app):
+    """Fehler im Praxischeck 22b: Die Punkte standen in der Liste, Qt zeichnete sie nicht.
+    Deshalb hier das echte Bild prüfen."""
+    from PySide6.QtGui import QPainter
+
+    app.scene.add_wall_segments([(50, 50, 150, 50)])
+    press(app.dm_window, K.Key_W)
+    image = QImage(200, 200, QImage.Format.Format_ARGB32)
+    image.fill(QColor("white"))
+    painter = QPainter(image)
+    app.dm_renderer.scene.render(
+        painter, source=QRectF(0, 0, 200, 200), target=QRectF(0, 0, 200, 200)
+    )
+    painter.end()
+
+    def red_near(cx, cy):
+        return sum(
+            1
+            for x in range(cx - 8, cx + 9)
+            for y in range(cy - 8, cy + 9)
+            if QColor(image.pixel(x, y)).name() == "#ff2020"
+        )
+
+    assert red_near(50, 50) > 20 and red_near(150, 50) > 20
+    assert red_near(100, 50) == 0  # in der Mitte der Wand kein Punkt

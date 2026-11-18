@@ -97,7 +97,8 @@ class WallTool:
         Die Achse folgt der größeren Mausbewegung seit dem letzten Punkt. Die Sperre geht
         dem Einrasten vor. Mit Alt springt die freie Koordinate auf die nächste
         Gitterlinie. Ein Endpunkt, der genau auf der gesperrten Linie liegt, fängt den
-        Punkt trotzdem (z. B. der Startpunkt beim Schließen eines Raums).
+        Punkt trotzdem (z. B. der Startpunkt beim Schließen eines Raums). Sonst fängt der
+        Schnittpunkt der Linie mit einer nahen Wand (E-071), damit keine Lücke bleibt.
         """
         lx, ly = self.points[-1]
         horizontal = abs(x - lx) >= abs(y - ly)
@@ -106,12 +107,14 @@ class WallTool:
             gx, gy = grid.snap(x, y, 2.0)
             x, y = gx, gy
         point = (x, ly) if horizontal else (lx, y)
-        endpoint = self.index.nearest_endpoint(*point, SNAP_PX * px)
+        radius = SNAP_PX * px
+        endpoint = self.index.nearest_endpoint(*point, radius)
         if endpoint is not None:
             fixed = 1 if horizontal else 0  # gesperrte Koordinate
             if abs(endpoint[fixed] - point[fixed]) <= LENGTH_EPS:
                 return endpoint
-        return point
+        crossing = self.index.axis_crossing(*point, horizontal, radius)
+        return crossing if crossing is not None else point
 
     def line_point(self, x: float, y: float, alt: bool, px: float, ctrl: bool) -> Point:
         """Nächster Punkt des Linienzugs: gesperrt mit Strg, sonst eingerastet."""
@@ -120,9 +123,12 @@ class WallTool:
         return self.snap_line_point(x, y, alt, px)
 
     def snap_room_corner(self, x: float, y: float, alt: bool, px: float) -> Point:
+        """Rechteck-Ecke: bestehender Endpunkt im Fangradius, sonst Gitter (E-069, E-071).
+        Mit Alt frei wie ein Linienzug."""
         if alt:
             return self.snap_line_point(x, y, False, px)
-        return self._grid_corner(x, y)
+        endpoint = self.index.nearest_endpoint(x, y, SNAP_PX * px)
+        return endpoint if endpoint is not None else self._grid_corner(x, y)
 
     def _is_snapped(self, x: float, y: float, px: float) -> bool:
         return self.index.snap(x, y, SNAP_PX * px)[2] != SNAP_FREE
@@ -192,7 +198,8 @@ class WallTool:
             return
         point = self.line_point(x, y, alt, px, ctrl)
         if ctrl and self.points:
-            snapped = alt or self.index.nearest_endpoint(*point, 0.0) is not None
+            # Kreis, wenn der gesperrte Punkt auf einem Endpunkt oder einer Wand liegt
+            snapped = alt or self.index.nearest_wall(*point, ON_WALL_EPS) is not None
         else:
             snapped = alt or self._is_snapped(x, y, px)
         self.renderer.show_snap_mark(point if snapped else None)
@@ -233,11 +240,10 @@ class WallTool:
         self.renderer.select_wall(hit[0] if hit else None)
 
     def _attached(self, point: Point) -> list:
-        px, py = point
+        """Wände mit einem Endpunkt auf ``point``, mit derselben Toleranz wie
+        ``move_point`` (Prüfbefund N2)."""
         return [
-            w
-            for w in self.model.walls.values()
-            if (w.x1, w.y1) == (px, py) or (w.x2, w.y2) == (px, py)
+            w for w in self.model.walls.values() if _at(w.x1, w.y1, point) or _at(w.x2, w.y2, point)
         ]
 
     def _select_move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
@@ -259,8 +265,8 @@ class WallTool:
         self._drag_target = target
         preview = []
         for w in attached:
-            a = target if (w.x1, w.y1) == self._drag_point else (w.x1, w.y1)
-            b = target if (w.x2, w.y2) == self._drag_point else (w.x2, w.y2)
+            a = target if _at(w.x1, w.y1, self._drag_point) else (w.x1, w.y1)
+            b = target if _at(w.x2, w.y2, self._drag_point) else (w.x2, w.y2)
             preview.append((*a, *b))
         self.renderer.show_wall_preview(preview)
         self.renderer.show_snap_mark(target)
@@ -330,6 +336,10 @@ class WallTool:
         self.model.remove_wall(wall_id)
         self.renderer.select_wall(None)
         return True
+
+
+def _at(x: float, y: float, point: Point) -> bool:
+    return abs(x - point[0]) <= LENGTH_EPS and abs(y - point[1]) <= LENGTH_EPS
 
 
 def _rectangle(a: Point, b: Point) -> list[tuple[float, float, float, float]]:

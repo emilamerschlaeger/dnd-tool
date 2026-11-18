@@ -245,6 +245,9 @@ def _normalize_line(
 
 # So nah an einer Strecke gilt ein Punkt als "auf der Wand" (Teilen beim T-Stoß)
 ON_WALL_EPS = 1e-6
+# Spalten bis zu dieser Breite schließt die Sicht rechnerisch (E-071, Kartenpixel).
+# Ein Endpunkt so nah an einer anderen Wand gilt deshalb auch nicht als offenes Ende.
+GAP_CLOSE = 1.0
 
 SNAP_ENDPOINT = "endpoint"
 SNAP_WALL = "wall"
@@ -321,6 +324,34 @@ class WallIndex:
         if dist[best] > radius:
             return None
         return self.ids[best], (float(nearest[best, 0]), float(nearest[best, 1]))
+
+    def axis_crossing(
+        self, x: float, y: float, horizontal: bool, radius: float
+    ) -> tuple[float, float] | None:
+        """Schnittpunkt der waagerechten (oder senkrechten) Linie durch (x, y) mit einer
+        Wand, höchstens ``radius`` von (x, y) entfernt (Strg-Sperre, E-071).
+
+        Die gesperrte Koordinate bleibt exakt. Türen zählen nicht: Sie werden nicht geteilt.
+        Wände parallel zur Linie haben keinen einzelnen Schnittpunkt und zählen nicht.
+        """
+        if not self.walls:
+            return None
+        fixed = 1 if horizontal else 0  # gesperrte Koordinate
+        free = 1 - fixed
+        a, b = self.a, self.b
+        da = b[:, fixed] - a[:, fixed]
+        value = y if horizontal else x
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (value - a[:, fixed]) / da
+        cross = a[:, free] + t * (b[:, free] - a[:, free])
+        target = x if horizontal else y
+        ok = (da != 0) & (t >= 0) & (t <= 1) & ~self.is_door
+        dist = np.where(ok, np.abs(cross - target), np.inf)
+        best = int(np.argmin(dist))
+        if not math.isfinite(dist[best]) or dist[best] > radius:
+            return None
+        hit = float(cross[best])
+        return (hit, y) if horizontal else (x, hit)
 
     def snap(
         self,
@@ -402,6 +433,37 @@ def split_at_points(
             next_result.append(replace(wall, x2=x, y2=y))
             next_result.append(replace(wall, id=new_id(), x1=x, y1=y))
         result = next_result
+    return result
+
+
+def open_ends(walls: Iterable[Wall]) -> list[tuple[float, float]]:
+    """Endpunkte, an denen keine andere Wand oder Tür ansetzt (E-071).
+
+    Verbunden ist ein Endpunkt, den eine zweite Strecke teilt, oder der höchstens
+    GAP_CLOSE von einer anderen Strecke entfernt liegt (T-Stoß, winziger Spalt, den
+    die Sicht ohnehin schließt).
+    """
+    walls = list(walls)
+    if not walls:
+        return []
+
+    def key(x: float, y: float) -> tuple[int, int]:
+        return (round(x / LENGTH_EPS), round(y / LENGTH_EPS))
+
+    count: dict[tuple[int, int], int] = {}
+    for w in walls:
+        for point in ((w.x1, w.y1), (w.x2, w.y2)):
+            count[key(*point)] = count.get(key(*point), 0) + 1
+    index = WallIndex(walls)
+    result: list[tuple[float, float]] = []
+    for position, w in enumerate(walls):
+        for point in ((w.x1, w.y1), (w.x2, w.y2)):
+            if count[key(*point)] > 1:
+                continue
+            dist, _ = index._distances(*point)
+            dist[position] = np.inf  # die eigene Wand zählt nicht
+            if float(dist.min()) > GAP_CLOSE:
+                result.append(point)
     return result
 
 
