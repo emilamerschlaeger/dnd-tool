@@ -590,7 +590,9 @@ def test_dm_grid_is_red(shown_app, monkeypatch):
     from PySide6.QtWidgets import QGraphicsPathItem
 
     calibrate(shown_app, monkeypatch)
-    walls = list(shown_app.dm_renderer.wall_layers.values())  # seit Einheit 20 auch Pfade
+    renderer = shown_app.dm_renderer
+    # Seit Einheit 20 und 21 gibt es weitere Pfade: Wand-Ebenen, Vorschau, Auswahl
+    walls = [*renderer.wall_layers.values(), renderer.wall_preview, renderer.wall_selection]
     item = next(
         i
         for i in shown_app.dm_renderer.scene.items()

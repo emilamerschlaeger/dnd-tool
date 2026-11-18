@@ -326,4 +326,4 @@ Anlass: Wunsch Emil im Chat. Die Karten haben organisch verlaufende Wände, für
 Anlass: Plan Einheit 21, Entscheidung Emil im Chat (E-069). Ergänzt W1 im Nachtrag "Organische Wände und Tokens auf Wandfeldern".
 - W1 (Ergänzung): Die Ecken eines Rechteck-Raums rasten ohne Alt an Gitterecken ein, mit Alt sind sie frei. Für Linienzüge gilt weiter: frei, Gitter mit Alt.
 
-- [ ] Nachtrag stimmt
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)

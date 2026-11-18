@@ -46,9 +46,23 @@ from dnd_tool.ui_dm.shortcuts import (
     NORMAL,
     PICK,
     SHORTCUTS,
+    WALL_DRAW,
+    WALL_MODES,
+    WALL_SELECT,
     display,
     keys_text,
     overview_rows,
+)
+from dnd_tool.ui_dm.wall_tool import WallTool
+
+# Erste Wand in einer Szene im Format 2 (E-065, M8)
+FORMAT3_QUESTION = (
+    "Mit Wänden wird die Szene ab jetzt im neuen Format 3 gespeichert. Der Stand m1b kann "
+    "sie dann nicht mehr öffnen. Bis zur Abnahme M2 bekommt die Session-1-Szene keine "
+    "Wände. Weiter?"
+)
+RECALIBRATED_WITH_WALLS = (
+    "Grid neu kalibriert. Die Wände bleiben an ihrer Stelle auf der Karte, bitte prüfen."
 )
 
 # Ab diesem Zoom sind 2 px Zittern auf dem Bildschirm nur 0,5 px auf der Karte.
@@ -97,6 +111,40 @@ class DmView(CameraView):
         self.on_frame_move: Callable[[float, float], None] | None = None
         self.on_player_zoom: Callable[[float], None] | None = None
         self._frame_drag: tuple[float, float] | None = None
+        # Wand-Werkzeug (W1b): bekommt die Mausereignisse in Kartenkoordinaten
+        self.tool: WallTool | None = None
+        self._on_tool_cancel: Callable[[], None] | None = None
+
+    # --- Wand-Werkzeug (W1b) ---
+
+    def start_tool(self, tool: WallTool, on_cancel: Callable[[], None]) -> None:
+        """Tokens sind solange nicht ziehbar, Rechtsklick und Rahmen ziehen sind aus."""
+        self.tool = tool
+        self._on_tool_cancel = on_cancel
+        self.setInteractive(False)
+        self.setDragMode(CameraView.DragMode.NoDrag)
+        self.setMouseTracking(True)
+        self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+
+    def stop_tool(self) -> None:
+        if self.tool is not None:
+            self.tool.finish()
+        self.tool = None
+        self._on_tool_cancel = None
+        self.setMouseTracking(False)
+        self.setInteractive(True)
+        self.setDragMode(CameraView.DragMode.ScrollHandDrag)
+        self.viewport().unsetCursor()
+
+    @property
+    def busy(self) -> bool:
+        """Ein Werkzeug ist aktiv: Pinsel, Kalibrieren oder Wände."""
+        return self.picking or self.brushing or self.tool is not None
+
+    def _tool_args(self, event) -> tuple[float, float, bool, float]:
+        point = self.mapToScene(event.position().toPoint())
+        alt = bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+        return point.x(), point.y(), alt, 1.0 / max(self.zoom(), 1e-6)
 
     # --- Punktwahl (z. B. Grid-Kalibrierung, K3) ---
 
@@ -162,7 +210,7 @@ class DmView(CameraView):
         return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
 
     def _starts_frame_drag(self, event: QMouseEvent) -> bool:
-        if self.on_frame_move is None or self.picking or self.brushing:
+        if self.on_frame_move is None or self.busy:
             return False
         if event.button() == Qt.MouseButton.MiddleButton:
             return True
@@ -187,7 +235,18 @@ class DmView(CameraView):
                     point.x(), point.y(), self._cover(event), True, self._axis_lock(event)
                 )
             return  # im Pinselmodus keine anderen Mausaktionen
+        if self.tool is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.tool.press(*self._tool_args(event))
+            return
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        if self.tool is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.tool.double_click(*self._tool_args(event))
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
         if self._frame_drag is not None:
@@ -206,6 +265,10 @@ class DmView(CameraView):
                     point.x(), point.y(), self._cover(event), False, self._axis_lock(event)
                 )
             return
+        if self.tool is not None:
+            left = bool(event.buttons() & Qt.MouseButton.LeftButton)
+            self.tool.move(*self._tool_args(event), left)
+            return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
@@ -217,6 +280,10 @@ class DmView(CameraView):
                 self._stroking = False
                 if self._on_stroke_end is not None:
                     self._on_stroke_end()
+            return
+        if self.tool is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.tool.release(*self._tool_args(event))
             return
         super().mouseReleaseEvent(event)
 
@@ -230,6 +297,14 @@ class DmView(CameraView):
             cancel = self._on_brush_cancel
             self.stop_brushing()
             cancel()
+            return
+        if self.tool is not None and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.tool.finish()
+            return
+        if event.key() == Qt.Key.Key_Escape and self.tool is not None:
+            # Erst den Linienzug beenden, das zweite Esc verlässt das Werkzeug
+            if not self.tool.finish() and self._on_tool_cancel is not None:
+                self._on_tool_cancel()
             return
         if event.key() in _NO_SCROLL_KEYS:
             return  # Pfeile und Bild auf/ab verschieben die Ansicht nie (E-052, Variante b)
@@ -246,7 +321,7 @@ class DmView(CameraView):
 
     def wheelEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        if shift and self.on_player_zoom is not None and not (self.picking or self.brushing):
+        if shift and self.on_player_zoom is not None and not self.busy:
             # Umschalt+Mausrad zoomt die Spieler (B2). Windows liefert Umschalt+Rad teils
             # als waagerechte Bewegung, deshalb beide Richtungen.
             delta = event.angleDelta().y() or event.angleDelta().x()
@@ -257,14 +332,14 @@ class DmView(CameraView):
 
     def viewportEvent(self, event) -> bool:  # noqa: N802 (Qt-Name)
         # Keine Notiz-Tooltips beim Pinseln und Kalibrieren (Prüfbefund N3)
-        if event.type() == QEvent.Type.ToolTip and (self.picking or self.brushing):
+        if event.type() == QEvent.Type.ToolTip and self.busy:
             event.ignore()
             return True
         return super().viewportEvent(event)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt-Name)
         """Rechtsklick: Menü für Token oder Karte (T3, T2)."""
-        if self.picking or self.brushing or self._on_context is None:
+        if self.busy or self._on_context is None:
             return
         point = self.mapToScene(event.pos())
         token_id = None
@@ -524,6 +599,13 @@ class DmWindow(QMainWindow):
         self.action_undo_fog.triggered.connect(self.undo_fog)
         self.action_redo_fog = QAction("Fog wiederherstellen", self)
         self.action_redo_fog.triggered.connect(self.redo_fog)
+        # Wand-Editor (W1b): zwei Werkzeuge, nur mit Grid
+        self.action_walls_draw = QAction("Wände zeichnen", self)
+        self.action_walls_draw.setCheckable(True)
+        self.action_walls_draw.toggled.connect(lambda on: self._wall_toggled(WALL_DRAW, on))
+        self.action_walls_select = QAction("Wände auswählen", self)
+        self.action_walls_select.setCheckable(True)
+        self.action_walls_select.toggled.connect(lambda on: self._wall_toggled(WALL_SELECT, on))
         for action in (
             self.action_save,
             self.action_save_as,
@@ -537,6 +619,8 @@ class DmWindow(QMainWindow):
             self.action_reveal,
             self.action_cover,
             self.action_brush,
+            self.action_walls_draw,
+            self.action_walls_select,
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
@@ -581,6 +665,8 @@ class DmWindow(QMainWindow):
             return PICK
         if self.view.brushing:
             return BRUSH
+        if self.view.tool is not None:
+            return self.view.tool.mode
         return NORMAL
 
     def run_shortcut(self, name: str) -> bool:
@@ -598,7 +684,7 @@ class DmWindow(QMainWindow):
         step = CameraView.ZOOM_STEP
         return {
             "toggle_visibility": press(self.action_toggle),
-            "delete": self.delete_selected,
+            "delete": self.delete_pressed,
             "duplicate": self.duplicate_selected,
             "notes": self.notes_selected,
             "move_left": lambda: self.step_selected(-1, 0),
@@ -608,8 +694,10 @@ class DmWindow(QMainWindow):
             "brush": press(self.action_brush),
             "brush_smaller": lambda: self.change_brush_size(-1),
             "brush_bigger": lambda: self.change_brush_size(1),
-            "undo_fog": self.undo_fog,
-            "redo_fog": self.redo_fog,
+            "undo_fog": self.undo_pressed,
+            "redo_fog": self.redo_pressed,
+            "walls_draw": press(self.action_walls_draw),
+            "walls_select": press(self.action_walls_select),
             "reveal_all": press(self.action_reveal),
             "cover_all": press(self.action_cover),
             "grid_dm": press(self.action_grid_dm),
@@ -693,7 +781,11 @@ class DmWindow(QMainWindow):
         has_grid = self.renderer.model.grid is not None
         if not has_grid and self.view.brushing:
             self.stop_brush()
+        if not has_grid and self.view.tool is not None:
+            self.stop_wall_tool()
         self.action_brush.setEnabled(has_grid)  # Pinsel nur mit Grid (E-045)
+        self.action_walls_draw.setEnabled(has_grid)  # Wände nur mit Grid (E-063)
+        self.action_walls_select.setEnabled(has_grid)
 
     def _update_lock_hint(self) -> None:
         """Gesperrte Szene (E-042): Knopf "Szene zeigen" hervorheben. Deckt der DM dabei
@@ -747,6 +839,8 @@ class DmWindow(QMainWindow):
             self.statusBar().clearMessage()
         if self.view.brushing:
             self.stop_brush()
+        if self.view.tool is not None:
+            self.stop_wall_tool()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
         self._watch_model()
@@ -776,6 +870,8 @@ class DmWindow(QMainWindow):
         if self.view.picking:
             self.view.stop_picking()
             self._corners = []
+        if self.view.tool is not None:
+            self.stop_wall_tool()
         self._last_dab = None
         self.view.start_brushing(self._on_brush_stroke, self._on_brush_hover, self.stop_brush)
         self.view._on_stroke_end = self._on_brush_stroke_end
@@ -931,6 +1027,89 @@ class DmWindow(QMainWindow):
         """In Tests ersetzbar. True bei OK."""
         return dialog.exec() == QDialog.DialogCode.Accepted
 
+    # --- Wand-Editor (W1b, E-068, E-069) ---
+
+    def _wall_toggled(self, mode: str, on: bool) -> None:
+        if on:
+            self.start_wall_tool(mode)
+        elif self.view.tool is not None and self.view.tool.mode == mode:
+            self.stop_wall_tool()
+
+    def start_wall_tool(self, mode: str) -> None:
+        model = self.renderer.model
+        if model.grid is None or (
+            mode == WALL_DRAW and not model.keeps_format3 and not self.ask_format3()
+        ):
+            self._set_wall_checked()
+            return
+        if self.view.brushing:
+            self.stop_brush()
+        if self.view.picking:
+            self.view.stop_picking()
+            self._corners = []
+        if self.view.tool is not None:
+            self.view.stop_tool()
+            self.renderer.clear_wall_edit()
+        tool = WallTool(self.renderer, mode)
+        self.view.start_tool(tool, self.stop_wall_tool)
+        self._set_wall_checked()
+        self.statusBar().showMessage(tool.hint)
+
+    def stop_wall_tool(self) -> None:
+        hint = self.view.tool.hint if self.view.tool is not None else None
+        self.view.stop_tool()
+        self.renderer.clear_wall_edit()
+        self._set_wall_checked()
+        if hint is not None and self.statusBar().currentMessage() == hint:
+            self.statusBar().clearMessage()
+
+    def _set_wall_checked(self) -> None:
+        mode = self.view.tool.mode if self.view.tool is not None else None
+        for action, own in (
+            (self.action_walls_draw, WALL_DRAW),
+            (self.action_walls_select, WALL_SELECT),
+        ):
+            action.blockSignals(True)
+            action.setChecked(mode == own)
+            action.blockSignals(False)
+
+    def ask_format3(self) -> bool:
+        """Erste Wand in einer Szene im Format 2 (E-065). Standard ist "Abbrechen"."""
+        answer = QMessageBox.question(
+            self,
+            "Wände zeichnen",
+            FORMAT3_QUESTION,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def delete_pressed(self) -> None:
+        """Entf: im Wand-Auswählen die gewählte Wand, sonst die markierten Tokens."""
+        if self.mode() == WALL_SELECT:
+            if self.view.tool is not None and self.view.tool.delete_selected():
+                self.statusBar().showMessage("Wand gelöscht (Strg+Z nimmt zurück).", 4000)
+            return
+        self.delete_selected()
+
+    def undo_pressed(self) -> None:
+        """Strg+Z: im Wand-Werkzeug Wände, sonst Fog (F7 unverändert, E-064)."""
+        if self.mode() in WALL_MODES:
+            tool = self.view.tool
+            if tool is not None:
+                tool.finish()
+            if self.renderer.model.undo_walls():
+                self.statusBar().showMessage("Wände: Schritt zurückgenommen.", 4000)
+            return
+        self.undo_fog()
+
+    def redo_pressed(self) -> None:
+        if self.mode() in WALL_MODES:
+            if self.renderer.model.redo_walls():
+                self.statusBar().showMessage("Wände: Schritt wiederhergestellt.", 4000)
+            return
+        self.redo_fog()
+
     # --- Rückgängig für Fog (F7) ---
 
     def undo_fog(self) -> None:
@@ -948,6 +1127,8 @@ class DmWindow(QMainWindow):
     def start_calibration(self) -> None:
         if self.view.brushing:
             self.stop_brush()
+        if self.view.tool is not None:
+            self.stop_wall_tool()
         self._corners = []
         self._imprecise = False
         self.view.start_picking(self._on_corner, self._on_calibration_cancelled)
@@ -998,6 +1179,8 @@ class DmWindow(QMainWindow):
             )
         if self._imprecise:
             text += f" {ZOOM_HINT}"
+        if self.renderer.model.walls:
+            text += f" {RECALIBRATED_WITH_WALLS}"
         self.statusBar().showMessage(text)
 
     def ask_cells_x(self) -> int | None:

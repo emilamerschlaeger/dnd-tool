@@ -10,12 +10,19 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from dnd_tool.core.grid import Grid
-from dnd_tool.core.walls import Wall, normalize_walls
+from dnd_tool.core.walls import (
+    LENGTH_EPS,
+    WALL,
+    Wall,
+    move_point,
+    normalize_walls,
+    split_at_points,
+)
 
 Listener = Callable[[], None]
 
@@ -94,6 +101,8 @@ def _ring_offsets(ring: int) -> list[tuple[int, int]]:
 
 # Rückgängig für Fog (F7, E-046): so viele Schritte werden behalten
 FOG_UNDO_STEPS = 20
+# Rückgängig im Wand-Werkzeug (W1b, E-064)
+WALL_UNDO_STEPS = 20
 
 # Höchstlänge einer Token-Notiz in Zeichen (T6, Prüfbefund H3). Gezählt wird wie in
 # Python (ein Emoji ist ein Zeichen).
@@ -249,6 +258,9 @@ class Scene:
         # Einmal Format 3, immer Format 3 (E-064): Eine alte Programmfassung würde
         # beim Speichern sonst die Wände verlieren
         self.keeps_format3 = False
+        # Rückgängig im Wand-Werkzeug (E-064): ganze Wandstände, nicht gespeichert
+        self._wall_undo: list[dict[str, Wall]] = []
+        self._wall_redo: list[dict[str, Wall]] = []
 
     # --- Benachrichtigung ---
 
@@ -532,15 +544,96 @@ class Scene:
             return wall_id
 
         cleaned, problems = normalize_walls(walls, new_id)
-        new = {wall.id: wall for wall in cleaned}
+        self._replace_walls({wall.id: wall for wall in cleaned})
+        return problems
+
+    def _replace_walls(self, new: dict[str, Wall]) -> bool:
         if new == self.walls:
-            return problems
+            return False
         self.walls = new
         if new:
             self.keeps_format3 = True  # nie zurück zu Format 2 (E-064)
         self.walls_version += 1
         self._changed()
+        return True
+
+    def _new_wall_id(self) -> str:
+        while f"w{self._next_wall_number}" in self.walls:
+            self._next_wall_number += 1
+        wall_id = f"w{self._next_wall_number}"
+        self._next_wall_number += 1
+        return wall_id
+
+    def _edit_walls(self, walls: list[Wall]) -> list[str]:
+        """Eine Änderung im Wand-Editor: bereinigen, übernehmen, ein Rückgängig-Schritt."""
+        before = self.walls
+        problems = self.set_walls(walls)
+        if self.walls != before:
+            self._wall_undo.append(before)
+            del self._wall_undo[:-WALL_UNDO_STEPS]
+            self._wall_redo.clear()
         return problems
+
+    def add_wall_segments(
+        self, segments: list[tuple[float, float, float, float]], kind: str = WALL
+    ) -> list[str]:
+        """Neue Wandstücke (W1b). Endpunkte im Inneren bestehender Wände teilen diese,
+        damit ein T-Stoß einen gemeinsamen Punkt hat. Stücke der Länge null entfallen."""
+        added = [
+            Wall(self._new_wall_id(), x1, y1, x2, y2, kind)
+            for x1, y1, x2, y2 in segments
+            if math.hypot(x2 - x1, y2 - y1) > LENGTH_EPS
+        ]
+        if not added:
+            return []
+        points = [(w.x1, w.y1) for w in added] + [(w.x2, w.y2) for w in added]
+        existing = split_at_points(self.walls.values(), points, self._new_wall_id)
+        return self._edit_walls(existing + added)
+
+    def remove_wall(self, wall_id: str) -> None:
+        """Wand löschen. Eine Tür wird wieder zur Wand, die Teilung bleibt (W2, E-064)."""
+        wall = self.walls.get(wall_id)
+        if wall is None:
+            return
+        if wall.is_door:
+            rest = [
+                replace(w, kind=WALL, open=False) if w.id == wall_id else w
+                for w in self.walls.values()
+            ]
+        else:
+            rest = [w for w in self.walls.values() if w.id != wall_id]
+        self._edit_walls(rest)
+
+    def move_wall_point(self, old: tuple[float, float], new: tuple[float, float]) -> list[str]:
+        """Endpunkt verschieben, alle dort angeschlossenen Wände gehen mit (B3). Landet
+        er im Inneren einer anderen Wand, wird diese dort geteilt."""
+        moved = move_point(self.walls.values(), old, new)
+        if moved == list(self.walls.values()):
+            return []
+        return self._edit_walls(split_at_points(moved, [new], self._new_wall_id))
+
+    @property
+    def can_undo_walls(self) -> bool:
+        return bool(self._wall_undo)
+
+    @property
+    def can_redo_walls(self) -> bool:
+        return bool(self._wall_redo)
+
+    def undo_walls(self) -> bool:
+        """Letzte Wandänderung zurück (nur im Wand-Werkzeug, E-064)."""
+        if not self._wall_undo:
+            return False
+        self._wall_redo.append(self.walls)
+        self._replace_walls(self._wall_undo.pop())
+        return True
+
+    def redo_walls(self) -> bool:
+        if not self._wall_redo:
+            return False
+        self._wall_undo.append(self.walls)
+        self._replace_walls(self._wall_redo.pop())
+        return True
 
     # --- Fog ---
 

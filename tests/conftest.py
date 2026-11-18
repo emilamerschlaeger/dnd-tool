@@ -28,3 +28,19 @@ def isolated_backup_target(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("OneDrive", str(onedrive))
     monkeypatch.setattr(DmWindow, "ask_backup", lambda self: False)
     return onedrive / "dnd-tool-backup"
+
+
+@pytest.fixture(autouse=True)
+def format3_answer(monkeypatch):
+    """Frage vor der ersten Wand (E-065) ohne Dialog. Standard "Ja", Tests setzen
+    ``answers["format3"]`` auf False und lesen ``answers["asked"]``."""
+    from dnd_tool.ui_dm.window import DmWindow
+
+    answers = {"format3": True, "asked": 0}
+
+    def ask(self):
+        answers["asked"] += 1
+        return answers["format3"]
+
+    monkeypatch.setattr(DmWindow, "ask_format3", ask)
+    return answers

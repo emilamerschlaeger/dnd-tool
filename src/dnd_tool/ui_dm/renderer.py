@@ -38,6 +38,11 @@ WALL_COLOR = "#ff8000"  # kräftiges Orange (Entscheidung Emil)
 DOOR_CLOSED_COLOR = "#8b4513"  # Braun
 DOOR_OPEN_COLOR = "#30c040"  # Grün, gestrichelt
 WALL_WIDTH_PX = 3  # Bildschirmpixel, gleich dick bei jedem Zoom
+# Wand-Editor (W1b): Vorschau, Fangpunkt und Auswahl, nur im DM-Fenster
+Z_WALL_EDIT = 130
+WALL_PREVIEW_COLOR = "#ffd040"
+WALL_SELECTED_COLOR = "#30c0ff"
+SNAP_MARK_PX = 6  # Radius der Fangpunkt-Markierung in Bildschirmpixeln
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -224,6 +229,20 @@ class DmRenderer:
             self.scene.addItem(layer)
             self.wall_layers[name] = layer
         self._walls_version: int | None = None
+        # Wand-Editor: Vorschau (gestrichelt), Auswahl (dicker), Fangpunkt (Kreis)
+        self.wall_preview = self._edit_item(WALL_PREVIEW_COLOR, WALL_WIDTH_PX, Qt.PenStyle.DashLine)
+        self.wall_selection = self._edit_item(WALL_SELECTED_COLOR, WALL_WIDTH_PX + 3)
+        self.selected_wall: str | None = None
+        self.snap_mark = QGraphicsEllipseItem()
+        mark_pen = QPen(QColor(WALL_PREVIEW_COLOR), 2)
+        mark_pen.setCosmetic(True)
+        self.snap_mark.setPen(mark_pen)
+        self.snap_mark.setZValue(Z_WALL_EDIT)
+        self.snap_mark.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.snap_mark.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+        self.snap_mark.setRect(-SNAP_MARK_PX, -SNAP_MARK_PX, 2 * SNAP_MARK_PX, 2 * SNAP_MARK_PX)
+        self.snap_mark.setVisible(False)
+        self.scene.addItem(self.snap_mark)
         self.items: dict[str, DmTokenItem] = {}
         self.images = TokenImageCache()
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
@@ -283,6 +302,7 @@ class DmRenderer:
             self._draw_grid(self.model.grid)
         if self.model.walls_version != self._walls_version:
             self._draw_walls()
+            self._draw_selection()  # gelöschte oder geteilte Wand: Auswahl folgt
             self._walls_version = self.model.walls_version
 
     def _draw_walls(self) -> None:
@@ -296,6 +316,54 @@ class DmRenderer:
             paths[name].lineTo(wall.x2, wall.y2)
         for name, layer in self.wall_layers.items():
             layer.setPath(paths[name])
+
+    def _edit_item(
+        self, color: str, width: float, style: Qt.PenStyle = Qt.PenStyle.SolidLine
+    ) -> QGraphicsPathItem:
+        item = QGraphicsPathItem()
+        pen = QPen(QColor(color), width)
+        pen.setCosmetic(True)
+        pen.setStyle(style)
+        item.setPen(pen)
+        item.setZValue(Z_WALL_EDIT)
+        item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.scene.addItem(item)
+        return item
+
+    def show_wall_preview(self, segments: list[tuple[float, float, float, float]]) -> None:
+        """Gestrichelte Vorschau: Gummiband, Rechteck oder verschobene Wände."""
+        path = QPainterPath()
+        for x1, y1, x2, y2 in segments:
+            path.moveTo(x1, y1)
+            path.lineTo(x2, y2)
+        self.wall_preview.setPath(path)
+
+    def show_snap_mark(self, point: tuple[float, float] | None) -> None:
+        """Kreis am Fangpunkt (Endpunkt, Wand oder Gitter). None: ausblenden."""
+        if point is None:
+            self.snap_mark.setVisible(False)
+            return
+        self.snap_mark.setPos(*point)
+        self.snap_mark.setVisible(True)
+
+    def select_wall(self, wall_id: str | None) -> None:
+        self.selected_wall = wall_id
+        self._draw_selection()
+
+    def _draw_selection(self) -> None:
+        path = QPainterPath()
+        wall = self.model.walls.get(self.selected_wall) if self.selected_wall else None
+        if wall is None:
+            self.selected_wall = None
+        else:
+            path.moveTo(wall.x1, wall.y1)
+            path.lineTo(wall.x2, wall.y2)
+        self.wall_selection.setPath(path)
+
+    def clear_wall_edit(self) -> None:
+        self.show_wall_preview([])
+        self.show_snap_mark(None)
+        self.select_wall(None)
 
     def wall_segments(self, name: str) -> list[tuple[float, float, float, float]]:
         """Für Tests: gezeichnete Strecken einer Ebene ("walls", "doors_closed", "doors_open")."""

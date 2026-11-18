@@ -1365,3 +1365,16 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Leistung [Wahrscheinlich]: Organische Höhlen und W5 erzeugen mehr Wandstücke als 1500. Für W5 später Vereinfachung der Linienzüge
 - Wartet auf Emil: Haken am Nachtrag, Commit, Freigabe Plan Einheit 21, Prüfung in frischer Sitzung
 - Freigabe Emil im Chat (2026-11-18): Nachtrag E-068 stimmt, Commit freigegeben. Plan Einheit 21 freigegeben (W Wände zeichnen, Umschalt+W Wände auswählen). Rechteck-Räume rasten ohne Alt am Gitter ein (E-069, Nachtrag wartet auf Haken). Prüfprompt für E-068 übergeben
+
+## Aktueller Stand (2026-11-18, Einheit 21: W1b Wand-Editor)
+- Plan freigegeben von Emil im Chat (2026-11-18), Rechteck-Räume nach E-069
+- `core/walls.py`: `WallIndex` (numpy, Einrasten Endpunkt vor Wand vor frei, nie auf Türen), `split_at_points` (T-Stoß teilt die Wand), `move_point` (alle angeschlossenen Wände gehen mit)
+- `core/scene.py`: `add_wall_segments`, `remove_wall` (Tür wird wieder Wand, W2), `move_wall_point`, eigenes Rückgängig `undo_walls`/`redo_walls` (20 Schritte, nicht gespeichert). Jede Änderung läuft durch die Bereinigung aus Einheit 20
+- `ui_dm/wall_tool.py` (neu): Werkzeuge "Wände zeichnen" (W) und "Wände auswählen" (Umschalt+W). Linienzug frei, Alt rastet am Gitter. Ziehen aus dem Leeren zeichnet einen Raum, Ecken am Gitter, mit Alt frei (E-069). Klick unter 4 Bildschirmpixeln Mausweg. Doppelklick, Eingabe oder Esc beendet den Linienzug, das zweite Esc das Werkzeug. Endpunkt ziehen verschiebt, Entf löscht die gewählte Wand
+- `ui_dm/window.py`: Modi WALL_DRAW und WALL_SELECT, Strg+Z/Strg+Y und Entf je nach Modus, F, W und Umschalt+W wechseln direkt zwischen Werkzeugen. Frage vor der ersten Wand einer Szene im Format 2 (Standard Abbrechen). Hinweis nach Neu-Kalibrieren mit vorhandenen Wänden. Ohne Grid keine Wand-Werkzeuge
+- `ui_dm/renderer.py`: Vorschau (gestrichelt), Fangpunkt, Auswahl, nur in der DM-Szene
+- Tests: 785 grün, 1 übersprungen. Zwei bestehende Tests angepasst, ohne sie abzuschwächen: `test_dm_grid_is_red` schließt die neuen Pfade aus, `test_button_shortcuts_trigger_their_buttons` beendet nach jedem Kürzel auch ein Wand-Werkzeug. `conftest.py`: Format-3-Frage ohne Dialog (Standard Ja, je Test umstellbar)
+- Fehler im eigenen Test: `reveal_circle` legt keinen Fog-Schritt an, umgestellt auf den Pinselweg `paint_circles`. Zuerst hing ein Testlauf an der modalen Format-3-Frage
+- Sabotage-Gegenprobe: 15 von 17 schlagen an. Zwei unerkannt, weil die Stellen doppelt abgesichert sind: Merker für das Loslassen nach dem Doppelklick (entfernt, überflüssig) und `setInteractive(False)` im Werkzeug (zweite Sicherung wie beim Pinsel, bleibt). Neuer Test mit echtem Qt-Doppelklick
+- Wartet auf Emil: Praxischeck, Haken am Nachtrag E-069, Commit
+- Freigabe Emil im Chat (2026-11-18): Praxischeck Einheit 21 in Ordnung (Punkte 2 bis 11), Nachtrag E-069 stimmt, Commit freigegeben

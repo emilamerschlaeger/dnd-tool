@@ -16,10 +16,15 @@ from PySide6.QtGui import QKeySequence
 NORMAL = "normal"
 BRUSH = "brush"  # Fog-Pinsel (F1)
 PICK = "pick"  # Grid kalibrieren (K3)
+WALL_DRAW = "wall_draw"  # Wände zeichnen (W1b)
+WALL_SELECT = "wall_select"  # Wände auswählen (W1b)
 
-ALL_MODES = frozenset({NORMAL, BRUSH, PICK})
+WALL_MODES = frozenset({WALL_DRAW, WALL_SELECT})
+ALL_MODES = frozenset({NORMAL, BRUSH, PICK}) | WALL_MODES
 NORMAL_ONLY = frozenset({NORMAL})
 NORMAL_AND_BRUSH = frozenset({NORMAL, BRUSH})
+# Werkzeugwechsel direkt zwischen Pinsel und Wand-Werkzeugen (nicht beim Kalibrieren)
+TOOLS = NORMAL_AND_BRUSH | WALL_MODES
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +48,7 @@ class Shortcut:
 TOKEN = "Tokens"
 FOG = "Fog"
 GRID = "Grid"
+WALLS = "Wände"
 VIEW = "Ansicht"
 PLAYERS = "Spieler"
 FILE = "Datei"
@@ -57,7 +63,13 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         TOKEN,
         target="action_toggle",
     ),
-    Shortcut("delete", ("Del",), "Markierte Tokens löschen", TOKEN),
+    Shortcut(
+        "delete",
+        ("Del",),
+        "Markierte Tokens löschen (im Wand-Auswählen: gewählte Wand)",
+        TOKEN,
+        modes=NORMAL_ONLY | {WALL_SELECT},
+    ),
     Shortcut("duplicate", ("Ctrl+D",), "Markierte Tokens duplizieren (Kopie versteckt)", TOKEN),
     Shortcut("notes", ("N",), "Notiz bearbeiten (genau ein Token markiert)", TOKEN),
     Shortcut("move_left", ("Left",), "Markierte Tokens ein Feld nach links", TOKEN),
@@ -65,9 +77,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut("move_up", ("Up",), "Markierte Tokens ein Feld nach oben", TOKEN),
     Shortcut("move_down", ("Down",), "Markierte Tokens ein Feld nach unten", TOKEN),
     # Fog
-    Shortcut(
-        "brush", ("F",), "Fog-Pinsel an/aus", FOG, modes=NORMAL_AND_BRUSH, target="action_brush"
-    ),
+    Shortcut("brush", ("F",), "Fog-Pinsel an/aus", FOG, modes=TOOLS, target="action_brush"),
     Shortcut(
         "brush_smaller",
         ("[", "PgDown"),
@@ -86,8 +96,21 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         target="brush_size_button",
         extra_keys=("Ctrl+Alt+]",),  # AltGr+9 auf deutscher Tastatur
     ),
-    Shortcut("undo_fog", ("Ctrl+Z",), "Fog: Schritt zurück", FOG, modes=NORMAL_AND_BRUSH),
-    Shortcut("redo_fog", ("Ctrl+Y",), "Fog: Schritt vor", FOG, modes=NORMAL_AND_BRUSH),
+    # Im Wand-Werkzeug nehmen dieselben Tasten Wandänderungen zurück (E-064)
+    Shortcut(
+        "undo_fog",
+        ("Ctrl+Z",),
+        "Fog: Schritt zurück (im Wand-Werkzeug: Wände)",
+        FOG,
+        modes=TOOLS,
+    ),
+    Shortcut(
+        "redo_fog",
+        ("Ctrl+Y",),
+        "Fog: Schritt vor (im Wand-Werkzeug: Wände)",
+        FOG,
+        modes=TOOLS,
+    ),
     Shortcut("reveal_all", ("Ctrl+Shift+A",), "Alles aufdecken", FOG, target="action_reveal"),
     Shortcut("cover_all", ("Ctrl+Shift+V",), "Alles zudecken", FOG, target="action_cover"),
     # Grid
@@ -100,6 +123,23 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         target="action_grid_player",
     ),
     Shortcut("calibrate", ("K",), "Grid kalibrieren", GRID, target="action_grid"),
+    # Wände (W1b)
+    Shortcut(
+        "walls_draw",
+        ("W",),
+        "Wände zeichnen an/aus",
+        WALLS,
+        modes=TOOLS,
+        target="action_walls_draw",
+    ),
+    Shortcut(
+        "walls_select",
+        ("Shift+W",),
+        "Wände auswählen an/aus",
+        WALLS,
+        modes=TOOLS,
+        target="action_walls_select",
+    ),
     # Ansicht
     Shortcut(
         "dm_zoom_in",
@@ -165,7 +205,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut(
         "escape",
         ("Esc",),
-        "Pinsel oder Kalibrieren beenden",
+        "Pinsel, Kalibrieren oder Wand-Werkzeug beenden (zuerst den Linienzug)",
         GENERAL,
         modes=ALL_MODES,
         in_view=True,

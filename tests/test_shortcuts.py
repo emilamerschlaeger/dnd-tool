@@ -176,6 +176,8 @@ def test_button_shortcuts_trigger_their_buttons(app):
             press(win, K.Key_Escape)
         if win.view.brushing:
             win.stop_brush()
+        if win.view.tool is not None:  # Wand-Werkzeuge (W1b)
+            win.stop_wall_tool()
     assert app.scene.players_released  # Strg+Umschalt+Eingabe hat freigegeben
 
 

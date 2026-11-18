@@ -85,6 +85,8 @@ SCENE_NOT_SAVED = {
     "_fog_pending",
     "_stroke_open",
     "walls_version",  # Zähler nur für Neuzeichnen und Sicht
+    "_wall_undo",  # Wand-Verlauf (W1b) gilt nur bis zum Schließen
+    "_wall_redo",
 }
 
 REPLACE_ATTEMPTS = 5

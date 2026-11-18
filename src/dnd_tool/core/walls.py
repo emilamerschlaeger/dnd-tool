@@ -18,6 +18,8 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
+import numpy as np
+
 WALL = "wall"
 DOOR = "door"
 WALL_KINDS = (WALL, DOOR)
@@ -237,3 +239,161 @@ def _normalize_line(
             piece = replace(first.wall, id=wall_id, x1=p0[0], y1=p0[1], x2=p1[0], y2=p1[1])
             out.append((first.index, t0, piece))
     return out
+
+
+# --- Editor: Einrasten, Treffer, Teilen (W1b, E-068) ---
+
+# So nah an einer Strecke gilt ein Punkt als "auf der Wand" (Teilen beim T-Stoß)
+ON_WALL_EPS = 1e-6
+
+SNAP_ENDPOINT = "endpoint"
+SNAP_WALL = "wall"
+SNAP_FREE = "free"
+
+
+class WallIndex:
+    """Wände als numpy-Felder für schnelle Abfragen bei jeder Mausbewegung.
+
+    Einmal pro Wandstand bauen (``Scene.walls_version``), dann nur lesen.
+    """
+
+    def __init__(self, walls: Iterable[Wall]) -> None:
+        self.walls = list(walls)
+        count = len(self.walls)
+        self.ids = [w.id for w in self.walls]
+        self.a = np.array([(w.x1, w.y1) for w in self.walls], dtype=float).reshape(count, 2)
+        self.b = np.array([(w.x2, w.y2) for w in self.walls], dtype=float).reshape(count, 2)
+        self.is_door = np.array([w.is_door for w in self.walls], dtype=bool)
+
+    def _distances(self, x: float, y: float) -> tuple[np.ndarray, np.ndarray]:
+        """Abstand jedes Wandstücks zum Punkt und der nächste Punkt darauf."""
+        p = np.array([x, y])
+        d = self.b - self.a
+        length2 = np.einsum("ij,ij->i", d, d)
+        along = np.einsum("ij,ij->i", p - self.a, d)
+        t = np.clip(np.where(length2 > 0, along / np.maximum(length2, 1e-300), 0.0), 0.0, 1.0)
+        nearest = self.a + d * t[:, None]
+        return np.hypot(*(nearest - p).T), nearest
+
+    def nearest_endpoint(
+        self,
+        x: float,
+        y: float,
+        radius: float,
+        exclude: tuple[float, float] | None = None,
+    ) -> tuple[float, float] | None:
+        """Nächster Endpunkt innerhalb ``radius``, ohne den Punkt ``exclude``."""
+        if not self.walls:
+            return None
+        points = np.concatenate([self.a, self.b])
+        if exclude is not None:
+            keep = ~np.all(np.isclose(points, exclude, rtol=0, atol=LENGTH_EPS), axis=1)
+            points = points[keep]
+            if len(points) == 0:
+                return None
+        dist = np.hypot(points[:, 0] - x, points[:, 1] - y)
+        best = int(np.argmin(dist))
+        if dist[best] > radius:
+            return None
+        return (float(points[best, 0]), float(points[best, 1]))
+
+    def nearest_wall(
+        self,
+        x: float,
+        y: float,
+        radius: float,
+        exclude_ids: Iterable[str] = (),
+        walls_only: bool = False,
+    ) -> tuple[str, tuple[float, float]] | None:
+        """Nächstes Wandstück innerhalb ``radius`` und der nächste Punkt darauf."""
+        if not self.walls:
+            return None
+        dist, nearest = self._distances(x, y)
+        skip = set(exclude_ids)
+        mask = np.array([i not in skip for i in self.ids], dtype=bool)
+        if walls_only:
+            mask &= ~self.is_door
+        dist = np.where(mask, dist, np.inf)
+        best = int(np.argmin(dist))
+        if dist[best] > radius:
+            return None
+        return self.ids[best], (float(nearest[best, 0]), float(nearest[best, 1]))
+
+    def snap(
+        self,
+        x: float,
+        y: float,
+        radius: float,
+        exclude_point: tuple[float, float] | None = None,
+        exclude_ids: Iterable[str] = (),
+    ) -> tuple[float, float, str]:
+        """Einrasten ohne Gitter (E-068): bestehender Endpunkt vor Wand vor freiem Punkt.
+
+        Auf Türen wird nicht eingerastet, nur auf ihren Endpunkten: Türen werden
+        nicht geteilt.
+        """
+        endpoint = self.nearest_endpoint(x, y, radius, exclude_point)
+        if endpoint is not None:
+            return (*endpoint, SNAP_ENDPOINT)
+        hit = self.nearest_wall(x, y, radius, exclude_ids, walls_only=True)
+        if hit is not None:
+            return (*hit[1], SNAP_WALL)
+        return (x, y, SNAP_FREE)
+
+
+def _interior_contains(wall: Wall, x: float, y: float) -> bool:
+    """Liegt der Punkt im Inneren der Strecke (nicht an einem Endpunkt)?"""
+    dx, dy = wall.x2 - wall.x1, wall.y2 - wall.y1
+    length2 = dx * dx + dy * dy
+    if length2 <= LENGTH_EPS * LENGTH_EPS:
+        return False
+    t = ((x - wall.x1) * dx + (y - wall.y1) * dy) / length2
+    nx, ny = wall.x1 + t * dx, wall.y1 + t * dy
+    if math.hypot(x - nx, y - ny) > ON_WALL_EPS:
+        return False
+    return (
+        math.hypot(x - wall.x1, y - wall.y1) > LENGTH_EPS
+        and math.hypot(x - wall.x2, y - wall.y2) > LENGTH_EPS
+        and 0.0 < t < 1.0
+    )
+
+
+def split_at_points(
+    walls: Iterable[Wall], points: Iterable[tuple[float, float]], new_id: Callable[[], str]
+) -> list[Wall]:
+    """Teilt jede Wand (keine Tür), in deren Innerem einer der Punkte liegt.
+
+    So teilen ein T-Stoß und ein Endpunkt auf einer Wand einen gemeinsamen Punkt
+    (keine Lichtlecks). Die Reihenfolge bleibt erhalten, Teile folgen ihrer Wand.
+    """
+    result = list(walls)
+    for x, y in points:
+        next_result: list[Wall] = []
+        for wall in result:
+            if wall.is_door or not _interior_contains(wall, x, y):
+                next_result.append(wall)
+                continue
+            next_result.append(replace(wall, x2=x, y2=y))
+            next_result.append(replace(wall, id=new_id(), x1=x, y1=y))
+        result = next_result
+    return result
+
+
+def move_point(
+    walls: Iterable[Wall], old: tuple[float, float], new: tuple[float, float]
+) -> list[Wall]:
+    """Verschiebt jeden Endpunkt, der auf ``old`` liegt, nach ``new`` (alle
+    angeschlossenen Wände gehen mit, B3)."""
+    ox, oy = old
+
+    def same(x: float, y: float) -> bool:
+        return abs(x - ox) <= LENGTH_EPS and abs(y - oy) <= LENGTH_EPS
+
+    result = []
+    for wall in walls:
+        if same(wall.x1, wall.y1):
+            wall = replace(wall, x1=new[0], y1=new[1])
+        if same(wall.x2, wall.y2):
+            wall = replace(wall, x2=new[0], y2=new[1])
+        result.append(wall)
+    return result

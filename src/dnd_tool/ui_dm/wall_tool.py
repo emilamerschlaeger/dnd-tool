@@ -1,0 +1,233 @@
+"""Wand-Editor (W1b, E-068, E-069): Zeichnen und Auswählen.
+
+Die Kartenansicht gibt Mausereignisse in Kartenkoordinaten weiter, dazu, ob Alt
+gedrückt ist, und wie viele Kartenpixel ein Bildschirmpixel ist (``px``). Alle
+Änderungen laufen über die Methoden der Szene, ein Klick ist ein Rückgängig-Schritt.
+
+Einrasten:
+- Linienzug: frei, an bestehenden Endpunkten und auf bestehenden Wänden. Mit Alt
+  an Gitterecken (E-068).
+- Rechteck-Raum: Ecken an Gitterecken, mit Alt frei wie ein Linienzug (E-069).
+"""
+
+from __future__ import annotations
+
+import math
+
+from dnd_tool.core.walls import SNAP_FREE, WallIndex
+from dnd_tool.ui_dm.renderer import DmRenderer
+from dnd_tool.ui_dm.shortcuts import WALL_DRAW, WALL_SELECT
+
+# Bildschirmpixel
+SNAP_PX = 10  # Fangradius für Endpunkte und Wände
+HIT_PX = 6  # Trefferbreite beim Auswählen einer Wand
+CLICK_PX = 4  # weniger Mausweg zählt als Klick, nicht als Ziehen (wie beim Tür-Klick)
+
+DRAW_HINT = (
+    "Wände zeichnen: Klick setzt Punkte, Doppelklick oder Eingabe beendet, Ziehen zeichnet "
+    "einen Raum. Alt: Gitter (beim Raum: frei). Esc beendet."
+)
+SELECT_HINT = (
+    "Wände auswählen: Klick wählt, Entf löscht, Endpunkt ziehen verschiebt. Alt: Gitter. "
+    "Esc beendet."
+)
+
+Point = tuple[float, float]
+
+
+class WallTool:
+    """Zustand eines Wand-Werkzeugs. ``mode`` ist WALL_DRAW oder WALL_SELECT."""
+
+    def __init__(self, renderer: DmRenderer, mode: str) -> None:
+        if mode not in (WALL_DRAW, WALL_SELECT):
+            raise ValueError(f"Unbekanntes Wand-Werkzeug: {mode}")
+        self.renderer = renderer
+        self.mode = mode
+        self._index: WallIndex | None = None
+        self._index_version: int | None = None
+        self.points: list[Point] = []  # aktiver Linienzug (Zeichnen)
+        self._press: Point | None = None
+        self._dragging = False  # Mausweg über CLICK_PX seit dem Drücken
+        self._drag_point: Point | None = None  # Endpunkt, der verschoben wird (Auswählen)
+        self._drag_target: Point | None = None
+
+    @property
+    def hint(self) -> str:
+        return DRAW_HINT if self.mode == WALL_DRAW else SELECT_HINT
+
+    @property
+    def model(self):
+        return self.renderer.model
+
+    @property
+    def index(self) -> WallIndex:
+        if self._index is None or self._index_version != self.model.walls_version:
+            self._index = WallIndex(self.model.walls.values())
+            self._index_version = self.model.walls_version
+        return self._index
+
+    # --- Einrasten ---
+
+    def _grid_corner(self, x: float, y: float) -> Point:
+        grid = self.model.grid
+        if grid is None:
+            return (x, y)
+        return grid.snap(x, y, 2.0)  # gerade Größe: Kreuzungspunkt (T5)
+
+    def snap_line_point(self, x: float, y: float, alt: bool, px: float, **exclude) -> Point:
+        if alt:
+            return self._grid_corner(x, y)
+        sx, sy, _ = self.index.snap(x, y, SNAP_PX * px, **exclude)
+        return (sx, sy)
+
+    def snap_room_corner(self, x: float, y: float, alt: bool, px: float) -> Point:
+        if alt:
+            return self.snap_line_point(x, y, False, px)
+        return self._grid_corner(x, y)
+
+    def _is_snapped(self, x: float, y: float, px: float) -> bool:
+        return self.index.snap(x, y, SNAP_PX * px)[2] != SNAP_FREE
+
+    # --- Mausereignisse ---
+
+    def press(self, x: float, y: float, alt: bool, px: float) -> None:
+        self._press = (x, y)
+        self._dragging = False
+        if self.mode == WALL_SELECT:
+            self._select_press(x, y, px)
+
+    def move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+        if button and self._press is not None and not self._dragging:
+            px0, py0 = self._press
+            self._dragging = math.hypot(x - px0, y - py0) > CLICK_PX * px
+        if self.mode == WALL_DRAW:
+            self._draw_move(x, y, alt, px, button)
+        else:
+            self._select_move(x, y, alt, px, button)
+
+    def release(self, x: float, y: float, alt: bool, px: float) -> None:
+        if self._press is None:
+            return  # z. B. das Loslassen nach einem Doppelklick
+        if self.mode == WALL_DRAW:
+            self._draw_release(x, y, alt, px)
+        else:
+            self._select_release()
+        self._press = None
+        self._dragging = False
+
+    def double_click(self, x: float, y: float, alt: bool, px: float) -> None:
+        """Doppelklick beendet den Linienzug. Qt schickt danach noch ein Loslassen,
+        das ohne vorheriges Drücken nichts bewirkt."""
+        self._press = None
+        self.finish()
+
+    def finish(self) -> bool:
+        """Linienzug beenden (Eingabe, Esc, Doppelklick). True, wenn einer aktiv war."""
+        active = bool(self.points) or self._drag_point is not None
+        self.points = []
+        self._drag_point = None
+        self._drag_target = None
+        self.renderer.show_wall_preview([])
+        return active
+
+    # --- Zeichnen ---
+
+    def _draw_move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+        if self._dragging and not self.points and self._press is not None:
+            a = self.snap_room_corner(*self._press, alt, px)
+            b = self.snap_room_corner(x, y, alt, px)
+            self.renderer.show_wall_preview(_rectangle(a, b))
+            self.renderer.show_snap_mark(b)
+            return
+        point = self.snap_line_point(x, y, alt, px)
+        snapped = alt or self._is_snapped(x, y, px)
+        self.renderer.show_snap_mark(point if snapped else None)
+        if self.points:
+            lx, ly = self.points[-1]
+            self.renderer.show_wall_preview([(lx, ly, *point)])
+
+    def _draw_release(self, x: float, y: float, alt: bool, px: float) -> None:
+        if self._dragging and not self.points and self._press is not None:
+            a = self.snap_room_corner(*self._press, alt, px)
+            b = self.snap_room_corner(x, y, alt, px)
+            self.renderer.show_wall_preview([])
+            if abs(a[0] - b[0]) > 0 and abs(a[1] - b[1]) > 0:
+                self.model.add_wall_segments(_rectangle(a, b))
+            return
+        point = self.snap_line_point(x, y, alt, px)
+        if not self.points:
+            self.points = [point]
+            return
+        last = self.points[-1]
+        if point == last:
+            return
+        self.model.add_wall_segments([(*last, *point)])
+        if len(self.points) >= 2 and point == self.points[0]:
+            self.finish()  # Klick auf den Startpunkt schließt den Linienzug
+            return
+        self.points.append(point)
+        self.renderer.show_wall_preview([])
+
+    # --- Auswählen und Endpunkt verschieben ---
+
+    def _select_press(self, x: float, y: float, px: float) -> None:
+        self._drag_point = self.index.nearest_endpoint(x, y, SNAP_PX * px)
+        self._drag_target = None
+        # Am Endpunkt die dort angeschlossene Wand wählen, sonst schmale Trefferbreite
+        radius = (SNAP_PX if self._drag_point is not None else HIT_PX) * px
+        hit = self.index.nearest_wall(x, y, radius)
+        self.renderer.select_wall(hit[0] if hit else None)
+
+    def _attached(self, point: Point) -> list:
+        px, py = point
+        return [
+            w
+            for w in self.model.walls.values()
+            if (w.x1, w.y1) == (px, py) or (w.x2, w.y2) == (px, py)
+        ]
+
+    def _select_move(self, x: float, y: float, alt: bool, px: float, button: bool) -> None:
+        if not (button and self._dragging and self._drag_point is not None):
+            return
+        attached = self._attached(self._drag_point)
+        target = (
+            self._grid_corner(x, y)
+            if alt
+            else self.snap_line_point(
+                x,
+                y,
+                False,
+                px,
+                exclude_point=self._drag_point,
+                exclude_ids=[w.id for w in attached],
+            )
+        )
+        self._drag_target = target
+        preview = []
+        for w in attached:
+            a = target if (w.x1, w.y1) == self._drag_point else (w.x1, w.y1)
+            b = target if (w.x2, w.y2) == self._drag_point else (w.x2, w.y2)
+            preview.append((*a, *b))
+        self.renderer.show_wall_preview(preview)
+        self.renderer.show_snap_mark(target)
+
+    def _select_release(self) -> None:
+        if self._dragging and self._drag_point is not None and self._drag_target is not None:
+            self.model.move_wall_point(self._drag_point, self._drag_target)
+        self._drag_point = None
+        self._drag_target = None
+        self.renderer.show_wall_preview([])
+        self.renderer.show_snap_mark(None)
+
+    def delete_selected(self) -> bool:
+        wall_id = self.renderer.selected_wall
+        if wall_id is None:
+            return False
+        self.model.remove_wall(wall_id)
+        self.renderer.select_wall(None)
+        return True
+
+
+def _rectangle(a: Point, b: Point) -> list[tuple[float, float, float, float]]:
+    (x1, y1), (x2, y2) = a, b
+    return [(x1, y1, x2, y1), (x2, y1, x2, y2), (x2, y2, x1, y2), (x1, y2, x1, y1)]
