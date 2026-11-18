@@ -31,6 +31,13 @@ Z_FOG = 100
 Z_BRUSH = 200  # Pinsel-Vorschau über allem, nur im DM-Fenster
 Z_PLAYER_FRAME = 150  # Rahmen des Spieler-Ausschnitts: über Fog, unter der Vorschau
 PLAYER_FRAME_COLOR = "#30c0ff"
+# Wände und Türen (W1, W2): über dem Fog, damit der DM sie auch im Zugedeckten sieht.
+# Nur in der DM-Szene, nehmen keine Klicks an (Tokens bleiben ziehbar)
+Z_WALLS = 120
+WALL_COLOR = "#ff8000"  # kräftiges Orange (Entscheidung Emil)
+DOOR_CLOSED_COLOR = "#8b4513"  # Braun
+DOOR_OPEN_COLOR = "#30c040"  # Grün, gestrichelt
+WALL_WIDTH_PX = 3  # Bildschirmpixel, gleich dick bei jedem Zoom
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -199,6 +206,24 @@ class DmRenderer:
         self._grid.setVisible(False)
         self.scene.addItem(self._grid)
         self._drawn_grid: Grid | None = None
+        # Eine Pfad-Ebene pro Art statt eines Elements pro Wand (1500 Wände, Leistung)
+        self.wall_layers: dict[str, QGraphicsPathItem] = {}
+        for name, color, style in (
+            ("walls", WALL_COLOR, Qt.PenStyle.SolidLine),
+            ("doors_closed", DOOR_CLOSED_COLOR, Qt.PenStyle.SolidLine),
+            ("doors_open", DOOR_OPEN_COLOR, Qt.PenStyle.DashLine),
+        ):
+            layer = QGraphicsPathItem()
+            pen = QPen(QColor(color), WALL_WIDTH_PX)
+            pen.setCosmetic(True)
+            pen.setStyle(style)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            layer.setPen(pen)
+            layer.setZValue(Z_WALLS)
+            layer.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+            self.scene.addItem(layer)
+            self.wall_layers[name] = layer
+        self._walls_version: int | None = None
         self.items: dict[str, DmTokenItem] = {}
         self.images = TokenImageCache()
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
@@ -256,6 +281,27 @@ class DmRenderer:
             self._fog_version = fog.version
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
+        if self.model.walls_version != self._walls_version:
+            self._draw_walls()
+            self._walls_version = self.model.walls_version
+
+    def _draw_walls(self) -> None:
+        paths = {name: QPainterPath() for name in self.wall_layers}
+        for wall in self.model.walls.values():
+            if not wall.is_door:
+                name = "walls"
+            else:
+                name = "doors_open" if wall.open else "doors_closed"
+            paths[name].moveTo(wall.x1, wall.y1)
+            paths[name].lineTo(wall.x2, wall.y2)
+        for name, layer in self.wall_layers.items():
+            layer.setPath(paths[name])
+
+    def wall_segments(self, name: str) -> list[tuple[float, float, float, float]]:
+        """Für Tests: gezeichnete Strecken einer Ebene ("walls", "doors_closed", "doors_open")."""
+        path = self.wall_layers[name].path()
+        points = [path.elementAt(i) for i in range(path.elementCount())]
+        return [(a.x, a.y, b.x, b.y) for a, b in zip(points[0::2], points[1::2], strict=True)]
 
     def token_pixmap(self, token: Token, diameter: float) -> QPixmap | None:
         data = self.model.image_data(token)

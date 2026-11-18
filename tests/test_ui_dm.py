@@ -590,7 +590,12 @@ def test_dm_grid_is_red(shown_app, monkeypatch):
     from PySide6.QtWidgets import QGraphicsPathItem
 
     calibrate(shown_app, monkeypatch)
-    item = next(i for i in shown_app.dm_renderer.scene.items() if isinstance(i, QGraphicsPathItem))
+    walls = list(shown_app.dm_renderer.wall_layers.values())  # seit Einheit 20 auch Pfade
+    item = next(
+        i
+        for i in shown_app.dm_renderer.scene.items()
+        if isinstance(i, QGraphicsPathItem) and i not in walls
+    )
     assert item.pen().color().red() > 200 and item.pen().color().green() < 60
 
 

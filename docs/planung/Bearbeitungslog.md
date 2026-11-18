@@ -1345,3 +1345,13 @@ Alternative: Sicht pro Feld statt pro Pixel (Strahl von Feldmitte zu Feldmitte).
 - Keine fünfte große Prüfung. Einheit 20 hängt von H3 nicht ab
 - Wartet auf Emil: Haken an zwei Nachträgen, Commit, Freigabe Plan Einheit 20
 - Freigabe Emil im Chat (2026-11-18): beide Nachträge zur vierten Prüfung stimmen, Commit freigegeben. Variante C2 (Sicht von den Mitten aller bedeckten Felder, ab Größe 2) kommt als Kandidat neben Plan C in die Prüfung vor Einheit 23. Einheit 20 freigegeben, Plan folgt zur Freigabe
+
+## Aktueller Stand (2026-11-18, Einheit 20: W1a Datenmodell Wände und Türen, Format 3)
+- Plan freigegeben von Emil im Chat (2026-11-18), zwei Commits, Probe-Szene in `szenen/`, Farben Orange, Braun, Grün gestrichelt, 3 Bildschirmpixel
+- Commit A (K7, M6 aus E-065): Eine abgelehnte automatische Sicherung wird erst nach erfolgreichem Laden gelöscht. Test: Sicherung ablehnen, kaputte `scene.json` laden, Sicherung bleibt
+- Commit B: `core/walls.py` mit `Wall` und reiner Bereinigung `normalize_walls` (Länge null entfernen, Überlappungen auf einer Linie zusammenführen, Wand an Tür teilen, Tür auf Tür ablehnen, Unberührtes bleibt identisch). `Scene.walls`, `walls_version`, `keeps_format3`, `set_walls` mit Bereinigung. Format 3 nur mit Wänden oder `keeps_format3`, sonst Format 2 ohne neue Felder. Laden: Strukturfehler brechen mit Wandnummer und Hinweis auf die OneDrive-Sicherung ab, Regelverstöße werden bereinigt und gemeldet. Wand-Ebene im DM-Fenster als drei Pfade (Wände, geschlossene Türen, offene Türen), kosmetischer Stift, nimmt keine Klicks an
+- Abweichung vom Plan: Die Wand-Ebene liegt über dem Fog (Z 120). "Unter den Tokens" ging nicht, weil die Tokens im DM-Fenster unter dem Fog liegen. Tokens bleiben trotzdem ziehbar (Test)
+- Test `test_dm_grid_is_red` suchte das erste Pfad-Element und fand nun eine Wand-Ebene. Auf das Grid ausgerichtet, Prüfung gleich streng
+- Tests: 753 grün, 1 übersprungen. Sabotage-Gegenprobe: 12 von 12 Sabotagen schlagen an (eine erst im zweiten Anlauf, der erste erzeugte nur einen Syntaxfehler)
+- Probe-Szene `szenen/probe-waende`: Kopie der Cragmaw-Szene mit Rechteck-Raum, geschlossener und offener Tür, schräger Wand. Cragmaw-Szene unverändert (geprüft)
+- Wartet auf Emil: Praxischeck, Freigabe der zwei Commits

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from dnd_tool.core.grid import Grid
+from dnd_tool.core.walls import Wall, normalize_walls
 
 Listener = Callable[[], None]
 
@@ -240,6 +241,14 @@ class Scene:
         self._fog_redo: list[np.ndarray] = []
         self._fog_pending: np.ndarray | None = None
         self._stroke_open = False
+        # Wände und Türen (W1, W2): DM-Daten, nie im Snapshot. Version für den
+        # Fingerabdruck der Sicht und das Neuzeichnen (N2, E-065)
+        self.walls: dict[str, Wall] = {}
+        self.walls_version = 0
+        self._next_wall_number = 1
+        # Einmal Format 3, immer Format 3 (E-064): Eine alte Programmfassung würde
+        # beim Speichern sonst die Wände verlieren
+        self.keeps_format3 = False
 
     # --- Benachrichtigung ---
 
@@ -490,6 +499,48 @@ class Scene:
             return
         self.player_grid_visible = visible
         self._changed()
+
+    # --- Wände und Türen (W1, W2) ---
+
+    @property
+    def next_wall_number(self) -> int:
+        return self._next_wall_number
+
+    def set_next_wall_number(self, number: int) -> None:
+        """Für das Laden: IDs neuer Wände setzen nach dem gespeicherten Stand fort."""
+        if number < 1:
+            raise ValueError("Wand-Zähler muss mindestens 1 sein.")
+        self._next_wall_number = number
+
+    def set_walls(self, walls: list[Wall]) -> list[str]:
+        """Ganze Wandliste setzen, bereinigt (E-065). Rückgabe: Meldungen der Bereinigung.
+
+        Strukturfehler (doppelte ID, keine endliche Zahl, unbekannte Art) werfen
+        ValueError, die Szene bleibt dann unverändert.
+        """
+        ids = [wall.id for wall in walls]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Doppelte Wand-ID.")
+        taken = set(ids)
+
+        def new_id() -> str:
+            while f"w{self._next_wall_number}" in taken:
+                self._next_wall_number += 1
+            wall_id = f"w{self._next_wall_number}"
+            self._next_wall_number += 1
+            taken.add(wall_id)
+            return wall_id
+
+        cleaned, problems = normalize_walls(walls, new_id)
+        new = {wall.id: wall for wall in cleaned}
+        if new == self.walls:
+            return problems
+        self.walls = new
+        if new:
+            self.keeps_format3 = True  # nie zurück zu Format 2 (E-064)
+        self.walls_version += 1
+        self._changed()
+        return problems
 
     # --- Fog ---
 

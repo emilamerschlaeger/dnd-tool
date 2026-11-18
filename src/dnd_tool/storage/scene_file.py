@@ -2,10 +2,16 @@
 
 Format: JSON, UTF-8, eingerückt, für Menschen lesbar und per Git vergleichbar.
 
-Regeln (Prüfung in frischer Sitzung, M2, M4):
-- Neue optionale Felder erhöhen ``format`` nicht. Die Version steigt nur, wenn
-  ein altes Programm eine neue Datei falsch lesen würde. Alte Versionen zu lesen
-  bleibt Pflicht (``tests/data/scene_format1.json``).
+Regeln (Prüfung in frischer Sitzung, M2, M4, neu gefasst nach E-065, M8):
+- Neue optionale Felder erhöhen ``format`` nicht. Die Version steigt, wenn eine
+  alte Programmfassung die Datei falsch lesen oder beim erneuten Speichern Daten
+  verlieren würde. Alte Versionen zu lesen bleibt Pflicht
+  (``tests/data/scene_format1.json``).
+- Format 3 (Wände und Türen, W1, W2) wird nur geschrieben, wenn die Szene Wände
+  hat oder schon einmal hatte (``keeps_format3``, E-064). Sonst bleibt es bei
+  Format 2, damit der Stand ``m1b`` die Datei öffnet (E-063).
+- Wandliste beim Laden (E-065): Strukturfehler brechen ab, Regelverstöße
+  (Länge null, Überlappung) werden bereinigt und als Warnung gemeldet.
 - Pfade werden mit ``/`` gespeichert, relativ zum Basisordner, wenn die Datei
   darin liegt, sonst absolut.
 - Nach außen gibt es nur ``ValueError`` mit verständlicher Meldung.
@@ -35,9 +41,11 @@ from dnd_tool.core.scene import (
     Token,
     normalize_notes,
 )
+from dnd_tool.core.walls import DOOR, Wall, check_wall
 
-FORMAT_VERSION = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lädt weiter.
-READABLE_VERSIONS = {1, 2}
+FORMAT_VERSION = 3  # 3: Wände und Türen (W1, W2). Höchste geschriebene Version
+FORMAT_WITHOUT_WALLS = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lädt weiter.
+READABLE_VERSIONS = {1, 2, 3}
 FOG_ENCODING = "bits+zlib+base64"
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 
@@ -62,6 +70,9 @@ SCENE_SAVED = {
     "grid",
     "player_grid_visible",
     "_next_token_number",
+    "walls",  # Format 3
+    "_next_wall_number",  # Format 3
+    "keeps_format3",  # als Formatversion 3 gespeichert
 }
 SCENE_NOT_SAVED = {
     "_listeners",
@@ -73,6 +84,7 @@ SCENE_NOT_SAVED = {
     "_fog_redo",
     "_fog_pending",
     "_stroke_open",
+    "walls_version",  # Zähler nur für Neuzeichnen und Sicht
 }
 
 REPLACE_ATTEMPTS = 5
@@ -163,8 +175,8 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
     except OSError:
         map_size = None
     grid = scene.grid
-    return {
-        "format": FORMAT_VERSION,
+    data: dict[str, Any] = {
+        "format": FORMAT_VERSION if scene.keeps_format3 else FORMAT_WITHOUT_WALLS,
         "map": {
             "path": map_reference(map_path, base_dir),
             "width": scene.map_width,
@@ -182,6 +194,57 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         ],
         "next_token_number": scene.next_token_number,
     }
+    if scene.keeps_format3:
+        data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
+        data["next_wall_number"] = scene.next_wall_number
+    return data
+
+
+def _wall_to_dict(wall: Wall) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": wall.id,
+        "x1": wall.x1,
+        "y1": wall.y1,
+        "x2": wall.x2,
+        "y2": wall.y2,
+        "kind": wall.kind,
+    }
+    if wall.is_door:
+        data["open"] = wall.open
+    return data
+
+
+def _walls_from_list(items: list[Any]) -> list[Wall]:
+    """Strukturprüfung der Wandliste (E-065). Jeder Fehler nennt die Wandnummer."""
+    walls: list[Wall] = []
+    for index, item in enumerate(items):
+        where = f"walls[{index}]."
+        try:
+            if not isinstance(item, dict):
+                raise ValueError("kein Eintrag mit Feldern")
+            kind = _require(item, "kind", str, where)
+            is_door = kind == DOOR
+            wall = Wall(
+                id=_require(item, "id", str, where),
+                x1=_require(item, "x1", NUMBER, where),
+                y1=_require(item, "y1", NUMBER, where),
+                x2=_require(item, "x2", NUMBER, where),
+                y2=_require(item, "y2", NUMBER, where),
+                kind=kind,
+                open=_require(item, "open", bool, where) if is_door else False,
+            )
+            if not is_door and "open" in item:
+                raise ValueError(f"Feld {where}open gibt es nur bei Türen")
+            check_wall(wall)
+        except ValueError as error:
+            reason = str(error).rstrip(".")
+            raise ValueError(
+                f"Wandliste beschädigt bei Wand Nr. {index + 1}: {reason}. Die Szene wurde nicht "
+                "geladen, die Datei ist unverändert. Eine ältere Fassung liegt in der "
+                "OneDrive-Sicherung."
+            ) from error
+        walls.append(wall)
+    return walls
 
 
 def _token_to_dict(t: Token, base_dir: Path) -> dict[str, Any]:
@@ -337,6 +400,20 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         if "image" in token_data:
             _load_token_image(scene, token_id, token_data["image"], where, base_dir, warnings)
     scene.set_next_token_number(_require(data, "next_token_number", int, ""))
+
+    if version >= FORMAT_VERSION:
+        walls = _walls_from_list(_require(data, "walls", list, ""))
+        scene.set_next_wall_number(_require(data, "next_wall_number", int, ""))
+        try:
+            problems = scene.set_walls(walls)
+        except ValueError as error:  # z. B. doppelte ID
+            reason = str(error).rstrip(".")
+            raise ValueError(
+                f"Wandliste beschädigt: {reason}. Die Szene wurde nicht geladen, die Datei "
+                "ist unverändert. Eine ältere Fassung liegt in der OneDrive-Sicherung."
+            ) from error
+        warnings.extend(f"Wandliste bereinigt: {problem}" for problem in problems)
+        scene.keeps_format3 = True
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
