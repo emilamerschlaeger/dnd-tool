@@ -1480,3 +1480,18 @@ Plan Einheit 23, überarbeitet (ersetzt die genannten Teile von "Plan Einheit 23
 - Weiter in Einheit 23: Schritt 2 (Rastern, Fußabdruck, Vereinigung, Token-Regel) und Schritt 3 (Tests, Sabotage). Anzeige der Stückzahl als eigener kleiner Commit (W1)
 - Wartet auf Emil: Haken am Nachtrag, Commit
 - Freigabe Emil im Chat (2026-11-22): Nachtrag E-074 stimmt, Commit freigegeben, Einheit 23 fertig bauen freigegeben
+
+## Aktueller Stand (2026-11-22, Einheit 23: F2a Sicht ohne Oberfläche, fertig)
+- `vision/segments.py`: Vorbereitung nach Form der Wände (Verbindungsstücke für jeden Endpunkt bis 1 px, auch zum Kartenrand, sperrt wenn eine der beiden Strecken sperrt; Schnittpunkte aller Strecken; Kennzeichen Kartenrand). Türzustand nur über `blocking`
+- `vision/polygon.py`: Strahlprüfung in voller Genauigkeit, Toleranz 1e-9, Nebenstrahlen 1e-5 rad, Mittelstrahl auf jedes Ziel
+- `vision/raster.py`: Zeilenfüllung, jede Kante nur in ihren eigenen Zeilen (vorher Zeilen mal alle Kanten, bis 34 ms je Figur), Punkte bis 0,5 px an einer Wand nicht sichtbar
+- `vision/footprint.py`: eine Funktion für Fußabdruck, Teile (Vierer-Nachbarschaft), Standort, Ursprung, Status mit Vorrang, Token-Regel
+- `vision/party.py`: `VisionCache` pro Szene, Zwischenspeicher pro Figur, Vorbereitung nur bei Formänderung, Türklick rechnet alle Figuren neu, Masken schreibgeschützt
+- `core/walls.py`: `open_ends` kennt den Kartenrand (E-073), DM-Renderer übergibt die Kartengröße
+- Leistung (1000 Stücke, Town Square, 4 Figuren, drei Läufe): Vorbereitung 221 bis 268 ms (Grenze 300), alle Figuren 206 bis 223 ms (250), eine Figur 52 bis 53 ms (120)
+- Tests: 115 in `tests/test_vision.py` (Leck-Sammlung mit den Pflichtfällen aus E-073, Referenzvergleich auf 25 Zufallsszenen, unabhängig: 20 geschlossene Zufallsräume mit Spalten unter 1 px, Monotonie, Drehung um 90°, Fußabdruck, Token-Regel, Zwischenspeicher, Leistung). Gesamt 938 grün, 1 übersprungen
+- Eigene Fehler unterwegs: zwei Testfälle falsch gerechnet (L-Ecke, "größerer Teil" mit gerader Wand durch die Mitte), Standort im Test vor der Vorbereitung abgefragt, Figuren mit 1 px Durchmesser ohne Maskenpunkt im Fußabdruck. Alle Tests korrigiert, der Code blieb dafür unverändert
+- Sabotage-Gegenprobe: zuerst 16 von 20, vier ohne gezielten Test (Mittelstrahl, 2 px Abstand des Ursprungs, Token-Regel bei halbiert, Kartenrand im Fußabdruck). Vier Tests ergänzt, danach 20 von 20
+- Zahl der Wandstücke (E-074, eigener Commit): Statuszeile im Wand-Werkzeug zeigt die Zahl, ab mehr als 1000 eine Warnung. Gegenprobe 3 von 3
+- Wartet auf Emil: Freigabe der zwei Commits. Kein Praxischeck möglich, Einheit 23 hat keine Oberfläche (die Zahl der Wandstücke ist im Werkzeug sichtbar)- Rückfragen Emil im Chat (2026-11-22): Es wird nur die Sicht der bewegten Figur neu gerechnet (so gebaut, Test vorhanden), alle nur bei Tür, Wand oder Laden. Merkposten: bei einer Tür nur die Figuren neu rechnen, die sie sehen können. Spielerfigur umschalten über das Rechtsklick-Menü reicht, kein Kürzel (Antwort Emil)
+- Freigabe Emil im Chat (2026-11-22): Praxischeck Zahl der Wandstücke in Ordnung, beide Commits freigegeben

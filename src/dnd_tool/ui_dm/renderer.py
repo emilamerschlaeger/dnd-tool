@@ -337,7 +337,8 @@ class DmRenderer:
         if self._open_ends_version == self.model.walls_version:
             return
         self._open_ends_version = self.model.walls_version
-        self.open_end_points = open_ends(self.model.walls.values())
+        model = self.model
+        self.open_end_points = open_ends(model.walls.values(), model.map_width, model.map_height)
         path = QPainterPath()
         for x, y in self.open_end_points:
             path.moveTo(x, y)

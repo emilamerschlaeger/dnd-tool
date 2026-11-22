@@ -436,12 +436,14 @@ def split_at_points(
     return result
 
 
-def open_ends(walls: Iterable[Wall]) -> list[tuple[float, float]]:
+def open_ends(
+    walls: Iterable[Wall], width: float | None = None, height: float | None = None
+) -> list[tuple[float, float]]:
     """Endpunkte, an denen keine andere Wand oder Tür ansetzt (E-071).
 
     Verbunden ist ein Endpunkt, den eine zweite Strecke teilt, oder der höchstens
     GAP_CLOSE von einer anderen Strecke entfernt liegt (T-Stoß, winziger Spalt, den
-    die Sicht ohnehin schließt).
+    die Sicht ohnehin schließt). Mit Kartengröße zählt auch der Kartenrand (E-073).
     """
     walls = list(walls)
     if not walls:
@@ -460,6 +462,10 @@ def open_ends(walls: Iterable[Wall]) -> list[tuple[float, float]]:
         for point in ((w.x1, w.y1), (w.x2, w.y2)):
             if count[key(*point)] > 1:
                 continue
+            if width is not None and height is not None:
+                x, y = point
+                if min(x, y, width - x, height - y) <= GAP_CLOSE:
+                    continue  # am Kartenrand: die Sicht schließt den Spalt
             dist, _ = index._distances(*point)
             dist[position] = np.inf  # die eigene Wand zählt nicht
             if float(dist.min()) > GAP_CLOSE:
