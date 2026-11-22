@@ -22,9 +22,21 @@ from functools import lru_cache
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QBitmap,
+    QBrush,
+    QColor,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRegion,
+    QTransform,
+)
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
+    QGraphicsItem,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
@@ -36,6 +48,7 @@ from dnd_tool.ui_player.display import PlayerDisplay
 
 Z_MAP = 0
 Z_TOKENS = 10
+Z_PLAYERS = 20  # Spielerfiguren über den zugeschnittenen Tokens (F8)
 Z_FOG = 100
 
 TILE_SIZE = 512  # Kartenpixel pro Kachel (Prüfung M4), Vielfaches von MASK_SCALE
@@ -132,6 +145,49 @@ class PlayerTokenItem(QGraphicsEllipseItem):
         self.setPos(token.x, token.y)
 
 
+class TokenClipLayer(QGraphicsItem):
+    """Ebene für Tokens außer Spielerfiguren (F8): schneidet sie auf den aktuell gesehenen
+    Bereich zu (Stufe 2). Zeichnet selbst nichts, nimmt keine Klicks an."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setZValue(Z_TOKENS)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self._path = QPainterPath()
+
+    def set_region(self, path: QPainterPath) -> None:
+        self.prepareGeometryChange()
+        self._path = path
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt-Name)
+        return self._path.boundingRect()
+
+    def shape(self) -> QPainterPath:
+        return self._path
+
+    def paint(self, painter, option, widget=None) -> None:
+        pass
+
+
+def seen_region(levels: np.ndarray, scale: int) -> QPainterPath:
+    """Bereich der Stufe 2 als Pfad in Kartenpixeln (F8)."""
+    seen = levels == 2
+    if not seen.any():
+        return QPainterPath()
+    h, w = seen.shape
+    # 1 Bit pro Punkt: gesetzte Bits sind der gesehene Bereich
+    packed = np.packbits(seen, axis=1)  # höchstes Bit zuerst, wie Format_Mono
+    image = QImage(packed.tobytes(), w, h, packed.shape[1], QImage.Format.Format_Mono).copy()
+    # QBitmap: schwarz (color1) gehört zur Region. Bit 1 = gesehen = schwarz
+    image.setColorTable([0xFFFFFFFF, 0xFF000000])
+    region = QRegion(QBitmap.fromImage(image))
+    path = QPainterPath()
+    path.addRegion(region)
+    return QTransform.fromScale(scale, scale).map(path)
+
+
 class FogItem(QGraphicsRectItem):
     """Undurchsichtige Fog-Fläche für vollständig zugedeckt oder gesperrt (E-040, E-042),
     in der Fog-Farbe (E-054)."""
@@ -186,6 +242,10 @@ class PlayerRenderer:
                 self.scene.addItem(tile)
                 self._tiles[(tx, ty)] = tile
         self.items: dict[str, PlayerTokenItem] = {}
+        # F8: Tokens außer Spielerfiguren nur im aktuell gesehenen Bereich
+        self.clip_layer = TokenClipLayer()
+        self.scene.addItem(self.clip_layer)
+        self._clip_levels: bytes | None = None
         self.images = TokenImageCache()  # nur Bilder aus Snapshots (E-048)
         # Stand, mit dem die Kacheln zuletzt berechnet wurden (nicht nur die Version, M2)
         self._rendered_mask: np.ndarray | None = None
@@ -250,6 +310,12 @@ class PlayerRenderer:
                 self.items[token_id] = item
             else:
                 item.update_from(token, scale)
+            # F8: Spielerfiguren ganz und über der Zuschnitt-Ebene, alle anderen darin
+            parent = None if token.player else self.clip_layer
+            if item.parentItem() is not parent:
+                item.setParentItem(parent)
+            item.setZValue(Z_PLAYERS if token.player else Z_TOKENS)
+        self._update_clip(snapshot)
         # Bilder von Tokens, die nicht mehr im Snapshot stehen, sofort vergessen
         self.images.keep_only({t.image_id for t in snapshot.tokens if t.image_id})
 
@@ -279,6 +345,21 @@ class PlayerRenderer:
             self._rendered_grid = snapshot.grid
             self._rendered_state = self._display.tile_state
         self._set_covered(False)
+
+    def _update_clip(self, snapshot: PlayerSnapshot) -> None:
+        """Zuschnitt der Token-Ebene auf Stufe 2, nur neu bei geänderten Stufen (F8).
+        Ohne Stufen: leerer Bereich, nichts zu sehen. Ganz zugedeckt heißt alle Stufen 0,
+        also ebenfalls leer."""
+        fog = snapshot.fog
+        levels = fog.levels
+        if levels == self._clip_levels:
+            return
+        self._clip_levels = levels
+        if not levels or len(levels) != fog.mask_width * fog.mask_height:
+            self.clip_layer.set_region(QPainterPath())
+            return
+        array = np.frombuffer(levels, dtype=np.uint8).reshape(fog.mask_height, fog.mask_width)
+        self.clip_layer.set_region(seen_region(array, fog.mask_scale))
 
     def _dirty_tiles(
         self, mask: np.ndarray, grid: PlayerGrid | None, scale: int

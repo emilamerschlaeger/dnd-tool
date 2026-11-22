@@ -11,7 +11,9 @@ import dataclasses
 import dnd_tool.core.player_snapshot as ps
 
 ALLOWED_FIELDS = {
-    "PlayerToken": {"id", "x", "y", "color", "diameter", "image", "image_id"},
+    # F8 (Entscheidung Emil, 2026-11-23): "player" kennzeichnet Spielerfiguren. Geprüft: nur
+    # ja/nein an Tokens, die die Spieler ohnehin sehen, ihre eigenen Figuren sind kein DM-Wissen
+    "PlayerToken": {"id", "x", "y", "color", "diameter", "image", "image_id", "player"},
     "PlayerFog": {
         "version",
         "all_covered",

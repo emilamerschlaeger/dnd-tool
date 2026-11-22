@@ -383,3 +383,11 @@ Anlass: Praxischeck 25a, Wunsch Emil im Chat: Tokens erschienen, sobald ein mini
 - Für die Sicht der Spielerfiguren bleiben Standort, Ursprung und "halbiert" unverändert (E-071 bis E-073).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-23): F8 Tokens am Fog-Rand abschneiden
+Anlass: Wunsch Emil im Chat. Neues Feature, Entscheidungen Emil im Chat.
+- F8: Im Spielerfenster ist von einem Token (keine Spielerfigur) nur der Teil zu sehen, der im aktuell gesehenen Bereich liegt (Stufe 2). Im nur Erkundeten und im Fog ist es abgeschnitten. Mit dem Pinsel gilt dasselbe für den aufgedeckten Bereich. Welche Tokens die Spieler sehen, bleibt unverändert (Mittelpunkt-Regel, Halbe-Felder-Regel E-078).
+- Spielerfiguren sind immer ganz und hell zu sehen, auch im Erkundeten und im Fog. Dafür trägt jedes Token im Snapshot das Kennzeichen "Spielerfigur" (ja/nein).
+- Akzeptanz: Ein Monster halb im Fog zeigt nur den hellen Teil. Eine Spielerfigur im Fog ist ganz zu sehen. Positionen, Größe, Einrasten und Grid bleiben unverändert.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)

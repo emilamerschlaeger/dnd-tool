@@ -29,6 +29,9 @@ class PlayerToken:
     # T1 (E-048): Bilddaten als unveränderliche bytes und ihre Prüfsumme. Nie der Pfad.
     image: bytes | None = None
     image_id: str | None = None
+    # F8 (Entscheidung Emil, 2026-11-23): Spielerfigur, immer ganz zeigen. Andere Tokens
+    # schneidet das Spielerfenster auf den aktuell gesehenen Bereich zu.
+    player: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +118,7 @@ def project(scene: Scene) -> PlayerSnapshot:
             diameter=float(scene.token_diameter(t)),
             image=scene.image_data(t),
             image_id=t.image_sha256 if scene.image_data(t) is not None else None,
+            player=bool(t.gives_vision),
         )
         for t in sorted(scene.tokens.values(), key=lambda t: t.id)
         if shown(t)

@@ -1580,3 +1580,11 @@ Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, 
 - Ablegen bis Spielerbild bei 1000 Wandstücken 158 ms
 - Wartet auf Emil: Haken am Nachtrag, Praxischeck, Commit
 - Freigabe Emil im Chat (2026-11-23): Nachtrag E-078 stimmt, Commit freigegeben. Neuer Vorschlag F8 (Tokens am Fog-Rand abschneiden) freigegeben mit: Spielerfiguren immer ganz und hell, Monster nur im aktuell gesehenen Bereich, im nur Erkundeten verschwinden sie. Reihenfolge E-078, F8, 25b, 25c
+
+## Aktueller Stand (2026-11-23, F8: Tokens am Fog-Rand abschneiden)
+- Entscheidungen Emil im Chat (2026-11-23): F8 bauen, Spielerfiguren immer ganz und hell, Monster nur im aktuell gesehenen Bereich (im nur Erkundeten verschwinden sie), Spielerfiguren bekommen ein Kennzeichen im Snapshot, kurze Prüfung in frischer Sitzung nach dem Bau
+- `core/player_snapshot.py`: Feld `player` am Token (nur Spielerfiguren), Whitelist-Test bewusst erweitert
+- `ui_player/renderer.py`: `TokenClipLayer` schneidet alle Tokens außer Spielerfiguren auf Stufe 2 zu (Pfad aus `levels`, nur neu bei geänderten Stufen), Spielerfiguren außerhalb und darüber. Bestandslisten der Spieler-Szene in zwei Tests um die Ebene ergänzt
+- Tests: `tests/test_token_clip.py` (7, mit gerenderten Pixeln). Gesamt 996 grün. Sabotage 6 von 7, die siebte traf eine überflüssige Bedingung (zugedeckt heißt alle Stufen 0), entfernt
+- Ablegen bis Spielerbild weiter 158 ms
+- Wartet auf Emil: Nachtrag F8, Praxischeck, Commit, Prüfung in frischer Sitzung- Praxischeck Emil (2026-11-23): 1 und 2 in Ordnung, 3 und 4 nicht testbar (keine Möglichkeit gefunden, ein Token als Spielerfigur festzulegen, Rückfrage folgt, Menüeintrag und Tests vorhanden), 5 Kante stört nicht, als Quality of Life festhalten (E-079 Vorschlag). Nachtrag F8 stimmt, Commit freigegeben
