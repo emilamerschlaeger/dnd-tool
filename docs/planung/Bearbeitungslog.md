@@ -1571,3 +1571,12 @@ Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, 
 - Bekannte Lücken bis 25b: Strg+Z nach einer Erkundung kann Gedächtnis seit dem Strich zurücknehmen (E-065, M1). Ein Doppelklick auf eine Tür schreibt Gedächtnis (N5). Schalter wird noch nicht gespeichert, nach dem Laden aus
 - Wartet auf Emil: Praxischeck, Commit
 - Freigabe Emil im Chat (2026-11-22): Praxischeck 25a Punkte 1 bis 10 in Ordnung, Commit freigegeben. Rückmeldung: Tokens erscheinen, sobald ein minimaler Teil ihres Felds sichtbar ist, gewünscht ist die Halbe-Felder-Regel (Rückfrage folgt)
+
+## Aktueller Stand (2026-11-22, Halbe-Felder-Regel für Tokens, E-078)
+- Entscheidungen Emil im Chat (2026-11-22): mindestens die Hälfte, ersetzt die Standort-Regel für Tokens, bauen freigegeben
+- `vision/footprint.py`: `field_points` (Feld ohne Wandpunkte und Punkte außerhalb der Karte), `token_visible` zählt den sichtbaren Anteil (`VISIBLE_SHARE` = 0,5, mindestens). `vision/party.py`: Speicher hält die Punkte des Felds, geleert bei Tür- und Wandänderung
+- Zwei alte Tests der Standort-Regel bewusst auf die neue Regel umgestellt, neu: Schwellen 40, 50, 60 Prozent, leeres Feld, Wandpunkte, ungerade Kartenbreite, Speicher nach Türwechsel
+- Sabotage-Gegenprobe: zuerst 5 von 7 (Testkarte mit Breite Vielfaches von 4, Tür nie auf einer Mittenlinie), zwei Tests ergänzt, danach 7 von 7. Gesamt 989 grün
+- Ablegen bis Spielerbild bei 1000 Wandstücken 158 ms
+- Wartet auf Emil: Haken am Nachtrag, Praxischeck, Commit
+- Freigabe Emil im Chat (2026-11-23): Nachtrag E-078 stimmt, Commit freigegeben. Neuer Vorschlag F8 (Tokens am Fog-Rand abschneiden) freigegeben mit: Spielerfiguren immer ganz und hell, Monster nur im aktuell gesehenen Bereich, im nur Erkundeten verschwinden sie. Reihenfolge E-078, F8, 25b, 25c

@@ -235,9 +235,35 @@ def _label_parts(free, centers_x, centers_y, a, b, labels) -> None:
         current += 1
 
 
-def token_visible(placement: Placement, vision: np.ndarray) -> bool:
-    """Token-Regel (E-071, E-072): sichtbar, wenn der Standort-Teil einen sichtbaren Punkt
-    hat. Halbiert, ohne Ursprung, versteckt oder außerhalb: nicht sichtbar."""
-    if placement.status != SEES or placement.part is None:
+def field_points(
+    cx: float, cy: float, diameter: float, near: np.ndarray, width: int, height: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Punkte des Felds eines Tokens (E-078): Quadrat in Token-Größe um die Mitte,
+    halboffen, nach Punktmitten, nur in der Karte und nicht auf einer Wand."""
+    s = MASK_SCALE
+    rows, cols = mask_shape(width, height)
+    half = diameter / 2
+    c0 = max(0, math.ceil((cx - half) / s - 0.5))
+    c1 = min(cols, math.ceil((cx + half) / s - 0.5))
+    r0 = max(0, math.ceil((cy - half) / s - 0.5))
+    r1 = min(rows, math.ceil((cy + half) / s - 0.5))
+    if c0 >= c1 or r0 >= r1:
+        return np.zeros(0, dtype=int), np.zeros(0, dtype=int)
+    grid_r, grid_c = np.mgrid[r0:r1, c0:c1]
+    keep = ~near[r0:r1, c0:c1]
+    keep &= ((grid_c + 0.5) * s < width) & ((grid_r + 0.5) * s < height)
+    return grid_r[keep], grid_c[keep]
+
+
+# Halbe-Felder-Regel (E-078): mindestens so viel des Felds muss sichtbar sein
+VISIBLE_SHARE = 0.5
+
+
+def token_visible(points: tuple[np.ndarray, np.ndarray], vision: np.ndarray) -> bool:
+    """Token-Regel (E-078, ersetzt die Standort-Regel aus E-071 und E-072): sichtbar, wenn
+    mindestens die Hälfte der Punkte seines Felds in der aktuellen Sicht liegt. Ein Feld
+    ohne Punkte ist nicht sichtbar."""
+    rows, cols = points
+    if len(rows) == 0:
         return False
-    return bool(vision[placement.part[:, 0], placement.part[:, 1]].any())
+    return int(vision[rows, cols].sum()) >= VISIBLE_SHARE * len(rows)

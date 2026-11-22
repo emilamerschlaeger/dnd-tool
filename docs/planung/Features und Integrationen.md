@@ -375,3 +375,11 @@ Anlass: Stopp-Punkt in Einheit 23 (Messung über der Grenze), Entscheidung Emil 
 - Merkposten vor W5: schnellere Strahlprüfung, etwa ein Winkel-Sweep, der pro Richtung nur die vorderste Wand betrachtet (Hinweis Emil: Wände hinter einem Treffer spielen keine Rolle). Erst dann mehr als 1000 Stücke.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-22)
+
+## Nachtrag (Claude, 2026-11-22): Halbe-Felder-Regel für Tokens
+Anlass: Praxischeck 25a, Wunsch Emil im Chat: Tokens erschienen, sobald ein minimaler Teil ihres Felds sichtbar war. Entscheidung Emil im Chat (E-078). Ersetzt die Token-Regel der Nachträge zu E-071 und E-072.
+- F3, F4 (Änderung): Bei eingeschalteter Sicht ist ein Token (keine Spielerfigur) für die Spieler sichtbar, wenn mindestens die Hälfte seines Felds in der aktuellen Sicht liegt. Feld: Quadrat in Token-Größe um die Mitte, gezählt werden nur Punkte in der Karte und nicht auf einer Wand. Spielerfiguren bleiben ungefiltert, bei ausgeschalteter Sicht gilt die Mittelpunkt-Regel.
+- Folgen (bewusst): Ein Monster mit mehr als der Hälfte seines Felds auf der sichtbaren Seite einer dünnen Wand oder Tür ist sichtbar, auch wenn seine Mitte dahinter liegt. Große Tokens, die nur zu einem kleineren Teil in die Sicht ragen, bleiben unsichtbar. Ein Monster, das nur mit einer Ecke um eine Ecke lugt, sehen die Spieler nicht.
+- Für die Sicht der Spielerfiguren bleiben Standort, Ursprung und "halbiert" unverändert (E-071 bis E-073).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
