@@ -1512,3 +1512,48 @@ Plan Einheit 23, überarbeitet (ersetzt die genannten Teile von "Plan Einheit 23
 - Praxischeck Emil (2026-11-22), erster Durchlauf: 1 Sicht erst nach "Für Spieler sichtbar" (Regel E-063, aber ohne Hinweis), 2 bis 5 ja, 6 V ohne Wirkung, 7 Hinweis ja, danach keine Sicht mehr, 8 bis 11 nicht getestet. Nachstellen bei Claude: 6 und 7 nicht reproduzierbar. Zweiter Durchlauf Emil: V schaltet aus und ein, Knopf ebenso, nach dem Wegziehen von der Wand kommt die Sicht zurück. Vermutung Claude: Im ersten Durchlauf war die Vorschau noch ausgeschaltet
 - Entscheidung Emil im Chat (2026-11-22), Variante a: versteckte Spielerfigur liefert weiter keine Sicht (E-063), die Statuszeile meldet "Spielerfigur versteckt: keine Sicht, erst für Spieler sichtbar machen". Umgesetzt mit Test, Gegenprobe schlägt an. 955 grün
 - Wartet auf Emil: Punkte 8 bis 11 des Praxischecks, Commit- Freigabe Emil im Chat (2026-11-22): Praxischeck Punkte 0 und 8 bis 11 in Ordnung (Hinweis versteckt, Monster ohne Sicht, Kopie ohne Markierung, Spielerfenster unverändert, Speichern und Laden). Commit freigegeben
+- Git-Tag `phase2-vor-session1` auf `19425f7` gesetzt (Freigabe Emil im Chat, 2026-11-22)
+
+## Aktueller Stand (2026-11-22, Weiterbauen bis Session 1 und Plan 25a)
+- Entscheidung Emil im Chat (2026-11-22): weiterbauen mit allem, was ansteht, Spielstand ist `phase2-vor-session1`, große Testsession am Beamer im Januar gibt neuere Stände frei. E-076
+- Hinweis Claude: Szenen wandern nur vorwärts. Session-1-Szene im Spielstand vorbereiten und als Kopie sichern, neue Felder möglichst optional ohne neue Formatversion
+
+### Plan 25a (F2, F3, F4): Sicht für die Spieler
+Status: Vorschlag Claude, wartet auf Freigabe Emil, danach Prüfung in frischer Sitzung (berührt die Whitelist, E-039).
+Grundlage: E-062 bis E-076, Nachträge zu Phase 2.
+
+Ziel: Bei eingeschalteter automatischer Sicht sehen die Spieler drei Stufen: unbekannt (Fog-Farbe), erkundet (Karte abgedunkelt, ohne fremde Tokens), sichtbar (Karte normal mit Tokens nach der Token-Regel). Ohne den Schalter bleibt alles wie heute.
+
+Kern (`core`, ohne Qt, ohne `vision`):
+- `Scene.auto_vision` (Standard aus), `set_auto_vision`. Ausschalten sperrt das Spielerbild bis "Szene zeigen" (E-064). Einschalten hebt die Sperre nicht auf (E-067)
+- Gedächtnis = die Maske "bekannt" (Fog-Maske, E-063). Eine Methode schreibt die aktuelle Sicht hinein, nur wenn die Sicht an und die Szene freigegeben ist (E-067). Ereignisse: Ablegen einer Spielerfigur (Ende einer Bewegung, wenn sich die Sicht ändert), Tür umschalten, Sicht einschalten, "Szene zeigen". Wände, Grid, Laden schreiben nicht. Die Verzögerung der Tür kommt in 25b, in 25a wirkt die Tür sofort
+- Reihenfolge in `_notify`: Sicht neu, dann bei einem Ereignis Gedächtnis schreiben, dann Listener (E-065, M9)
+- Snapshot: neues Feld `levels` (Werte 0, 1, 2) neben `mask`, Regel `mask = levels > 0` (E-065, M4). Sicht aus: 2 für alles Bekannte, 0 sonst (wie heute hell). Sicht an: 2 in der aktuellen Sicht, 1 im Gedächtnis außerhalb der Sicht, 0 sonst. Nicht freigegeben: überall 0. Der Whitelist-Test ändert sich bewusst um dieses eine Feld
+- Tokens im Snapshot bei eingeschalteter Sicht: Spielerfiguren werden nicht gefiltert (nur versteckte fehlen, E-064), andere Tokens nur, wenn ihr Standort-Teil sichtbar ist (Token-Regel, E-071, E-072). Bei ausgeschalteter Sicht wie heute (Mittelpunkt, E-040)
+- Token-Regel über eine zweite Rechenfunktion vom Startpunkt (wie E-075): liefert die Menge sichtbarer Token-IDs, Zwischenspeicher pro Token (Position, Durchmesser, Sicht). `core` importiert `vision` weiter nicht
+
+Spielerfenster (`ui_player`):
+- Kacheln mit drei Stufen: 0 Fog-Farbe deckend (E-040, E-054), 1 Karte abgedunkelt, 2 Karte normal. Kachelvergleich über `levels`
+- Abdunklung "erkundet" als neuer Wert im Anzeige-Profil (Standard 50 %, Bereich 20 bis 80 %), im Anzeige-Dialog einstellbar, Vorschau sofort (B3)
+
+DM-Fenster (`ui_dm`):
+- Schalter "Automatische Sicht" in der Werkzeugleiste mit Kürzel nach E-052 (zeigt den Spielern etwas: nur mit Strg+Umschalt). Beim Ausschalten Frage mit dem Hinweis aus E-065 (M3): "Nach Szene zeigen sehen die Spieler alles Erkundete hell, auch Tokens darin. Vorher mit dem Pinsel aufräumen." Beim Einschalten Hinweis, dass Gedächtnis entsteht
+- Gespeichert wird der Schalter erst in 25b. Bis dahin ist er nach dem Laden aus (sicher: Laden sperrt ohnehin, E-042)
+
+Nicht in 25a: Fog-Rückgängig nur für Strich-Punkte und verzögerte Tür (25b), Überblendung und schnellere Kacheln (25c). Bekannte Lücke bis 25b: Strg+Z nach einer Erkundung kann Gedächtnis seit dem Strich zurücknehmen (E-065, M1)
+
+Tests:
+- Kennwort-Test über den ganzen Weg mit Wänden, Türen, Spielerfiguren und Monstern: keine DM-Daten im Snapshot, `levels` im Zweig "nicht freigegeben" überall 0
+- Drei Stufen im Snapshot und in den Kacheln, Kachelvergleich über `levels`
+- Gedächtnis nur bei den vier Ereignissen und nur bei Sicht an und freigegeben (gesperrte Szene: nie, auch nicht beim Ablegen)
+- Wände ändern, Grid, Laden schreiben kein Gedächtnis. Pinsel zudecken entfernt aus dem Gedächtnis, nie aus der aktuellen Sicht
+- Token-Regel bei den Spielern: Monster hinter geschlossener Tür fehlt, im Raum da, Spielerfigur außerhalb der Sicht trotzdem da, versteckte Figur fehlt
+- Ausschalten sperrt, Einschalten hebt die Sperre nicht auf
+- Abdunklung im Anzeige-Profil (Speichern, Laden, Vorschau)
+- Leistung: Ablegen bis Bild (ohne Überblendung) gemessen und berichtet, Abnahme der 200 ms erst in 25c
+- Sabotage-Gegenprobe
+
+Größtes Risiko: Ein Fehler im Snapshot oder in der Token-Regel zeigt den Spielern Karte oder Tokens, die sie nicht sehen dürften. Gegenmaßnahmen: Kennwort-Test, `levels` als einziges neues Feld, Token-Regel aus derselben Funktion wie bei den Figuren, Prüfung in frischer Sitzung, Rückfall auf den Spielstand.
+Zweites Risiko: Kacheln werden mit drei Stufen zu langsam. Gegenmaßnahme: Messung in 25a, Beschleunigung in 25c.
+Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, widerspricht aber F3 und E-062.
+- Freigabe Emil im Chat (2026-11-22): Plan 25a freigegeben, Kürzel Strg+Umschalt+U für Automatische Sicht, Schalter in 25b als optionales Feld in Format 3 ohne neue Version (Verlust nur des Schalters im Spielstand bewusst hingenommen). Commit freigegeben. Offen: Prüfung des Plans 25a in frischer Sitzung
