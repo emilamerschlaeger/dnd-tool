@@ -199,3 +199,12 @@ Grundlage: E-071. Ergänzt die Nachträge zu Phase 2, bei Widerspruch gilt diese
 - Der Ausweichplan "Sicht pro Feld" heißt ab jetzt "Feldsicht" (der Name "Plan B" war doppelt belegt).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-22): Sicht nach E-072 und E-073
+Grundlage: E-072, E-073. Ersetzt im Nachtrag "Sicht nach Prüfung von E-068" die Verlängerung um 1 Kartenpixel, bei Widerspruch gilt dieser.
+- `vision` bereitet die Wände nur nach ihrer Form vor (eigener Schlüssel aus Lage und Art, nicht `walls_version`, das auch beim Türklick steigt): Strecken mit Kennzeichen "Tür", Verbindungsstücke bis 1 px (auch zum Kartenrand), Schnittpunkte aller Strecken, Raster nach Lage. Der Türzustand wählt beim Rechnen nur aus, was sperrt.
+- Der Kartenrand begrenzt die Strahlen und ist Ziel für Verbindungsstücke. Für Ursprung, Teile und "Mitte auf Wand" zählt er nicht als Wand.
+- Rastern: sperrende Strecken werden in die Maske gezeichnet, das Polygon zeilenweise gefüllt, nur im Umriss der Sichtfläche.
+- Zwischenspeicher pro Figur, gebunden an die Szene. Schlüssel: Durchmesser in Kartenpixeln, Position der Sichtberechnung (beim Ziehen die Startposition), Sichtbarkeit, Form der Wände, Türzustände. Masken werden schreibgeschützt ausgegeben.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-22)

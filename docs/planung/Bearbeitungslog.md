@@ -1462,3 +1462,11 @@ Plan Einheit 23, überarbeitet (ersetzt die genannten Teile von "Plan Einheit 23
 - Größtes Risiko: Leistung der Strahlprüfung in Python und numpy [Vermutung]. Alternative: Feldsicht
 - Wartet auf Emil: Haken am Nachtrag, Commit, zweite kurze Prüfung des überarbeiteten Plans
 - Freigabe Emil im Chat (2026-11-18): Nachtrag E-072 stimmt, Commit freigegeben. Offen: zweite kurze Prüfung des überarbeiteten Plans
+
+## Aktueller Stand (2026-11-22, Plan Einheit 23 nach zweiter Prüfung)
+- Zweite Prüfung in frischer Sitzung: hoch H1 (Endpunkt von Wand und Tür ohne Verbindungsstück, Leck bei offener Tür), H2 (Tür-Regel der Verbindungsstücke mehrdeutig und an Rahmen undicht, Festlegung Claude war falsch), H3 (250 ms ist die engste Grenze), mittel M1 bis M6, niedrig N1 bis N4. Keine grundsätzlichen Fehler mehr
+- Entscheidungen Emil im Chat (2026-11-22): alle Befunde wie vorgeschlagen, Vorbereitung eigene Grenze 300 ms, Messung der Strahlprüfung zuerst mit Stopp über 62 ms pro Figur, keine dritte Prüfung. E-073, Nachträge in [[Features und Integrationen]] und [[Architektur]]
+- Reihenfolge Einheit 23: (1) Vorbereitung und Strahlprüfung mit Leistungsmessung, Stopp-Punkt. (2) Rastern, Fußabdruck, Vereinigung, Token-Regel. (3) Leck-Sammlung, Referenz, unabhängige Tests, Sabotage-Gegenprobe
+- Zu Einheit 23 gehört auch: `open_ends` kennt den Kartenrand (Ende höchstens 1 px vor dem Rand ist nicht rot)
+- Wartet auf Emil: Haken an zwei Nachträgen, Commit. Danach Schritt 1 von Einheit 23
+- Freigabe Emil im Chat (2026-11-22): beide Nachträge zu E-073 stimmen, Commit freigegeben, Schritt 1 von Einheit 23 freigegeben

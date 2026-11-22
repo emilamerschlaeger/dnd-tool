@@ -355,3 +355,15 @@ Anlass: Prüfung des Plans für Einheit 23 in frischer Sitzung, Entscheidungen E
 - Tests (Ergänzung): unabhängig von der Referenz geschlossene Zufallsräume mit Spalten unter 1 px (außerhalb nichts sichtbar), eine zusätzliche Wand vergrößert die Sicht nie, um 90° gedrehte Szene ergibt die gedrehte Maske. Zellgröße 70 im Test.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-18)
+
+## Nachtrag (Claude, 2026-11-22): Sicht nach zweiter Prüfung des Plans für Einheit 23
+Anlass: Zweite Prüfung des Plans in frischer Sitzung, Entscheidungen Emil im Chat (E-073). Ändert den Nachtrag "Sicht nach Prüfung des Plans für Einheit 23", bei Widerspruch gilt dieser.
+- Verbindungsstücke (Änderung): für jeden Endpunkt, auch wenn ihn mehrere Strecken teilen, zu jeder Strecke und zum Kartenrand, wenn höchstens 1 px entfernt. Strecken, die den Endpunkt teilen, zählen nicht. Stücke der Länge null entfallen. Ein Verbindungsstück sperrt, wenn mindestens eine seiner beiden Strecken sperrt (Wand an Tür sperrt immer, Tür an Tür nur, solange eine zu ist). Ein Wandende höchstens 1 px vor dem Kartenrand ist kein offenes Ende (rote Punkte).
+- Schnittpunkte: aller Strecken aus der Vorbereitung, auch von Türen und Verbindungsstücken.
+- Genauigkeit: Treffer- und Vorzeichen-Prüfung mit fester Toleranz 1·10⁻⁹ px, in Berechnung und Referenz gleich. Nebenstrahlen zwischen 1·10⁻⁶ und 6·10⁻⁴ rad.
+- Standort (Ergänzung): Nur Punkte im Fußabdruck zählen. Punkte höchstens 0,5 px von einer sperrenden Strecke gehören zu keinem Teil. Für die Verbindung Mitte zu Punkt gilt dieselbe Regel wie zwischen Teilen, gesperrt wird im aktuellen Türzustand einschließlich der Verbindungsstücke. Gleichstand: kleiner Abstand, dann kleineres y, dann kleineres x. Ist kein Punkt erreichbar: Status "kein Ursprung".
+- Status: Vorrang versteckt, Mitte außerhalb der Karte, halbiert, kein Ursprung.
+- Leistung (Ergänzung): Die Vorbereitung (nur nach Formänderung der Wände oder beim Laden) hat eine eigene Grenze von 300 ms bei 1500 Stücken und zählt nicht zu den 250 ms. Einheit 23 beginnt mit der Strahlprüfung und ihrer Messung. Liegt sie über 62 ms pro Figur, stoppt die Einheit, Emil entscheidet zwischen Optimieren, höherer Grenze und Feldsicht.
+- Tests (Ergänzung): Pflichtfälle Tür über T-Stoß offen, ganze Wand als Tür mit Spalt am Rahmen, Wandende 0,5 px vor dem Kartenrand. Keine dritte Prüfung des Plans.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-22)
