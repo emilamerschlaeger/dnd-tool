@@ -62,6 +62,9 @@ FORMAT3_QUESTION = (
     "sie dann nicht mehr öffnen. Bis zur Abnahme M2 bekommt die Session-1-Szene keine "
     "Wände. Weiter?"
 )
+# Bis zu so vielen Wandstücken hält die Sicht ihre Zeitgrenzen (E-074)
+WALL_LIMIT = 1000
+WALL_LIMIT_WARNING = "Achtung: mehr als 1000 Wandstücke, die Sicht kann langsam werden."
 # Tür-Klick (W3, E-064): Trefferbreite und erlaubter Mausweg in Bildschirmpixeln
 DOOR_HIT_PX = 6
 DOOR_CLICK_PX = 4
@@ -831,6 +834,7 @@ class DmWindow(QMainWindow):
         self.action_walls_draw.setEnabled(has_grid)  # Wände nur mit Grid (E-063)
         self.action_walls_select.setEnabled(has_grid)
         self.action_doors.setEnabled(has_grid)
+        self._update_wall_hint()
 
     def _update_lock_hint(self) -> None:
         """Gesperrte Szene (E-042): Knopf "Szene zeigen" hervorheben. Deckt der DM dabei
@@ -1099,7 +1103,27 @@ class DmWindow(QMainWindow):
         self.view.start_tool(tool, self.stop_wall_tool)
         self.renderer.set_open_ends_visible(True)  # offene Enden nur im Werkzeug (E-071)
         self._set_wall_checked()
-        self.statusBar().showMessage(tool.hint)
+        self._shown_wall_count = None
+        self._update_wall_hint()
+
+    def wall_hint(self) -> str:
+        """Bedienung des Werkzeugs und Zahl der Wandstücke, ab WALL_LIMIT mit Warnung (E-074)."""
+        tool = self.view.tool
+        count = len(self.renderer.model.walls)
+        text = f"{tool.hint} Wandstücke: {count}."
+        if count > WALL_LIMIT:
+            text += f" {WALL_LIMIT_WARNING}"
+        return text
+
+    def _update_wall_hint(self) -> None:
+        """Statuszeile im Wand-Werkzeug nachführen, wenn sich die Zahl der Stücke ändert."""
+        if self.view.tool is None:
+            return
+        count = len(self.renderer.model.walls)
+        if count == getattr(self, "_shown_wall_count", None):
+            return
+        self._shown_wall_count = count
+        self.statusBar().showMessage(self.wall_hint())
 
     def stop_wall_tool(self) -> None:
         hint = self.view.tool.hint if self.view.tool is not None else None
@@ -1107,7 +1131,8 @@ class DmWindow(QMainWindow):
         self.renderer.clear_wall_edit()
         self.renderer.set_open_ends_visible(False)
         self._set_wall_checked()
-        if hint is not None and self.statusBar().currentMessage() == hint:
+        self._shown_wall_count = None
+        if hint is not None and self.statusBar().currentMessage().startswith(hint):
             self.statusBar().clearMessage()
 
     def _set_wall_checked(self) -> None:

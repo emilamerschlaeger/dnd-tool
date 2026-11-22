@@ -647,3 +647,26 @@ def test_open_ends_are_really_drawn(app):
 
     assert red_near(50, 50) > 20 and red_near(150, 50) > 20
     assert red_near(100, 50) == 0  # in der Mitte der Wand kein Punkt
+
+
+# --- Zahl der Wandstücke (E-074) ---
+
+
+def test_wall_count_in_status_and_warning_over_limit(app):
+    win = app.dm_window
+    app.scene.add_wall_segments([(50, 50, 150, 50), (150, 50, 150, 150)])
+    press(win, K.Key_W)
+    message = win.statusBar().currentMessage()
+    assert "Wandstücke: 2." in message and "Achtung" not in message
+    QTest.mouseClick(win.view.viewport(), LEFT, NO, view_point(win, 150, 150))
+    QTest.mouseClick(win.view.viewport(), LEFT, NO, view_point(win, 50, 150))
+    assert "Wandstücke: 3." in win.statusBar().currentMessage()  # folgt dem Zeichnen
+    press(win, K.Key_Escape)
+    press(win, K.Key_Escape)
+    many = [Wall(f"m{i}", 0, i * 0.25, 10, i * 0.25) for i in range(1001)]
+    app.scene.set_walls(many)
+    press(win, K.Key_W, Qt.KeyboardModifier.ShiftModifier)
+    message = win.statusBar().currentMessage()
+    assert "Wandstücke: 1001." in message and "mehr als 1000" in message
+    press(win, K.Key_Escape)
+    assert "Wandstücke" not in win.statusBar().currentMessage()
