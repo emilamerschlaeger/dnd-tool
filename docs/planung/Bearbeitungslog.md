@@ -1470,3 +1470,13 @@ Plan Einheit 23, überarbeitet (ersetzt die genannten Teile von "Plan Einheit 23
 - Zu Einheit 23 gehört auch: `open_ends` kennt den Kartenrand (Ende höchstens 1 px vor dem Rand ist nicht rot)
 - Wartet auf Emil: Haken an zwei Nachträgen, Commit. Danach Schritt 1 von Einheit 23
 - Freigabe Emil im Chat (2026-11-22): beide Nachträge zu E-073 stimmen, Commit freigegeben, Schritt 1 von Einheit 23 freigegeben
+
+## Aktueller Stand (2026-11-22, Einheit 23 Schritt 1: Stopp-Punkt Leistung)
+- Gebaut, nicht committet: `vision/segments.py` (Vorbereitung: Verbindungsstücke inklusive Kartenrand, Schnittpunkte, Türzustand über `blocking`) und `vision/polygon.py` (Strahlprüfung mit numpy in float64, Toleranz 1e-9, Nebenstrahlen 1e-5 rad)
+- Messung auf Emils Laptop, Town Square 4800 × 4000, zufällige organische Gebäude, 4 Figuren, je 20 Läufe (Median je Figur): 300 Stücke 4 ms (Vorbereitung 24 ms), 600 Stücke 16 ms (70 ms), 1000 Stücke 45 ms (184 ms), 1500 Stücke 104 ms (429 ms), 3000 Stücke 491 ms (1414 ms), 5000 Stücke 1669 ms (4266 ms). Aufwand wächst etwa quadratisch
+- Grenze aus E-073 (62 ms je Figur, Vorbereitung 300 ms bei 1500 Stücken) gerissen: Stopp nach E-073, Entscheidung Emil
+- Wegwerf-Messung der Optionen bei 1500 Stücken: float32 57 ms, float32 ohne Mittelstrahl 40 ms. Beides nicht ohne Weiteres nutzbar: float32 ist bei 4800 px auf etwa 0,0005 px genau (Toleranz 1e-9 nicht haltbar, braucht Nachprüfung in float64), ohne Mittelstrahl entsteht an jedem Wandende ein schmaler Keil hinter der Wand (Leck)
+- Entscheidungen Emil im Chat (2026-11-22): Option A (Grenzen bei 1000 Stücken), Anzeige und Warnung ab 1000 Stücken im Wand-Werkzeug. Emil schätzt deutlich unter 1000 Stücke je Karte. Hinweis Emil: Wände hinter dem ersten Treffer spielen keine Rolle, als Merkposten (Winkel-Sweep) vor W5. E-074, Nachtrag in [[Features und Integrationen]]
+- Weiter in Einheit 23: Schritt 2 (Rastern, Fußabdruck, Vereinigung, Token-Regel) und Schritt 3 (Tests, Sabotage). Anzeige der Stückzahl als eigener kleiner Commit (W1)
+- Wartet auf Emil: Haken am Nachtrag, Commit
+- Freigabe Emil im Chat (2026-11-22): Nachtrag E-074 stimmt, Commit freigegeben, Einheit 23 fertig bauen freigegeben

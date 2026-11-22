@@ -367,3 +367,11 @@ Anlass: Zweite Prüfung des Plans in frischer Sitzung, Entscheidungen Emil im Ch
 - Tests (Ergänzung): Pflichtfälle Tür über T-Stoß offen, ganze Wand als Tür mit Spalt am Rahmen, Wandende 0,5 px vor dem Kartenrand. Keine dritte Prüfung des Plans.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-22)
+
+## Nachtrag (Claude, 2026-11-22): Leistungsgrenze 1000 Wandstücke
+Anlass: Stopp-Punkt in Einheit 23 (Messung über der Grenze), Entscheidung Emil im Chat (E-074, Option A). Ändert die Leistungsangaben der Nachträge zu E-071 bis E-073.
+- F2 (Änderung): Die Leistungsgrenzen gelten bei 1000 Wandstücken statt 1500: 120 ms für eine Figur, 250 ms für alle Figuren, 300 ms für die Vorbereitung. Gerechnet wird weiter in voller Genauigkeit. Gemessen (Town Square, 4 Figuren): 1000 Stücke 45 ms je Figur, Vorbereitung 184 ms.
+- W1 (Ergänzung): In den Wand-Werkzeugen zeigt die Statusleiste die Zahl der Wandstücke der Szene. Ab mehr als 1000 Stücken erscheint eine Warnung, dass die Sicht langsam werden kann.
+- Merkposten vor W5: schnellere Strahlprüfung, etwa ein Winkel-Sweep, der pro Richtung nur die vorderste Wand betrachtet (Hinweis Emil: Wände hinter einem Treffer spielen keine Rolle). Erst dann mehr als 1000 Stücke.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-22)
