@@ -110,7 +110,8 @@ def test_token_under_fog_image_never_reaches_snapshot():
     scene.cover_all()
     assert project(scene).tokens == ()
     scene.reveal_all()
-    scene.cover_circle(125, 125, 10)
+    # Seit E-081 zählt das ganze Feld, nicht die Mitte: erst ganz zugedeckt fehlt das Token
+    scene.cover_circle(125, 125, 80)
     assert project(scene).tokens == ()
 
 

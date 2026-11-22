@@ -16,8 +16,6 @@ from dnd_tool.vision.footprint import (
     NO_ORIGIN,
     OUTSIDE,
     SEES,
-    field_points,
-    token_visible,
 )
 from dnd_tool.vision.party import Figure, VisionCache
 from dnd_tool.vision.polygon import ray_hits
@@ -464,42 +462,6 @@ def test_origin_in_non_convex_part():
     assert ox > 182 and oy > 142  # im Inneren der Ecke, auf der Seite der Mitte
 
 
-def test_token_rule():
-    room = [
-        W("a", 100, 100, 300, 100),
-        W("b", 300, 100, 300, 150),
-        W("t", 300, 150, 300, 200, door=True),
-        W("c", 300, 200, 300, 250),
-        W("d", 300, 250, 100, 250),
-        W("e", 100, 250, 100, 100),
-    ]
-    # Seit E-078 Halbe-Felder-Regel statt Standort-Regel (Wunsch Emil, 25a-Praxischeck)
-    cache = VisionCache(400, 300)
-    result = cache.compute(room, [Figure("f", 200, 175, 40, True)])
-    mask = result.mask
-
-    def field(x, y, d):
-        return field_points(x, y, d, cache.near, 400, 300)
-
-    assert token_visible(field(250, 175, 50), mask)  # im Raum
-    assert not token_visible(field(325, 175, 50), mask)  # hinter geschlossener Tür
-    assert not token_visible(field(330, 175, 200), mask)  # groß, nur etwa ein Drittel sichtbar
-    assert token_visible(field(297, 175, 50), mask)  # Wand am Feldrand: über die Hälfte im Raum
-    assert not token_visible(field(310, 175, 50), mask)  # in der Tür, nur ein Drittel im Raum
-
-
-def test_half_field_rule_thresholds():
-    """E-078: mindestens die Hälfte der Punkte des Felds muss sichtbar sein."""
-    near = np.zeros(mask_shape(400, 300), dtype=bool)
-    points = field_points(200, 150, 40, near, 400, 300)  # 10 x 10 Punkte, Spalten 45 bis 54
-    assert len(points[0]) == 100 and set(points[1]) == set(range(45, 55))
-    for visible_cols, expected in [(49, False), (50, True), (51, True)]:
-        vision = np.zeros(mask_shape(400, 300), dtype=bool)
-        vision[:, :visible_cols] = True  # 40, 50 und 60 Prozent des Felds
-        assert token_visible(points, vision) is expected, visible_cols
-    assert not token_visible((np.zeros(0, int), np.zeros(0, int)), vision)  # leeres Feld
-
-
 # --- Zwischenspeicher und Vereinigung ---
 
 
@@ -612,16 +574,6 @@ def test_origin_keeps_two_pixels_from_wall():
     assert placement.origin[0] <= 197 and abs(placement.origin[0] - 194) < 1e-9
 
 
-def test_field_points_skip_walls_and_map_outside():
-    """E-078: Punkte auf einer Wand und außerhalb der Karte zählen nicht zum Feld."""
-    cache = VisionCache(400, 300)
-    cache.compute([W("w", 202, 0, 202, 300)], [])  # Wand genau durch Mittenspalte 202
-    rows, cols = field_points(200, 150, 40, cache.near, 400, 300)
-    assert 50 not in set(cols) and len(rows) == 90
-    rows, cols = field_points(395, 150, 40, cache.near, 400, 300)  # ragt über den Rand
-    assert cols.max() == 99 and len(set(cols)) == 6
-
-
 def test_map_edge_is_no_wall_for_standort():
     """Mitte 0,3 px vor dem Kartenrand ist nicht "auf der Wand" (E-072, N1): Es gilt der
     Teil, den die Mitte erreicht, nicht der größte."""
@@ -630,24 +582,3 @@ def test_map_edge_is_no_wall_for_standort():
     placement = cache.locate(0.3, 150, 50)
     assert placement.status == SEES
     assert (placement.part[:, 1] * S + S / 2 < 6).all()  # kleiner Teil links der Wand
-
-
-def test_field_points_exclude_centers_outside_odd_map_width():
-    """E-078: Bei 402 px Breite liegt die Mitte der letzten Spalte (402) außerhalb."""
-    near = np.zeros(mask_shape(402, 300), dtype=bool)
-    rows, cols = field_points(395, 150, 40, near, 402, 300)
-    assert cols.max() == 99  # Spalte 100 (Mitte 402) gehört nicht dazu
-
-
-def test_field_cache_refreshed_when_door_toggles():
-    """E-078, H1: Das Feld hängt an der Tür, wenn sie genau durch Punktmitten läuft."""
-    closed = [W("t", 302, 100, 302, 200, door=True)]
-    opened = [W("t", 302, 100, 302, 200, door=True, is_open=True)]
-    cache = VisionCache(400, 300)
-    vision = cache.compute(closed, [Figure("f", 200, 150, 40, True)])
-    cache.visible_tokens(closed, [("orc", 300, 150, 40)], vision)
-    vision = cache.compute(opened, [Figure("f", 200, 150, 40, True)])
-    cache.visible_tokens(opened, [("orc", 300, 150, 40)], vision)
-    stored = cache._tokens[(300, 150, 40)]
-    fresh = field_points(300, 150, 40, cache.near, 400, 300)
-    assert len(stored[0]) == len(fresh[0]) == 100  # offen: Mittenspalte 302 zählt wieder

@@ -251,12 +251,15 @@ def test_display_change_rerenders_all_tiles(qapp):
     assert r.tiles_rendered - before == len(r._tiles)
 
 
-def test_big_token_at_fog_edge_still_filtered_by_center(qapp):
+def test_big_token_at_fog_edge_shown_when_field_partly_revealed(qapp):
+    """Seit E-081 gilt nicht mehr der Mittelpunkt: Ein Teil des Felds genügt, das
+    Spielerfenster zeigt nur diesen Teil (F8). Ganz im Fog bleibt ein Token weg."""
     s, r = case(display=PlayerDisplay(token_scale=200))
     s.reveal_circle(300, 300, 60)
     s.add_token(Token("drin", 300, 300, "#ffffff"))
-    s.add_token(Token("draussen", 375, 300, "#ffffff"))  # Mittelpunkt unter Fog
-    assert set(r.items) == {"drin"}
+    s.add_token(Token("rand", 375, 300, "#ffffff"))  # Mitte im Fog, Feld ragt hinein
+    s.add_token(Token("draussen", 600, 300, "#ffffff"))  # Feld ganz im Fog
+    assert set(r.items) == {"drin", "rand"}
 
 
 # --- Programm: Profil laden, übertragen, Standard-Zoom ---

@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QImage, QMouseEvent, QPixmap  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from dnd_tool.app import App, make_vision  # noqa: E402
+from dnd_tool.app import App, vision_provider  # noqa: E402
 from dnd_tool.core.display import DisplaySettings  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.player_snapshot import project  # noqa: E402
@@ -45,9 +45,7 @@ ROOMS = [
 def make_scene(walls=ROOMS):
     scene = Scene(400, 300)
     scene.set_grid(Grid(0, 0, CELL))
-    compute, token_view = make_vision(scene)
-    scene.set_token_view_provider(token_view)
-    scene.set_vision_provider(compute)
+    scene.set_vision_provider(vision_provider(scene))
     scene.set_walls(walls)
     scene.add_token(Token("pc", 175, 175, "#d03030", True, gives_vision=True))
     return scene
@@ -518,17 +516,58 @@ def test_profile_value_reaches_player_window(app, tmp_path):
     json.dumps(profiles.current.to_dict())  # speicherbar
 
 
-def test_monster_in_doorway_disappears_when_door_closes():
-    """Pflichttest (H1): Der Standort hängt an der Tür, wenn der Fußabdruck sie kreuzt.
-    Ein gespeicherter Standort aus der offenen Tür darf nicht stehen bleiben."""
+def test_monster_in_doorway_with_door_closed_still_partly_seen():
+    """E-081: Seit "sichtbar ist, was zu sehen ist" bleibt ein Monster in der Türöffnung
+    im Spielerbild, solange ein Teil seines Felds im Raum liegt. F8 zeigt nur diesen Teil
+    (Pixeltest in test_token_clip.py)."""
     scene = make_scene()
-    scene.add_token(Token("orc", 310, 175, "#3050d0", True))  # Fußabdruck kreuzt die Tür
+    scene.add_token(Token("orc", 310, 175, "#3050d0", True))  # Feld 285 bis 335
     scene.release_to_players()
     scene.set_auto_vision(True)
     scene.toggle_door("t")
-    assert "orc" in ids(project(scene))  # offen: ein Teil, im Raum sichtbar
+    assert "orc" in ids(project(scene))
     scene.toggle_door("t")
-    assert "orc" not in ids(project(scene))  # zu: Standort rechts der Tür, nicht sichtbar
+    assert "orc" in ids(project(scene))  # 285 bis 298 liegt weiter im gesehenen Raum
+
+
+# --- E-081: sichtbar, was zu sehen ist (beide Modi) ---
+
+
+def test_brush_shows_token_with_any_part_revealed():
+    """Sicht aus: Die Mittelpunkt-Regel gilt nicht mehr. Ein Punkt des Felds genügt."""
+    scene = Scene(400, 300)
+    scene.set_grid(Grid(0, 0, CELL))
+    scene.add_token(Token("orc", 200, 150, "#3050d0", True, CELL))  # Feld 175 bis 225
+    scene.release_to_players()
+    scene.paint_circles([(160, 150)], 20, reveal=True)  # deckt bis x = 180 auf
+    assert scene.fog.is_covered(200, 150)  # Mitte im Fog
+    assert "orc" in ids(project(scene))
+    scene.cover_all()
+    scene.paint_circles([(120, 150)], 20, reveal=True)  # bis x = 140, das Feld bleibt zu
+    assert "orc" not in ids(project(scene))
+
+
+def test_auto_shows_token_with_any_part_seen_and_hides_in_explored():
+    scene = make_scene()
+    scene.add_token(Token("orc", 115, 125, "#3050d0", True, CELL))  # Feld 90 bis 140
+    scene.add_token(Token("goblin", 345, 175, "#3050d0", True, CELL))
+    scene.release_to_players()
+    scene.set_auto_vision(True)
+    scene.toggle_door("t")
+    scene.toggle_door("t")  # zweiter Raum nur erkundet
+    shown = ids(project(scene))
+    assert "orc" in shown  # zum größten Teil im Raum, ein Rand hinter der Wand
+    assert "goblin" not in shown  # nur im Erkundeten: verschwindet (Wunsch Emil)
+
+
+def test_tiny_token_uses_point_under_center():
+    """Ein Token ohne Punkt in seinem Feld zählt mit dem Punkt unter seiner Mitte."""
+    scene = Scene(400, 300)
+    scene.add_token(Token("mouse", 201, 151, "#3050d0", True, 2))
+    scene.release_to_players()
+    assert "mouse" not in ids(project(scene))
+    scene.paint_circles([(201, 151)], 3, reveal=True)
+    assert "mouse" in ids(project(scene))
 
 
 def test_drop_reveals_new_memory():
@@ -542,3 +581,17 @@ def test_drop_reveals_new_memory():
     assert not known_at(scene, 310, 110)  # während der Bewegung kein Gedächtnis
     scene.end_move()
     assert known_at(scene, 310, 110)
+
+
+def test_field_edge_exactly():
+    """E-081, Kante: Feld 40 px um x = 200 umfasst die Punktspalten 45 bis 54 (Mitten 182
+    bis 218). Nur die Spalte daneben aufgedeckt: nicht sichtbar. Spalte 54: sichtbar."""
+    scene = Scene(400, 300)
+    scene.add_token(Token("orc", 200, 150, "#3050d0", True, 40))
+    scene.release_to_players()
+    for column, expected in [(55, False), (44, False), (54, True), (45, True)]:
+        revealed = np.zeros((scene.fog.mask_height, scene.fog.mask_width), dtype=bool)
+        revealed[:, column] = True
+        scene.fog.set_mask(revealed)
+        scene.reveal_circle(-100, -100, 1)  # Benachrichtigung ohne Änderung im Feld
+        assert ("orc" in ids(project(scene))) is expected, column

@@ -99,15 +99,17 @@ def project(scene: Scene) -> PlayerSnapshot:
             grid=None,
         )
     mask_bytes, level_bytes, all_covered, all_revealed = scene.player_level_bytes()
-    visible_ids = scene.player_visible_tokens()
 
     def shown(t) -> bool:
         if not t.visible_to_players:
             return False
-        if visible_ids is None:  # Sicht aus: Mittelpunkt-Regel (E-040)
-            return not fog.is_covered(t.x, t.y)
-        # Sicht an: Spielerfiguren ungefiltert (E-064), sonst Token-Regel (E-071, E-072)
-        return t.gives_vision or t.id in visible_ids
+        # Spielerfiguren ungefiltert, bei Sicht an und aus (E-064, E-080): ihre Position
+        # ist kein DM-Wissen, die Spieler sollen ihre Figuren nie verlieren
+        if t.gives_vision:
+            return True
+        # Alle anderen, sobald ein Punkt ihres Felds gesehen wird, in beiden Modi (E-081).
+        # Das Spielerfenster schneidet sie auf den gesehenen Teil zu (F8).
+        return scene.token_seen(t)
 
     tokens = tuple(
         PlayerToken(

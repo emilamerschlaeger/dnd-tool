@@ -1588,3 +1588,17 @@ Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, 
 - Tests: `tests/test_token_clip.py` (7, mit gerenderten Pixeln). Gesamt 996 grün. Sabotage 6 von 7, die siebte traf eine überflüssige Bedingung (zugedeckt heißt alle Stufen 0), entfernt
 - Ablegen bis Spielerbild weiter 158 ms
 - Wartet auf Emil: Nachtrag F8, Praxischeck, Commit, Prüfung in frischer Sitzung- Praxischeck Emil (2026-11-23): 1 und 2 in Ordnung, 3 und 4 nicht testbar (keine Möglichkeit gefunden, ein Token als Spielerfigur festzulegen, Rückfrage folgt, Menüeintrag und Tests vorhanden), 5 Kante stört nicht, als Quality of Life festhalten (E-079 Vorschlag). Nachtrag F8 stimmt, Commit freigegeben
+
+## Aktueller Stand (2026-11-23, Spielerfiguren bei Sicht aus, E-080)
+- Rückmeldung Emil: Bei ausgeschalteter Sicht verschwindet eine Spielerfigur im Fog. Ursache (Fehler Claude): Spielerfiguren waren nur bei eingeschalteter Sicht ungefiltert, bei Sicht aus galt die Mittelpunkt-Regel
+- `core/player_snapshot.py`: Spielerfiguren in beiden Modi ungefiltert (nur versteckte fehlen). Neuer Test mit gerenderten Pixeln, Gegenprobe ohne Änderung schlägt an. 997 grün
+- Wartet auf Emil: Praxischeck, Commit
+
+## Aktueller Stand (2026-11-23, E-081: sichtbar, was zu sehen ist)
+- Architekturänderung Emil im Chat (2026-11-23): Mittelpunkt-Regel entfällt, alles Gesehene wird gezeigt, unabhängig vom Anteil, in beiden Modi. Bündeln mit E-080 (Spielerfiguren bei Sicht aus ungefiltert) in einem Commit
+- `core/scene.py`: `player_seen`, `token_seen` (mindestens ein Punkt des Felds auf Stufe 2, kleines Token über den Punkt unter der Mitte). `core/player_snapshot.py`: nutzt nur noch diese Regel. Entfernt: Token-Rechenfunktion im Startpunkt, Code der Halbe-Felder-Regel in `vision`
+- Tests: fünf Tests der Halbe-Felder-Regel entfernt, drei ältere Tests der Mittelpunkt-Regel bewusst umgestellt (Schutz "Feld ganz im Fog: nichts" bleibt geprüft), neu: Pinsel mit Rand, Sicht an mit Rand und Erkundetem, kleines Token, Feldkante, Tür mit Pixeltest. Gesamt 996 grün, 1 übersprungen
+- Sabotage-Gegenprobe: zuerst 6 von 7 (Feldkante ungeprüft), Test ergänzt, danach 7 von 7
+- Leistung: Ein Lauf lag bei 300 bis 315 ms für alle Figuren. Vergleich direkt hintereinander mit dem committeten Stand: beide 227 bis 248 ms (Last auf dem Laptop, keine Verschlechterung durch E-081). Die Reserve zur Grenze 250 ms ist knapp, der Leistungstest kann unter Last anschlagen. Beschleunigung in 25c
+- Wartet auf Emil: Haken am Nachtrag, Praxischeck, Commit (E-080 und E-081), Prüfung in frischer Sitzung
+- Praxischeck Emil (2026-11-23): 1 bis 5 in Ordnung, 6 Spielerfigur verschwindet im Erkundeten weiterhin (wird nachgestellt). Nachtrag stimmt, Commit freigegeben

@@ -28,8 +28,6 @@ from dnd_tool.core.walls import (
 Listener = Callable[[], None]
 # Rechenfunktion der Sicht, vom Startpunkt gesetzt (E-075). Rückgabe: Ergebnis von vision
 VisionProvider = Callable[["Scene"], object]
-# Token-Regel, vom Startpunkt gesetzt (25a): IDs der für die Spieler sichtbaren Tokens
-TokenViewProvider = Callable[["Scene"], frozenset]
 
 # Ereignisse, bei denen Gedächtnis entsteht (E-067): nur diese, nur hier gemeldet
 EVENT_DROP = "ablegen"
@@ -296,13 +294,11 @@ class Scene:
         self.moving: dict[str, tuple[float, float]] | None = None
         # Automatische Sicht (F3, 25a): Standard aus. Gespeichert erst ab 25b (E-076)
         self.auto_vision = False
-        # Token-Regel für die Spieler (E-071, E-072): Rechenfunktion vom Startpunkt,
-        # liefert die IDs sichtbarer Tokens (ohne Spielerfiguren)
-        self._token_view_provider: TokenViewProvider | None = None
         # Zwischenspeicher der Spielerstufen (levels), nach Fog-Version und Sicht
         self._levels_key: tuple | None = None
         self._levels: np.ndarray | None = None
         self._levels_bytes: tuple | None = None
+        self._seen: tuple | None = None  # (Stufen, Stufe 2) für die Token-Regel
 
     # --- Benachrichtigung ---
 
@@ -342,9 +338,6 @@ class Scene:
             return
         if self.fog.reveal_mask(mask):
             self.revision += 1
-
-    def set_token_view_provider(self, provider: TokenViewProvider | None) -> None:
-        self._token_view_provider = provider
 
     def player_levels(self) -> np.ndarray:
         """Stufen für die Spieler (25a): 0 unbekannt, 1 erkundet, 2 sichtbar.
@@ -390,15 +383,35 @@ class Scene:
             )
         return self._levels_bytes
 
-    def player_visible_tokens(self) -> frozenset[str] | None:
-        """Bei Sicht an: IDs der Tokens (ohne Spielerfiguren), deren Standort sichtbar ist
-        (Token-Regel). Ohne Rechenfunktion oder Sicht: keine (Rückfall, M2). Sicht aus:
-        None, dann gilt die Mittelpunkt-Regel (E-040)."""
-        if not self.auto_vision:
-            return None
-        if self._token_view_provider is None or getattr(self.vision, "mask", None) is None:
-            return frozenset()
-        return self._token_view_provider(self)
+    def player_seen(self) -> np.ndarray:
+        """Was die Spieler gerade sehen (Stufe 2), zwischengespeichert wie die Stufen.
+        Sicht aus: das Aufgedeckte. Sicht an: die aktuelle Sicht (E-081)."""
+        levels = self.player_levels()
+        if self._seen is None or self._seen[0] is not levels:
+            seen = levels == 2
+            seen.setflags(write=False)
+            self._seen = (levels, seen)
+        return self._seen[1]
+
+    def token_seen(self, token: Token) -> bool:
+        """Token-Regel (E-081, ersetzt E-040 und E-078): Ein Token ist für die Spieler zu
+        sehen, sobald mindestens ein Punkt seines Felds gesehen wird, in beiden Modi. Das
+        Spielerfenster zeigt davon nur den gesehenen Teil (F8).
+
+        Feld: Quadrat in Token-Größe um die Mitte, halboffen, nach Punktmitten. Hat ein
+        sehr kleines Token keinen Punkt, zählt der Punkt unter seiner Mitte."""
+        seen = self.player_seen()
+        rows, cols = seen.shape
+        s = MASK_SCALE
+        half = self.token_diameter(token) / 2
+        c0 = max(0, math.ceil((token.x - half) / s - 0.5))
+        c1 = min(cols, math.ceil((token.x + half) / s - 0.5))
+        r0 = max(0, math.ceil((token.y - half) / s - 0.5))
+        r1 = min(rows, math.ceil((token.y + half) / s - 0.5))
+        if c0 < c1 and r0 < r1:
+            return bool(seen[r0:r1, c0:c1].any())
+        mx, my = math.floor(token.x / s), math.floor(token.y / s)
+        return 0 <= mx < cols and 0 <= my < rows and bool(seen[my, mx])
 
     # --- Sicht (F2, E-075) ---
 

@@ -10,7 +10,7 @@ from PySide6.QtCore import QPointF, QRectF  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from dnd_tool.app import make_vision  # noqa: E402
+from dnd_tool.app import vision_provider  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.player_snapshot import project  # noqa: E402
 from dnd_tool.core.scene import Scene, Token  # noqa: E402
@@ -86,9 +86,7 @@ def test_monster_cut_at_fog_edge_with_brush(qapp):
 def make_auto_scene():
     scene = Scene(400, 300)
     scene.set_grid(Grid(0, 0, 50))
-    compute, token_view = make_vision(scene)
-    scene.set_token_view_provider(token_view)
-    scene.set_vision_provider(compute)
+    scene.set_vision_provider(vision_provider(scene))
     scene.set_walls(ROOM)
     scene.add_token(Token("pc", 175, 175, GREEN, True, 40, gives_vision=True))
     scene.release_to_players()
@@ -159,3 +157,35 @@ def test_covered_scene_shows_no_monster_layer(qapp):
     scene.cover_all()
     renderer.apply(project(scene))
     assert renderer.clip_layer.shape().isEmpty()
+
+
+def test_player_figure_whole_in_fog_with_brush(qapp):
+    """E-080 (Praxischeck F8): Auch bei ausgeschalteter Sicht ist eine Spielerfigur im Fog
+    ganz zu sehen. Ein Monster mit Mitte im Fog bleibt weg (Mittelpunkt-Regel)."""
+    scene = Scene(400, 300)
+    scene.set_grid(Grid(0, 0, 50))
+    scene.add_token(Token("pc", 60, 60, GREEN, True, 40, gives_vision=True))
+    scene.add_token(Token("orc", 340, 60, RED, True, 40))
+    scene.add_token(Token("hidden_pc", 340, 240, GREEN, False, 40, gives_vision=True))
+    scene.paint_circles([(200, 150)], 60, reveal=True)
+    scene.release_to_players()
+    snapshot = project(scene)
+    assert {t.id for t in snapshot.tokens} == {"pc"}  # versteckte Figur und Monster fehlen
+    renderer = PlayerRenderer(white_map(), PlayerDisplay(fog_rgb="#000000"))
+    renderer.apply(snapshot)
+    image = render(renderer)
+    assert color_at(image, 60, 60) == GREEN and color_at(image, 75, 60) == GREEN
+
+
+def test_doorway_monster_cut_to_room_part(qapp):
+    """E-081 mit F8: Monster in der Türöffnung, Tür zu. Es bleibt im Spielerbild, aber nur
+    der Teil im gesehenen Raum ist zu sehen, hinter der Tür nichts."""
+    scene = make_auto_scene()
+    scene.add_token(Token("orc", 310, 175, RED, True, 50))  # Feld 285 bis 335
+    renderer = PlayerRenderer(white_map(), PlayerDisplay(fog_rgb="#000000"))
+    renderer.apply(project(scene))
+    assert "orc" in renderer.items
+    image = render(renderer)
+    assert color_at(image, 292, 175) == RED  # im Raum
+    for x in (304, 315, 330):
+        assert color_at(image, x, 175) != RED, x  # hinter der geschlossenen Tür

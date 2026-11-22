@@ -391,3 +391,11 @@ Anlass: Wunsch Emil im Chat. Neues Feature, Entscheidungen Emil im Chat.
 - Akzeptanz: Ein Monster halb im Fog zeigt nur den hellen Teil. Eine Spielerfigur im Fog ist ganz zu sehen. Positionen, Größe, Einrasten und Grid bleiben unverändert.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-23): Sichtbar ist, was zu sehen ist (E-080, E-081)
+Anlass: Praxischeck F8 und Architekturänderung Emil im Chat. Ersetzt die Mittelpunkt-Regel (E-040) und die Halbe-Felder-Regel (E-078) für Tokens.
+- F1, F3, F4 (Änderung): Ein Token (keine Spielerfigur) ist für die Spieler zu sehen, sobald mindestens ein Punkt seines Felds gesehen wird: bei ausgeschalteter Sicht aufgedeckt, bei eingeschalteter Sicht in der aktuellen Sicht. Das Spielerfenster zeigt nur den gesehenen Teil (F8). Im nur Erkundeten und im Fog verschwindet es. Feld: Quadrat in Token-Größe um die Mitte. Ein sehr kleines Token ohne Punkt im Feld zählt mit dem Punkt unter seiner Mitte.
+- Spielerfiguren (E-080): bei Sicht an und aus nie gefiltert, immer ganz und hell, nur versteckte fehlen.
+- Akzeptanz: Ein Monster mit der Mitte im Fog, dessen Feld in den aufgedeckten Bereich ragt, ist mit diesem Teil zu sehen. Ein Monster ganz im Fog fehlt. Eine Spielerfigur im Fog ist ganz zu sehen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)

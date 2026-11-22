@@ -142,12 +142,17 @@ def test_locked_scene_gives_covered_mask_even_when_revealed():
 
 
 def test_tokens_at_fog_edge():
+    """Seit E-081: Ein Token ist dabei, sobald ein Punkt seines Felds aufgedeckt ist, nicht
+    mehr nach seinem Mittelpunkt. Ganz im Fog fehlt es."""
     scene = released()
     scene.add_token(Token("drin", 200, 150, "#ffffff"))
-    scene.add_token(Token("draussen", 260, 150, "#ffffff"))
+    scene.add_token(Token("rand", 260, 150, "#ffffff"))  # Mitte im Fog, Feld ragt hinein
+    scene.add_token(Token("draussen", 400, 150, "#ffffff"))  # Feld ganz im Fog
     scene.reveal_circle(200, 150, 40)
-    assert [t.id for t in project(scene).tokens] == ["drin"]
-    scene.cover_circle(200, 150, 10)
+    assert [t.id for t in project(scene).tokens] == ["drin", "rand"]
+    scene.cover_circle(200, 150, 10)  # Mitte von "drin" zu, Rand weiter offen
+    assert [t.id for t in project(scene).tokens] == ["drin", "rand"]
+    scene.cover_all()
     assert project(scene).tokens == ()
 
 

@@ -17,13 +17,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from dnd_tool.core.walls import Wall
-from dnd_tool.vision.footprint import SEES, Placement, field_points, locate, token_visible
+from dnd_tool.vision.footprint import SEES, Placement, locate
 from dnd_tool.vision.polygon import visibility_polygon
 from dnd_tool.vision.raster import mask_shape, near_wall_mask, polygon_mask
 from dnd_tool.vision.segments import Prepared, prepare, shape_key
-
-# Höchstzahl gespeicherter Token-Standorte, danach wird der Speicher geleert
-TOKEN_CACHE_LIMIT = 2000
 
 
 @dataclass(frozen=True)
@@ -65,8 +62,6 @@ class VisionCache:
         self._near: np.ndarray | None = None
         self._figures: dict[tuple, tuple[FigureVision, np.ndarray, Placement]] = {}
         self.computed = 0  # Zahl der neu gerechneten Figuren (für Tests)
-        # Token-Regel (E-078): nur die Punkte des Felds pro Token, nie "sichtbar ja/nein" (H1)
-        self._tokens: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
 
     def _update_walls(self, walls: list[Wall]) -> None:
         shape = shape_key(walls, self.width, self.height)
@@ -86,10 +81,9 @@ class VisionCache:
                 )
             )
             self._figures.clear()  # andere Wände oder Türen: alle Figuren neu
-            self._tokens.clear()  # Felder der Tokens ebenso (Prüfbefund H1 zu 25a)
 
     def blocking_segments(self) -> tuple[np.ndarray, np.ndarray]:
-        """Sperrende Strecken ohne Kartenrand (für Ursprung, Teile, Token-Regel)."""
+        """Sperrende Strecken ohne Kartenrand (für Ursprung und Teile)."""
         prepared = self._prepared
         keep = self._blocking & ~prepared.is_border
         return prepared.a[keep], prepared.b[keep]
@@ -99,32 +93,9 @@ class VisionCache:
         return self._near
 
     def locate(self, x: float, y: float, diameter: float, visible: bool = True) -> Placement:
-        """Standort eines Tokens im aktuellen Wandstand (Token-Regel)."""
+        """Standort und Ursprung im aktuellen Wandstand (Spielerfiguren, Tests)."""
         a, b = self.blocking_segments()
         return locate(x, y, diameter, visible, a, b, self._near, self.width, self.height)
-
-    def visible_tokens(
-        self, walls: Iterable[Wall], tokens: Iterable[tuple[str, float, float, float]], vision
-    ) -> frozenset[str]:
-        """Token-Regel für die Spieler (E-078): IDs der Tokens, deren Feld mindestens zur
-        Hälfte in der aktuellen Sicht liegt. Gerechnet mit der aktuellen Position, auch
-        beim Ziehen (Prüfbefund H2 zu 25a). Zwischengespeichert werden nur die Punkte des
-        Felds (sie hängen an den Wänden, H1), die Prüfung gegen die Sicht läuft jedes Mal
-        neu."""
-        self._update_walls(list(walls))
-        mask = vision.mask
-        result = set()
-        for token_id, x, y, diameter in tokens:
-            key = (x, y, diameter)
-            points = self._tokens.get(key)
-            if points is None:
-                points = field_points(x, y, diameter, self._near, self.width, self.height)
-                self._tokens[key] = points
-            if token_visible(points, mask):
-                result.add(token_id)
-        if len(self._tokens) > TOKEN_CACHE_LIMIT:
-            self._tokens.clear()  # Ziehen erzeugt viele Zwischenstände
-        return frozenset(result)
 
     def compute(self, walls: Iterable[Wall], figures: Iterable[Figure]) -> PartyVision:
         self._update_walls(list(walls))
