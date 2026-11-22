@@ -1495,3 +1495,20 @@ Plan Einheit 23, überarbeitet (ersetzt die genannten Teile von "Plan Einheit 23
 - Zahl der Wandstücke (E-074, eigener Commit): Statuszeile im Wand-Werkzeug zeigt die Zahl, ab mehr als 1000 eine Warnung. Gegenprobe 3 von 3
 - Wartet auf Emil: Freigabe der zwei Commits. Kein Praxischeck möglich, Einheit 23 hat keine Oberfläche (die Zahl der Wandstücke ist im Werkzeug sichtbar)- Rückfragen Emil im Chat (2026-11-22): Es wird nur die Sicht der bewegten Figur neu gerechnet (so gebaut, Test vorhanden), alle nur bei Tür, Wand oder Laden. Merkposten: bei einer Tür nur die Figuren neu rechnen, die sie sehen können. Spielerfigur umschalten über das Rechtsklick-Menü reicht, kein Kürzel (Antwort Emil)
 - Freigabe Emil im Chat (2026-11-22): Praxischeck Zahl der Wandstücke in Ordnung, beide Commits freigegeben
+
+## Aktueller Stand (2026-11-22, Einheit 24: F2b Spielerfigur und Sicht-Vorschau)
+- Plan freigegeben von Emil im Chat (2026-11-22): Rechenfunktion vom Startpunkt (E-075), Kürzel V, Standard an, helles Gelb 25 %
+- `core/scene.py`: `Token.gives_vision`, `set_gives_vision` (setzt Format 3), `set_vision_provider`, `vision_figures` (bewegte Figuren mit Startposition), Sicht vor allen Listenern und nur bei relevanter Änderung (Wände, Position, Größe, Sichtbarkeit, Markierung), `begin_move`/`end_move` (Ende benachrichtigt nur, wenn sich die Sicht ändert). Kopie übernimmt die Markierung nicht
+- `storage/scene_file.py`: `gives_vision` nur wenn gesetzt, Typprüfung, Markierung hält Format 3
+- `app.py`: `vision_provider` mit `VisionCache` pro Szene
+- `ui_dm/renderer.py`: Vorschau als getönte Maske zwischen Fog und Wänden, Bewegungssignal bei Ziehen, Gleiten und Pfeiltasten, Sicherheits-Timer (500 ms) prüft die Maustaste
+- `ui_dm/window.py`: Menüeintrag "Spielerfigur (Sicht)" mit Format-3-Frage, Schalter "Sicht-Vorschau" (V), Moduswechsel beendet Ziehen und Gleiten, Hinweis "Spielerfigur ohne Sicht" mit Grund
+- Ein bestehender Test zählte Benachrichtigungen: Das Ende einer Bewegung benachrichtigte zuerst immer. Code geändert (nur bei geänderter Sicht), Test unverändert
+- Eigene Testfehler: `place_token` rastet ein (Figur lag nicht auf der Türlinie), ein Test ließ die Maustaste gedrückt (Qt merkt sich das über Tests hinweg)
+- Leistung: Ablegen einer Figur bei 1000 Wandstücken mit Vorschau 51 ms (Grenze 120)
+- Tests: 954 grün, 1 übersprungen. Sabotage-Gegenprobe 15 von 15
+- Spieler sehen weiterhin nichts von der Sicht (Snapshot unverändert, Einheit 25)
+- Wartet auf Emil: Praxischeck, Commit
+- Praxischeck Emil (2026-11-22), erster Durchlauf: 1 Sicht erst nach "Für Spieler sichtbar" (Regel E-063, aber ohne Hinweis), 2 bis 5 ja, 6 V ohne Wirkung, 7 Hinweis ja, danach keine Sicht mehr, 8 bis 11 nicht getestet. Nachstellen bei Claude: 6 und 7 nicht reproduzierbar. Zweiter Durchlauf Emil: V schaltet aus und ein, Knopf ebenso, nach dem Wegziehen von der Wand kommt die Sicht zurück. Vermutung Claude: Im ersten Durchlauf war die Vorschau noch ausgeschaltet
+- Entscheidung Emil im Chat (2026-11-22), Variante a: versteckte Spielerfigur liefert weiter keine Sicht (E-063), die Statuszeile meldet "Spielerfigur versteckt: keine Sicht, erst für Spieler sichtbar machen". Umgesetzt mit Test, Gegenprobe schlägt an. 955 grün
+- Wartet auf Emil: Punkte 8 bis 11 des Praxischecks, Commit- Freigabe Emil im Chat (2026-11-22): Praxischeck Punkte 0 und 8 bis 11 in Ordnung (Hinweis versteckt, Monster ohne Sicht, Kopie ohne Markierung, Spielerfenster unverändert, Speichern und Laden). Commit freigegeben

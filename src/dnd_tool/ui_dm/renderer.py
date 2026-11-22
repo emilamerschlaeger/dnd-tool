@@ -6,8 +6,8 @@ import html
 from collections.abc import Callable
 
 import numpy as np
-from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QBrush, QColor, QImage, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QEasingCurve, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -35,6 +35,12 @@ PLAYER_FRAME_COLOR = "#30c0ff"
 # Wände und Türen (W1, W2): über dem Fog, damit der DM sie auch im Zugedeckten sieht.
 # Nur in der DM-Szene, nehmen keine Klicks an (Tokens bleiben ziehbar)
 Z_WALLS = 120
+# Sicht-Vorschau (F2b, E-075): helles Gelb mit etwa 25 % Deckkraft, nur im DM-Fenster,
+# zwischen Fog und Wänden
+Z_VISION = 110
+VISION_RGBA = (255, 235, 90, 64)
+# Sicherheitsprüfung der Bewegung (E-065, H2): hängt das Signal, endet es hier
+MOTION_CHECK_MS = 500
 WALL_COLOR = "#ff8000"  # kräftiges Orange (Entscheidung Emil)
 DOOR_CLOSED_COLOR = "#8b4513"  # Braun
 DOOR_OPEN_COLOR = "#30c040"  # Grün, gestrichelt
@@ -234,6 +240,19 @@ class DmRenderer:
             self.scene.addItem(layer)
             self.wall_layers[name] = layer
         self._walls_version: int | None = None
+        # Sicht-Vorschau: Maske der Spielersicht, getönt, nimmt keine Klicks an
+        self._vision_item = QGraphicsPixmapItem()
+        self._vision_item.setZValue(Z_VISION)
+        self._vision_item.setScale(model.fog.scale)
+        self._vision_item.setTransformationMode(Qt.TransformationMode.FastTransformation)
+        self._vision_item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.scene.addItem(self._vision_item)
+        self._drawn_vision: object | None = None
+        self.vision_preview = True
+        # Bewegung des DM: Sicherheitsprüfung, falls ein Ende nicht ankommt
+        self._motion_timer = QTimer()
+        self._motion_timer.setInterval(MOTION_CHECK_MS)
+        self._motion_timer.timeout.connect(self._check_motion)
         self._index: WallIndex | None = None
         self._index_version: int | None = None
         # Wand-Editor: Vorschau (gestrichelt), Auswahl (dicker), Fangpunkt (Kreis)
@@ -326,6 +345,61 @@ class DmRenderer:
             self._walls_version = self.model.walls_version
         if self.open_end_layer.isVisible():
             self._draw_open_ends()
+        if self.model.vision is not self._drawn_vision:
+            self._draw_vision()
+
+    # --- Sicht-Vorschau (F2b) ---
+
+    def _draw_vision(self) -> None:
+        vision = self.model.vision
+        self._drawn_vision = vision
+        mask = getattr(vision, "mask", None)
+        if mask is None or not mask.any():
+            self._vision_item.setPixmap(QPixmap())
+            return
+        r, g, b, a = VISION_RGBA
+        color = np.uint32((a << 24) | (r << 16) | (g << 8) | b)
+        argb = np.where(mask, color, np.uint32(0)).astype(np.uint32)
+        h, w = argb.shape
+        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
+        self._vision_item.setPixmap(QPixmap.fromImage(image))
+
+    def set_vision_preview(self, visible: bool) -> None:
+        self.vision_preview = visible
+        self._vision_item.setVisible(visible)
+
+    def vision_shown_at(self, x: float, y: float) -> bool:
+        """Für Tests: Ist die Vorschau an dieser Kartenstelle getönt?"""
+        if not self._vision_item.isVisible() or self._vision_item.pixmap().isNull():
+            return False
+        s = self.model.fog.scale
+        image = self._vision_item.pixmap().toImage()
+        return QColor.fromRgba(image.pixel(int(x // s), int(y // s))).alpha() > 0
+
+    # --- Bewegung des DM (E-065, E-067) ---
+
+    def _begin_motion(self, token_ids: list[str]) -> None:
+        self.model.begin_move(token_ids)
+        self._motion_timer.start()
+
+    def _end_motion(self) -> None:
+        self._motion_timer.stop()
+        self.model.end_move()
+
+    def end_motion(self) -> None:
+        """Moduswechsel: Ziehen und Gleiten sofort beenden (E-067, M-C)."""
+        if self.dragging:
+            self.drag_finished()
+        self.finish_glide()
+        if not self.dragging and self._glide is None:
+            self._end_motion()
+
+    def _check_motion(self) -> None:
+        """Sicherheitsnetz: keine Maustaste mehr gedrückt, aber das Ende kam nicht an."""
+        if self.dragging and not (QGuiApplication.mouseButtons() & Qt.MouseButton.LeftButton):
+            self.drag_finished()
+        if not self.dragging and self._glide is None:
+            self._end_motion()
 
     def set_open_ends_visible(self, visible: bool) -> None:
         """Offene Enden nur in den Wand-Werkzeugen zeigen (E-071)."""
@@ -435,6 +509,7 @@ class DmRenderer:
         # Greifen während des Gleitens: Gleiten endet an der aktuellen Stelle
         self.stop_glide()
         self.dragging = True
+        self._begin_motion(self.selected_ids())
 
     def drag_finished(self) -> None:
         """Alle gezogenen Tokens einrasten und ans Modell melden. Mit Grid gleiten sie
@@ -459,6 +534,8 @@ class DmRenderer:
                 glides.append((token_id, (x, y), target))
         if glides:
             self._start_glide(glides)
+        else:
+            self._end_motion()  # abgelegt ohne Gleiten: Sicht jetzt neu (E-065)
         # Grafik auf die Modellposition zurücksetzen, auch wenn sich dort nichts änderte
         self.sync()
 
@@ -475,6 +552,7 @@ class DmRenderer:
 
     def _start_glide(self, glides: list) -> None:
         self.stop_glide()
+        self._begin_motion([token_id for token_id, _, _ in glides])  # Pfeiltasten (M-C)
         self._glide_targets = glides
         animation = QVariantAnimation()
         animation.setStartValue(0.0)
@@ -504,6 +582,8 @@ class DmRenderer:
             if token_id in self.model.tokens:
                 self.model.move_token(token_id, x1, y1)
         self._glide_targets = []
+        if not self.dragging:
+            self._end_motion()  # Ende des Gleitens = Ablegen (E-065, H2)
 
     def stop_glide(self) -> None:
         """Gleiten an der aktuellen Stelle anhalten (Token wird neu gegriffen)."""

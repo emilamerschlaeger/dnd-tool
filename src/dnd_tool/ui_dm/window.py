@@ -58,10 +58,13 @@ from dnd_tool.ui_dm.wall_tool import WallTool
 
 # Erste Wand in einer Szene im Format 2 (E-065, M8)
 FORMAT3_QUESTION = (
-    "Mit Wänden wird die Szene ab jetzt im neuen Format 3 gespeichert. Der Stand m1b kann "
-    "sie dann nicht mehr öffnen. Bis zur Abnahme M2 bekommt die Session-1-Szene keine "
-    "Wände. Weiter?"
+    "Mit Wänden oder Spielerfiguren wird die Szene ab jetzt im neuen Format 3 gespeichert. "
+    "Der Stand m1b kann sie dann nicht mehr öffnen. Bis zur Abnahme M2 bekommt die "
+    "Session-1-Szene keine Wände und keine Spielerfiguren. Weiter?"
 )
+# Hinweis, wenn eine Spielerfigur nichts sieht (E-071 bis E-073)
+VISION_PROBLEM = "Spielerfigur ohne Sicht"
+HIDDEN_FIGURE = "Spielerfigur versteckt: keine Sicht, erst für Spieler sichtbar machen"
 # Bis zu so vielen Wandstücken hält die Sicht ihre Zeitgrenzen (E-074)
 WALL_LIMIT = 1000
 WALL_LIMIT_WARNING = "Achtung: mehr als 1000 Wandstücke, die Sicht kann langsam werden."
@@ -645,6 +648,11 @@ class DmWindow(QMainWindow):
         self.action_walls_select = QAction("Wände auswählen", self)
         self.action_walls_select.setCheckable(True)
         self.action_walls_select.toggled.connect(lambda on: self._wall_toggled(WALL_SELECT, on))
+        # Sicht-Vorschau (F2b): nur im DM-Fenster, Standard an
+        self.action_vision = QAction("Sicht-Vorschau", self)
+        self.action_vision.setCheckable(True)
+        self.action_vision.setChecked(True)
+        self.action_vision.toggled.connect(lambda on: self.renderer.set_vision_preview(on))
         self.action_doors = QAction("Türen setzen", self)
         self.action_doors.setCheckable(True)
         self.action_doors.toggled.connect(lambda on: self._wall_toggled(DOOR_PLACE, on))
@@ -667,6 +675,7 @@ class DmWindow(QMainWindow):
             self.action_walls_draw,
             self.action_walls_select,
             self.action_doors,
+            self.action_vision,
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
@@ -745,6 +754,7 @@ class DmWindow(QMainWindow):
             "walls_draw": press(self.action_walls_draw),
             "walls_select": press(self.action_walls_select),
             "doors": press(self.action_doors),
+            "vision_preview": press(self.action_vision),
             "reveal_all": press(self.action_reveal),
             "cover_all": press(self.action_cover),
             "grid_dm": press(self.action_grid_dm),
@@ -835,6 +845,30 @@ class DmWindow(QMainWindow):
         self.action_walls_select.setEnabled(has_grid)
         self.action_doors.setEnabled(has_grid)
         self._update_wall_hint()
+        self._update_vision_hint()
+
+    def _update_vision_hint(self) -> None:
+        """Statuszeile nennt Spielerfiguren ohne Sicht und den Grund (E-071 bis E-073).
+        Nur wenn sich das Ergebnis ändert, damit andere Meldungen stehen bleiben."""
+        vision = self.renderer.model.vision
+        if vision is getattr(self, "_hinted_vision", None):
+            return
+        self._hinted_vision = vision
+        figures = getattr(vision, "figures", {}) or {}
+        problems = [
+            f"{token_id}: {fv.status}"
+            for token_id, fv in sorted(figures.items())
+            if fv.status not in ("sieht", "versteckt")
+        ]
+        hidden = sorted(token_id for token_id, fv in figures.items() if fv.status == "versteckt")
+        parts = []
+        if problems:
+            parts.append(f"{VISION_PROBLEM} ({', '.join(problems)}).")
+        if hidden:
+            # Entscheidung Emil (2026-11-22, Variante a): versteckt keine Sicht, aber Hinweis
+            parts.append(f"{HIDDEN_FIGURE} ({', '.join(hidden)}).")
+        if parts:
+            self.statusBar().showMessage(" ".join(parts), 8000)
 
     def _update_lock_hint(self) -> None:
         """Gesperrte Szene (E-042): Knopf "Szene zeigen" hervorheben. Deckt der DM dabei
@@ -890,8 +924,10 @@ class DmWindow(QMainWindow):
             self.stop_brush()
         if self.view.tool is not None:
             self.stop_wall_tool()
+        self.renderer.end_motion()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
+        renderer.set_vision_preview(self.action_vision.isChecked())
         self._watch_model()
         self.refresh_actions()
 
@@ -921,6 +957,7 @@ class DmWindow(QMainWindow):
             self._corners = []
         if self.view.tool is not None:
             self.stop_wall_tool()
+        self.renderer.end_motion()  # Moduswechsel beendet Ziehen und Gleiten (E-067)
         self._last_dab = None
         self.view.start_brushing(self._on_brush_stroke, self._on_brush_hover, self.stop_brush)
         self.view._on_stroke_end = self._on_brush_stroke_end
@@ -1099,6 +1136,7 @@ class DmWindow(QMainWindow):
         if self.view.tool is not None:
             self.view.stop_tool()
             self.renderer.clear_wall_edit()
+        self.renderer.end_motion()  # Moduswechsel beendet Ziehen und Gleiten (E-067)
         tool = WallTool(self.renderer, mode)
         self.view.start_tool(tool, self.stop_wall_tool)
         self.renderer.set_open_ends_visible(True)  # offene Enden nur im Werkzeug (E-071)
@@ -1170,6 +1208,14 @@ class DmWindow(QMainWindow):
         action.triggered.connect(lambda: self.toggle_door(door_id))
         menu.addSeparator()
 
+    def set_player_figure(self, token_id: str, on: bool) -> bool:
+        """Spielerfigur markieren (F2b). In einer Szene im Format 2 vorher fragen (E-065)."""
+        model = self.renderer.model
+        if on and not model.keeps_format3 and not self.ask_format3():
+            return False
+        model.set_gives_vision(token_id, on)
+        return True
+
     def ask_format3(self) -> bool:
         """Erste Wand in einer Szene im Format 2 (E-065). Standard ist "Abbrechen"."""
         answer = QMessageBox.question(
@@ -1226,6 +1272,7 @@ class DmWindow(QMainWindow):
             self.stop_brush()
         if self.view.tool is not None:
             self.stop_wall_tool()
+        self.renderer.end_motion()  # Moduswechsel beendet Ziehen und Gleiten (E-067)
         self._corners = []
         self._imprecise = False
         self.view.start_picking(self._on_corner, self._on_calibration_cancelled)
@@ -1477,6 +1524,10 @@ class DmWindow(QMainWindow):
         visible.triggered.connect(
             lambda checked: self.renderer.model.set_visibility(token_id, checked)
         )
+        player = menu.addAction("Spielerfigur (Sicht)")
+        player.setCheckable(True)
+        player.setChecked(token.gives_vision)
+        player.triggered.connect(lambda checked: self.set_player_figure(token_id, checked))
         menu.addSeparator()
         delete = menu.addAction("Löschen (Entf)")
         delete.triggered.connect(lambda: self.renderer.model.remove_token(token_id))

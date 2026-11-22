@@ -60,6 +60,7 @@ TOKEN_SAVED = {
     "image_path",
     "image_sha256",
     "notes",
+    "gives_vision",  # nur wenn gesetzt, macht die Szene zu Format 3
 }
 TOKEN_NOT_SAVED = {"diameter"}  # Überbleibsel ohne Grid, Tokens gibt es nur mit Grid
 SCENE_SAVED = {
@@ -87,6 +88,10 @@ SCENE_NOT_SAVED = {
     "walls_version",  # Zähler nur für Neuzeichnen und Sicht
     "_wall_undo",  # Wand-Verlauf (W1b) gilt nur bis zum Schließen
     "_wall_redo",
+    "_vision_provider",  # Sicht (E-075): vom Startpunkt gesetzt, neu berechnet
+    "_vision_key",
+    "vision",
+    "moving",  # laufende Bewegung des DM
 }
 
 REPLACE_ATTEMPTS = 5
@@ -260,6 +265,8 @@ def _token_to_dict(t: Token, base_dir: Path) -> dict[str, Any]:
     }
     if t.notes:  # optionales Feld (T6), Format bleibt 2 (Regel M2)
         data["notes"] = t.notes
+    if t.gives_vision:  # Spielerfigur (E-062), nur in Format 3 (keeps_format3)
+        data["gives_vision"] = True
     if t.image_path is not None:  # optionales Feld, Format bleibt 2 (Regel M2)
         data["image"] = {
             "path": map_reference(Path(t.image_path), base_dir),
@@ -388,6 +395,9 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
             )
         if size not in TOKEN_SIZES:
             raise ValueError(f"Unbekannte Token-Größe: {size}")
+        gives_vision = token_data.get("gives_vision", False)
+        if not isinstance(gives_vision, bool):
+            raise ValueError(f"Falscher Typ: {where}gives_vision")
         scene.add_token(
             Token(
                 id=token_id,
@@ -397,8 +407,11 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
                 visible_to_players=_require(token_data, "visible_to_players", bool, where),
                 size_cells=size,
                 notes=notes,
+                gives_vision=gives_vision,
             )
         )
+        if gives_vision:
+            scene.keeps_format3 = True  # Spielerfigur: nie zurück zu Format 2
         if "image" in token_data:
             _load_token_image(scene, token_id, token_data["image"], where, base_dir, warnings)
     scene.set_next_token_number(_require(data, "next_token_number", int, ""))

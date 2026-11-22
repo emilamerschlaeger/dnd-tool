@@ -26,6 +26,8 @@ from dnd_tool.core.walls import (
 )
 
 Listener = Callable[[], None]
+# Rechenfunktion der Sicht, vom Startpunkt gesetzt (E-075). Rückgabe: Ergebnis von vision
+VisionProvider = Callable[["Scene"], object]
 
 # D&D-Größen in Feldern (T2): Winzig, Mittel, Groß, Riesig, Gigantisch
 TOKEN_SIZES: dict[float, str] = {
@@ -69,6 +71,8 @@ class Token:
     image_sha256: str | None = None
     # T6 (E-032): Notiz an der Token-Instanz. DM-Feld, nie im Snapshot
     notes: str = ""
+    # F2 (E-062, E-075): Spielerfigur, nur sie erzeugt Sicht. DM-Feld, nie im Snapshot
+    gives_vision: bool = False
 
 
 def normalize_notes(text: str) -> str:
@@ -262,6 +266,14 @@ class Scene:
         # Rückgängig im Wand-Werkzeug (E-064): ganze Wandstände, nicht gespeichert
         self._wall_undo: list[dict[str, Wall]] = []
         self._wall_redo: list[dict[str, Wall]] = []
+        # Sicht (F2, E-075): Die Rechenfunktion reicht der Startpunkt herein, damit
+        # ``core`` ``vision`` nicht importiert. Ergebnis und Status sind DM-Daten.
+        self._vision_provider: VisionProvider | None = None
+        self._vision_key: tuple | None = None
+        self.vision: object | None = None
+        # Bewegung durch den DM (E-065, E-067): Startpositionen der bewegten Tokens.
+        # Solange etwas bewegt wird, rechnet die Sicht mit diesen Positionen.
+        self.moving: dict[str, tuple[float, float]] | None = None
 
     # --- Benachrichtigung ---
 
@@ -269,8 +281,74 @@ class Scene:
         self._listeners.append(listener)
 
     def _notify(self) -> None:
+        # Sicht vor allen Listenern aktualisieren (E-065, M9): Niemand sieht einen
+        # veralteten Stand
+        self._refresh_vision()
         for listener in list(self._listeners):
             listener()
+
+    # --- Sicht (F2, E-075) ---
+
+    def set_vision_provider(self, provider: VisionProvider | None) -> None:
+        self._vision_provider = provider
+        self._vision_key = None
+        self.vision = None
+        self._refresh_vision()
+
+    def vision_figures(self) -> list[tuple[str, float, float, float, bool]]:
+        """Spielerfiguren für die Sicht: (ID, x, y, Durchmesser, sichtbar). Bewegte
+        Figuren mit ihrer Startposition (E-067)."""
+        moving = self.moving or {}
+        figures = []
+        for token in self.tokens.values():
+            if not token.gives_vision:
+                continue
+            x, y = moving.get(token.id, (token.x, token.y))
+            figures.append((token.id, x, y, self.token_diameter(token), token.visible_to_players))
+        return figures
+
+    def _refresh_vision(self) -> None:
+        """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab)."""
+        if self._vision_provider is None:
+            return
+        key = (self.walls_version, tuple(self.vision_figures()))
+        if key == self._vision_key:
+            return
+        self._vision_key = key
+        self.vision = self._vision_provider(self)
+
+    def begin_move(self, token_ids: list[str]) -> None:
+        """DM beginnt eine Bewegung (Ziehen, Gleiten, Pfeiltasten). Die Sicht rechnet
+        bis ``end_move`` mit den Startpositionen."""
+        if self.moving is None:
+            self.moving = {}
+        for token_id in token_ids:
+            token = self.tokens.get(token_id)
+            if token is not None and token_id not in self.moving:
+                self.moving[token_id] = (token.x, token.y)
+
+    def end_move(self) -> None:
+        """Bewegung beendet (Loslassen, Ende des Gleitens, Moduswechsel): Sicht neu.
+        Benachrichtigt nur, wenn sich die Sicht dadurch ändert."""
+        if self.moving is None:
+            return
+        self.moving = None
+        before = self._vision_key
+        self._refresh_vision()
+        if self._vision_key != before:
+            for listener in list(self._listeners):
+                listener()
+
+    def set_gives_vision(self, token_id: str, gives_vision: bool) -> None:
+        """Token als Spielerfigur markieren (E-062). Eine Szene mit Spielerfigur bleibt
+        Format 3 (E-064)."""
+        token = self.tokens[token_id]
+        if token.gives_vision == gives_vision:
+            return
+        token.gives_vision = gives_vision
+        if gives_vision:
+            self.keeps_format3 = True
+        self._changed()
 
     def _changed(self) -> None:
         """Inhalt geändert: Zähler erhöhen und benachrichtigen."""

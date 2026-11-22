@@ -46,6 +46,20 @@ from dnd_tool.ui_dm.window import (
 from dnd_tool.ui_player.display import PlayerDisplay
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen
+from dnd_tool.vision.party import Figure, PartyVision, VisionCache
+
+
+def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
+    """Rechenfunktion der Sicht für genau diese Szene (E-075). Der Zwischenspeicher
+    gehört zur Szene, ein Szenenwechsel bringt einen neuen."""
+    cache = VisionCache(scene.map_width, scene.map_height)
+
+    def compute(target: Scene) -> PartyVision:
+        figures = [Figure(*values) for values in target.vision_figures()]
+        return cache.compute(target.walls.values(), figures)
+
+    return compute
+
 
 DM_WINDOW_FRACTION = 0.8
 AUTOSAVE_INTERVAL_MS = 30_000  # E-043
@@ -126,6 +140,8 @@ class App:
         return scene
 
     def _build(self, scene: Scene, pixmap: QPixmap) -> tuple[Scene, DmRenderer, PlayerRenderer]:
+        # Sicht (E-075): Rechenfunktion mit Zwischenspeicher, gebunden an genau diese Szene
+        scene.set_vision_provider(vision_provider(scene))
         dm_renderer = DmRenderer(scene, pixmap)
         player_renderer = PlayerRenderer(pixmap, self.player_display())
 

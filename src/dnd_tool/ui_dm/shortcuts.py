@@ -149,6 +149,14 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         modes=TOOLS,
         target="action_doors",
     ),
+    Shortcut(
+        "vision_preview",
+        ("V",),
+        "Sicht-Vorschau der Spielerfiguren an/aus (nur DM-Fenster)",
+        WALLS,
+        modes=TOOLS,
+        target="action_vision",
+    ),
     # Ansicht
     Shortcut(
         "dm_zoom_in",
