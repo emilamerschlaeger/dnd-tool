@@ -31,6 +31,21 @@ def isolated_backup_target(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def auto_vision_off_answer(monkeypatch):
+    """Frage beim Ausschalten der automatischen Sicht (25a) ohne Dialog. Standard "Ja"."""
+    from dnd_tool.ui_dm.window import DmWindow
+
+    answers = {"off": True, "asked": 0}
+
+    def ask(self):
+        answers["asked"] += 1
+        return answers["off"]
+
+    monkeypatch.setattr(DmWindow, "ask_auto_vision_off", ask)
+    return answers
+
+
+@pytest.fixture(autouse=True)
 def format3_answer(monkeypatch):
     """Frage vor der ersten Wand (E-065) ohne Dialog. Standard "Ja", Tests setzen
     ``answers["format3"]`` auf False und lesen ``answers["asked"]``."""

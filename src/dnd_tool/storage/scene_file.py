@@ -92,6 +92,11 @@ SCENE_NOT_SAVED = {
     "_vision_key",
     "vision",
     "moving",  # laufende Bewegung des DM
+    "auto_vision",  # Schalter Automatische Sicht: gespeichert erst ab 25b (E-076)
+    "_token_view_provider",  # Token-Regel (25a): vom Startpunkt gesetzt
+    "_levels_key",  # Zwischenspeicher der Spielerstufen
+    "_levels",
+    "_levels_bytes",
 }
 
 REPLACE_ATTEMPTS = 5

@@ -17,6 +17,7 @@ class PlayerDisplay:
     grid_rgb: str = "#000000"
     grid_width: float = 2.0  # Prozent der Feldgröße
     token_scale: int = 100  # Prozent
+    explored_dim: int = 50  # Prozent Mischung mit der Fog-Farbe für "erkundet" (F3)
 
     @property
     def adjusts_map(self) -> bool:
@@ -25,5 +26,13 @@ class PlayerDisplay:
 
     @property
     def tile_state(self) -> tuple:
-        """Alles, was in die Kacheln eingerechnet wird (nicht die Token-Größe, M2)."""
-        return (self.brightness, self.contrast, self.fog_rgb, self.grid_rgb, self.grid_width)
+        """Alles, was in die Kacheln eingerechnet wird (nicht die Token-Größe, M2).
+        Die Abdunklung gehört dazu (Prüfbefund M4 zu 25a)."""
+        return (
+            self.brightness,
+            self.contrast,
+            self.fog_rgb,
+            self.grid_rgb,
+            self.grid_width,
+            self.explored_dim,
+        )

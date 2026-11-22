@@ -29,6 +29,9 @@ CONTRAST_RANGE = (50, 200)  # Prozent
 GRID_WIDTH_RANGE = (1.0, 10.0)  # Prozent der Feldgröße (M3)
 TOKEN_SCALE_RANGE = (50, 200)  # Prozent
 DEFAULT_CELLS_RANGE = (5, 60)  # Felder waagerecht, None = ganze Karte
+EXPLORED_DIM_RANGE = (20, 80)  # Prozent Mischung mit der Fog-Farbe für "erkundet" (F3)
+# Später hinzugekommene Felder: fehlen sie in einer alten Datei, gilt still der Standard (N1)
+OPTIONAL_FIELDS = frozenset({"explored_dim"})
 
 PROFILE_NAMES = ("Monitor", "Beamer")  # feste Profile (E-053)
 
@@ -48,6 +51,7 @@ class DisplaySettings:
     grid_width: float = 2.0
     token_scale: int = 100
     default_cells: int | None = None
+    explored_dim: int = 50  # Abdunklung "erkundet" (F3, 25a)
 
     def clamped(self) -> DisplaySettings:
         """Werte auf die Grenzen, unbekannte Farben auf den Standard (M7)."""
@@ -62,6 +66,7 @@ class DisplaySettings:
             grid_width=float(_clamp(float(self.grid_width), GRID_WIDTH_RANGE)),
             token_scale=int(_clamp(int(self.token_scale), TOKEN_SCALE_RANGE)),
             default_cells=cells,
+            explored_dim=int(_clamp(int(self.explored_dim), EXPLORED_DIM_RANGE)),
         )
 
     @property
@@ -86,7 +91,8 @@ class DisplaySettings:
         defaults = DisplaySettings()
         for f in fields(DisplaySettings):
             if f.name not in data:
-                problems.append(f"{f.name} fehlt")
+                if f.name not in OPTIONAL_FIELDS:
+                    problems.append(f"{f.name} fehlt")
                 continue
             value = data[f.name]
             expected = getattr(defaults, f.name)

@@ -65,6 +65,17 @@ FORMAT3_QUESTION = (
 # Hinweis, wenn eine Spielerfigur nichts sieht (E-071 bis E-073)
 VISION_PROBLEM = "Spielerfigur ohne Sicht"
 HIDDEN_FIGURE = "Spielerfigur versteckt: keine Sicht, erst für Spieler sichtbar machen"
+# Automatische Sicht (F3, 25a)
+AUTO_VISION_ON = (
+    "Automatische Sicht an: Gedächtnis entsteht beim Ablegen von Spielerfiguren, an Türen "
+    "und bei Szene zeigen."
+)
+AUTO_VISION_OFF = "Automatische Sicht aus: Spielerbild gesperrt bis Szene zeigen."
+AUTO_VISION_OFF_QUESTION = (
+    "Das Spielerbild wird gesperrt, bis du Szene zeigen klickst. Nach Szene zeigen sehen "
+    "die Spieler alles Erkundete hell, auch Tokens darin. Vorher mit dem Pinsel aufräumen. "
+    "Ausschalten?"
+)
 # Bis zu so vielen Wandstücken hält die Sicht ihre Zeitgrenzen (E-074)
 WALL_LIMIT = 1000
 WALL_LIMIT_WARNING = "Achtung: mehr als 1000 Wandstücke, die Sicht kann langsam werden."
@@ -648,6 +659,10 @@ class DmWindow(QMainWindow):
         self.action_walls_select = QAction("Wände auswählen", self)
         self.action_walls_select.setCheckable(True)
         self.action_walls_select.toggled.connect(lambda on: self._wall_toggled(WALL_SELECT, on))
+        # Automatische Sicht (F3, 25a): Zustand aus der Szene (N2)
+        self.action_auto_vision = QAction("Automatische Sicht", self)
+        self.action_auto_vision.setCheckable(True)
+        self.action_auto_vision.toggled.connect(self._auto_vision_toggled)
         # Sicht-Vorschau (F2b): nur im DM-Fenster, Standard an
         self.action_vision = QAction("Sicht-Vorschau", self)
         self.action_vision.setCheckable(True)
@@ -676,6 +691,7 @@ class DmWindow(QMainWindow):
             self.action_walls_select,
             self.action_doors,
             self.action_vision,
+            self.action_auto_vision,
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
@@ -755,6 +771,7 @@ class DmWindow(QMainWindow):
             "walls_select": press(self.action_walls_select),
             "doors": press(self.action_doors),
             "vision_preview": press(self.action_vision),
+            "auto_vision": press(self.action_auto_vision),
             "reveal_all": press(self.action_reveal),
             "cover_all": press(self.action_cover),
             "grid_dm": press(self.action_grid_dm),
@@ -846,6 +863,10 @@ class DmWindow(QMainWindow):
         self.action_doors.setEnabled(has_grid)
         self._update_wall_hint()
         self._update_vision_hint()
+        # Knopf zeigt den Zustand der aktuellen Szene, auch nach Laden (N2 zu 25a)
+        self.action_auto_vision.blockSignals(True)
+        self.action_auto_vision.setChecked(self.renderer.model.auto_vision)
+        self.action_auto_vision.blockSignals(False)
 
     def _update_vision_hint(self) -> None:
         """Statuszeile nennt Spielerfiguren ohne Sicht und den Grund (E-071 bis E-073).
@@ -1207,6 +1228,27 @@ class DmWindow(QMainWindow):
         action = menu.addAction("Tür schließen" if is_open else "Tür öffnen")
         action.triggered.connect(lambda: self.toggle_door(door_id))
         menu.addSeparator()
+
+    def _auto_vision_toggled(self, on: bool) -> None:
+        model = self.renderer.model
+        if not on and not self.ask_auto_vision_off():
+            self.refresh_actions()  # Knopf zurück auf an
+            return
+        model.set_auto_vision(on)
+        self.refresh_actions()
+        self.statusBar().showMessage(AUTO_VISION_ON if on else AUTO_VISION_OFF, 8000)
+
+    def ask_auto_vision_off(self) -> bool:
+        """Ausschalten sperrt das Spielerbild (E-064). Hinweis aus E-065 (M3), ohne das
+        Gedächtnis zu verkleinern (E-066 ist nur Vorschlag). Standard ist Abbrechen."""
+        answer = QMessageBox.question(
+            self,
+            "Automatische Sicht ausschalten",
+            AUTO_VISION_OFF_QUESTION,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def set_player_figure(self, token_id: str, on: bool) -> bool:
         """Spielerfigur markieren (F2b). In einer Szene im Format 2 vorher fragen (E-065)."""

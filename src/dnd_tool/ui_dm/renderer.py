@@ -333,10 +333,17 @@ class DmRenderer:
             item.update_from(token, diameter, pixmap)
         self.images.keep_only({t.image_sha256 for t in wanted.values() if t.image_sha256})
         fog = self.model.fog
-        self._fog.setVisible(not fog.all_revealed)
-        if fog.version != self._fog_version:
-            self._draw_fog()
-            self._fog_version = fog.version
+        # Bei Sicht an zeigt die Fog-Ebene, was für die Spieler dunkel ist (Stufe 0),
+        # sonst die Maske "bekannt" wie bisher (Prüfbefund M9 zu 25a)
+        levels = self.model.player_levels() if self.model.auto_vision else None
+        fog_state = (fog.version, self.model.auto_vision, id(levels))
+        if fog_state != self._fog_version:
+            self._draw_fog(levels)
+            self._fog_version = fog_state
+        if levels is None:
+            self._fog.setVisible(not fog.all_revealed)
+        else:
+            self._fog.setVisible(bool((levels == 0).any()))
         if self.model.grid != self._drawn_grid:
             self._draw_grid(self.model.grid)
         if self.model.walls_version != self._walls_version:
@@ -593,10 +600,11 @@ class DmRenderer:
         animation.stop()
         self._glide_targets = []
 
-    def _draw_fog(self) -> None:
-        """Zugedeckte Maskenpunkte halbtransparent schwarz, aufgedeckte durchsichtig."""
+    def _draw_fog(self, levels=None) -> None:
+        """Zugedeckte Maskenpunkte halbtransparent schwarz, aufgedeckte durchsichtig.
+        Mit Stufen (Sicht an): dunkel ist, was die Spieler nicht sehen (Stufe 0)."""
         fog = self.model.fog
-        covered = ~fog.mask_copy()
+        covered = ~fog.mask_copy() if levels is None else levels == 0
         argb = np.where(covered, np.uint32(DM_FOG_ALPHA) << 24, np.uint32(0)).astype(np.uint32)
         h, w = argb.shape
         image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()

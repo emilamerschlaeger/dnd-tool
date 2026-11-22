@@ -258,7 +258,15 @@ class PlayerRenderer:
         if fog.all_covered or not fog.mask:
             self._set_covered(True)
             return
-        mask = np.frombuffer(fog.mask, dtype=np.uint8).reshape(fog.mask_height, fog.mask_width)
+        # Stufen 0, 1, 2 (25a). Ältere Snapshots ohne Stufen: aufgedeckt heißt sichtbar.
+        if fog.levels:
+            mask = np.frombuffer(fog.levels, dtype=np.uint8)
+        else:
+            mask = np.frombuffer(fog.mask, dtype=np.uint8) * np.uint8(2)
+        if mask.size != fog.mask_width * fog.mask_height:
+            self._set_covered(True)  # Stufen passen nicht: lieber nichts zeigen
+            return
+        mask = mask.reshape(fog.mask_height, fog.mask_width)
         scale = fog.mask_scale
         if TILE_SIZE % scale or math.ceil(self._width / scale) != fog.mask_width:
             self._set_covered(True)  # Maske passt nicht: lieber nichts zeigen
@@ -331,14 +339,28 @@ class PlayerRenderer:
                     continue
                 painter.drawLine(round(x1), round(y1), round(x2), round(y2))
             painter.end()
-        # Zugedeckte Stellen auf die Fog-Farbe setzen, blockweise, ohne Glättung.
-        # Das geschieht nach Helligkeit, Kontrast und Grid, damit nichts davon im
-        # Zugedeckten bleibt (M1, E-054).
+        # Stufen blockweise, ohne Glättung, nach Helligkeit, Kontrast und Grid (M1, E-054):
+        # Stufe 1 "erkundet" mit der Fog-Farbe mischen (Prüfbefund M5 zu 25a), Stufe 0
+        # deckend in der Fog-Farbe. So bleibt "erkundet" immer heller als "unbekannt".
         sub = mask[
             y0 // scale : math.ceil((y0 + h) / scale), x0 // scale : math.ceil((x0 + w) / scale)
         ]
-        covered = np.repeat(np.repeat(sub == 0, scale, axis=0), scale, axis=1)[:h, :w]
+        levels = np.repeat(np.repeat(sub, scale, axis=0), scale, axis=1)[:h, :w]
+        fog_argb = opaque_argb(display.fog_rgb)
+        explored = levels == 1
+        if explored.any():
+            raw = np.frombuffer(image.bits(), dtype=np.uint8).reshape(h, image.bytesPerLine())
+            channels = raw[:, : w * 4].reshape(h, w, 4)
+            fog_bgr = np.array(
+                [fog_argb & 0xFF, (fog_argb >> 8) & 0xFF, (fog_argb >> 16) & 0xFF], dtype=np.float32
+            )
+            share = display.explored_dim / 100
+            picked = channels[explored][:, :3].astype(np.float32)
+            mixed = picked * (1 - share) + fog_bgr * share
+            values = channels[explored]
+            values[:, :3] = np.clip(np.round(mixed), 0, 255).astype(np.uint8)
+            channels[explored] = values
         pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
-        pixels[:, :w][covered] = opaque_argb(display.fog_rgb)
+        pixels[:, :w][levels == 0] = fog_argb
         self._tiles[key].setPixmap(QPixmap.fromImage(image))
         self.tiles_rendered += 1

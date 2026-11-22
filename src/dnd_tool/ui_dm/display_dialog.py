@@ -31,6 +31,7 @@ from dnd_tool.core.display import (
     BRIGHTNESS_RANGE,
     CONTRAST_RANGE,
     DEFAULT_CELLS_RANGE,
+    EXPLORED_DIM_RANGE,
     FOG_COLORS,
     GRID_COLORS,
     GRID_WIDTH_RANGE,
@@ -89,6 +90,7 @@ class DisplayDialog(QDialog):
         self.grid_width.setSingleStep(0.5)
         self.grid_width.setSuffix(" % der Feldgröße")
         self.token_scale = _slider(TOKEN_SCALE_RANGE)
+        self.explored_dim = _slider(EXPLORED_DIM_RANGE)  # Abdunklung "erkundet" (F3)
         self.whole_map = QCheckBox("Ganze Karte")
         self.cells = QSpinBox()
         self.cells.setRange(*DEFAULT_CELLS_RANGE)
@@ -103,6 +105,7 @@ class DisplayDialog(QDialog):
         form.addRow("Grid-Farbe", self.grid_color)
         form.addRow("Grid-Stärke", self.grid_width)
         form.addRow("Token-Größe", self._with_value(self.token_scale, " %"))
+        form.addRow("Abdunklung erkundet", self._with_value(self.explored_dim, " %"))
         zoom = QHBoxLayout()
         zoom.addWidget(self.whole_map)
         zoom.addWidget(self.cells)
@@ -128,7 +131,7 @@ class DisplayDialog(QDialog):
         self.profile.setCurrentIndex(PROFILE_NAMES.index(profiles.active))
         self._load(profiles.current)
         self.profile.currentIndexChanged.connect(self._profile_changed)
-        for slider in (self.brightness, self.contrast, self.token_scale):
+        for slider in (self.brightness, self.contrast, self.token_scale, self.explored_dim):
             slider.valueChanged.connect(self._changed)
         for combo in (self.fog_color, self.grid_color):
             combo.currentIndexChanged.connect(self._changed)
@@ -163,6 +166,7 @@ class DisplayDialog(QDialog):
             self.grid_color.setCurrentIndex(self.grid_color.findData(s.grid_color))
             self.grid_width.setValue(s.grid_width)
             self.token_scale.setValue(s.token_scale)
+            self.explored_dim.setValue(s.explored_dim)
             self.whole_map.setChecked(s.default_cells is None)
             self.cells.setValue(s.default_cells or 20)
             self.cells.setEnabled(s.default_cells is not None)
@@ -180,6 +184,7 @@ class DisplayDialog(QDialog):
             grid_width=self.grid_width.value(),
             token_scale=self.token_scale.value(),
             default_cells=None if self.whole_map.isChecked() else self.cells.value(),
+            explored_dim=self.explored_dim.value(),
         ).clamped()
 
     def _changed(self, *_args) -> None:

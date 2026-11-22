@@ -43,6 +43,9 @@ class PlayerFog:
     mask_height: int = 0
     mask: bytes = b""
     mask_scale: int = 4  # Kartenpixel pro Maskenpunkt
+    # Stufen (25a, E-065 M4): 0 unbekannt, 1 erkundet, 2 sichtbar, wie ``mask`` Zeile
+    # für Zeile. Regel: mask ist 1 genau dann, wenn levels größer 0 ist.
+    levels: bytes = b""
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,9 +91,21 @@ def project(scene: Scene) -> PlayerSnapshot:
                 mask_height=fog.mask_height,
                 mask=bytes(fog.size),  # alles zugedeckt
                 mask_scale=fog.scale,
+                levels=bytes(fog.size),  # überall 0 (Whitelist-Test, 25a)
             ),
             grid=None,
         )
+    mask_bytes, level_bytes, all_covered, all_revealed = scene.player_level_bytes()
+    visible_ids = scene.player_visible_tokens()
+
+    def shown(t) -> bool:
+        if not t.visible_to_players:
+            return False
+        if visible_ids is None:  # Sicht aus: Mittelpunkt-Regel (E-040)
+            return not fog.is_covered(t.x, t.y)
+        # Sicht an: Spielerfiguren ungefiltert (E-064), sonst Token-Regel (E-071, E-072)
+        return t.gives_vision or t.id in visible_ids
+
     tokens = tuple(
         PlayerToken(
             id=str(t.id),
@@ -102,7 +117,7 @@ def project(scene: Scene) -> PlayerSnapshot:
             image_id=t.image_sha256 if scene.image_data(t) is not None else None,
         )
         for t in sorted(scene.tokens.values(), key=lambda t: t.id)
-        if t.visible_to_players and not fog.is_covered(t.x, t.y)
+        if shown(t)
     )
     grid = None
     if scene.grid is not None and scene.player_grid_visible:
@@ -117,12 +132,14 @@ def project(scene: Scene) -> PlayerSnapshot:
         tokens=tokens,
         fog=PlayerFog(
             version=int(fog.version),
-            all_covered=bool(fog.all_covered),
-            all_revealed=bool(fog.all_revealed),
+            # aus den Stufen, nicht aus der Fog-Maske (Prüfbefund M1 zu 25a)
+            all_covered=all_covered,
+            all_revealed=all_revealed,
             mask_width=fog.mask_width,
             mask_height=fog.mask_height,
-            mask=fog.mask_bytes(),
+            mask=mask_bytes,
             mask_scale=fog.scale,
+            levels=level_bytes,
         ),
         grid=grid,
     )

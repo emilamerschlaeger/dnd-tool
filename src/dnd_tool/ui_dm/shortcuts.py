@@ -207,6 +207,13 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         target="action_player_fullscreen",
     ),
     Shortcut(
+        "auto_vision",
+        ("Ctrl+Shift+U",),
+        "Automatische Sicht für die Spieler an/aus (aus sperrt bis Szene zeigen)",
+        PLAYERS,
+        target="action_auto_vision",
+    ),
+    Shortcut(
         "release",
         ("Ctrl+Shift+Return",),
         "Szene den Spielern zeigen",

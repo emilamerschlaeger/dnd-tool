@@ -28,6 +28,15 @@ from dnd_tool.core.walls import (
 Listener = Callable[[], None]
 # Rechenfunktion der Sicht, vom Startpunkt gesetzt (E-075). Rückgabe: Ergebnis von vision
 VisionProvider = Callable[["Scene"], object]
+# Token-Regel, vom Startpunkt gesetzt (25a): IDs der für die Spieler sichtbaren Tokens
+TokenViewProvider = Callable[["Scene"], frozenset]
+
+# Ereignisse, bei denen Gedächtnis entsteht (E-067): nur diese, nur hier gemeldet
+EVENT_DROP = "ablegen"
+EVENT_DOOR = "tür"
+EVENT_SWITCH_ON = "sicht einschalten"
+EVENT_RELEASE = "szene zeigen"
+MEMORY_EVENTS = frozenset({EVENT_DROP, EVENT_DOOR, EVENT_SWITCH_ON, EVENT_RELEASE})
 
 # D&D-Größen in Feldern (T2): Winzig, Mittel, Groß, Riesig, Gigantisch
 TOKEN_SIZES: dict[float, str] = {
@@ -176,6 +185,17 @@ class Fog:
         self._commit()
         return True
 
+    def reveal_mask(self, mask: np.ndarray) -> bool:
+        """Alle Punkte der Maske aufdecken (Gedächtnis, 25a). True bei echter Änderung."""
+        if mask.shape != self._revealed.shape:
+            return False
+        new = self._revealed | mask
+        if np.array_equal(new, self._revealed):
+            return False
+        self._revealed[:] = new
+        self._commit()
+        return True
+
     def set_mask(self, revealed: np.ndarray) -> bool:
         """Ganze Maske setzen (z. B. beim Laden). Form muss passen."""
         if revealed.shape != self._revealed.shape:
@@ -274,18 +294,111 @@ class Scene:
         # Bewegung durch den DM (E-065, E-067): Startpositionen der bewegten Tokens.
         # Solange etwas bewegt wird, rechnet die Sicht mit diesen Positionen.
         self.moving: dict[str, tuple[float, float]] | None = None
+        # Automatische Sicht (F3, 25a): Standard aus. Gespeichert erst ab 25b (E-076)
+        self.auto_vision = False
+        # Token-Regel für die Spieler (E-071, E-072): Rechenfunktion vom Startpunkt,
+        # liefert die IDs sichtbarer Tokens (ohne Spielerfiguren)
+        self._token_view_provider: TokenViewProvider | None = None
+        # Zwischenspeicher der Spielerstufen (levels), nach Fog-Version und Sicht
+        self._levels_key: tuple | None = None
+        self._levels: np.ndarray | None = None
+        self._levels_bytes: tuple | None = None
 
     # --- Benachrichtigung ---
 
     def subscribe(self, listener: Listener) -> None:
         self._listeners.append(listener)
 
-    def _notify(self) -> None:
-        # Sicht vor allen Listenern aktualisieren (E-065, M9): Niemand sieht einen
-        # veralteten Stand
+    def _notify(self, event: str | None = None) -> None:
+        """Einziger Weg zu den Listenern (Prüfbefund H3 zu 25a). Reihenfolge: Sicht neu,
+        dann bei einem gemeldeten Ereignis Gedächtnis schreiben, dann Listener (E-065)."""
         self._refresh_vision()
+        if event is not None:
+            self._remember(event)
         for listener in list(self._listeners):
             listener()
+
+    # --- Automatische Sicht und Gedächtnis (F3, E-062 bis E-067, 25a) ---
+
+    def set_auto_vision(self, on: bool) -> None:
+        """Schalter "Automatische Sicht". Ausschalten sperrt das Spielerbild bis "Szene
+        zeigen" (E-064). Einschalten hebt keine Sperre auf (E-067) und ist ein Ereignis."""
+        if self.auto_vision == on:
+            return
+        self.auto_vision = on
+        if not on:
+            self.players_released = False
+        self.revision += 1
+        self._notify(EVENT_SWITCH_ON if on else None)
+
+    def _remember(self, event: str) -> None:
+        """Aktuelle Sicht ins Gedächtnis (die Fog-Maske "bekannt", E-063). Nur bei Sicht
+        an und freigegebener Szene (E-067). Neues Gedächtnis ist eine Inhaltsänderung,
+        damit Speichern und Sicherung es erfassen (Prüfbefund M3 zu 25a)."""
+        if event not in MEMORY_EVENTS or not (self.auto_vision and self.players_released):
+            return
+        mask = getattr(self.vision, "mask", None)
+        if mask is None or not mask.any():
+            return
+        if self.fog.reveal_mask(mask):
+            self.revision += 1
+
+    def set_token_view_provider(self, provider: TokenViewProvider | None) -> None:
+        self._token_view_provider = provider
+
+    def player_levels(self) -> np.ndarray:
+        """Stufen für die Spieler (25a): 0 unbekannt, 1 erkundet, 2 sichtbar.
+
+        Sicht aus: alles Bekannte 2, wie heute hell (E-063). Sicht an: 2 in der aktuellen
+        Sicht, 1 im Gedächtnis außerhalb, 0 sonst. Sicht an ohne fertige Sicht: nur das
+        Gedächtnis, abgedunkelt (sicherer Rückfall, Prüfbefund M2 zu 25a).
+        """
+        vision_mask = getattr(self.vision, "mask", None) if self.auto_vision else None
+        source = (self.fog.version, self.auto_vision, vision_mask)
+        cached = self._levels_key
+        if (
+            cached is not None
+            and cached[0] == source[0]
+            and cached[1] == source[1]
+            and cached[2] is source[2]
+        ):
+            return self._levels
+        known = self.fog.mask_copy()
+        if not self.auto_vision:
+            levels = known.astype(np.uint8) * 2
+        elif vision_mask is None or vision_mask.shape != known.shape:
+            levels = known.astype(np.uint8)
+        else:
+            levels = np.where(vision_mask, np.uint8(2), known.astype(np.uint8))
+        levels.setflags(write=False)
+        self._levels_key = source
+        self._levels = levels
+        self._levels_bytes = None
+        return levels
+
+    def player_level_bytes(self) -> tuple[bytes, bytes, bool, bool]:
+        """Für den Snapshot, zwischengespeichert wie die Stufen: Maske (1 = gesehen),
+        Stufen, alles zugedeckt, alles sichtbar."""
+        levels = self.player_levels()
+        if self._levels_bytes is None:
+            seen = levels > 0
+            self._levels_bytes = (
+                seen.astype(np.uint8).tobytes(),
+                levels.tobytes(),
+                not bool(seen.any()),
+                bool((levels == 2).all()),
+            )
+        return self._levels_bytes
+
+    def player_visible_tokens(self) -> frozenset[str] | None:
+        """Bei Sicht an: IDs der Tokens (ohne Spielerfiguren), deren Standort sichtbar ist
+        (Token-Regel). Ohne Rechenfunktion oder Sicht: keine (Rückfall, M2). Sicht aus:
+        None, dann gilt die Mittelpunkt-Regel (E-040)."""
+        if not self.auto_vision:
+            return None
+        if self._token_view_provider is None or getattr(self.vision, "mask", None) is None:
+            return frozenset()
+        return self._token_view_provider(self)
 
     # --- Sicht (F2, E-075) ---
 
@@ -336,8 +449,7 @@ class Scene:
         before = self._vision_key
         self._refresh_vision()
         if self._vision_key != before:
-            for listener in list(self._listeners):
-                listener()
+            self._notify(EVENT_DROP)  # Ablegen: Ereignis für das Gedächtnis (H3)
 
     def set_gives_vision(self, token_id: str, gives_vision: bool) -> None:
         """Token als Spielerfigur markieren (E-062). Eine Szene mit Spielerfigur bleibt
@@ -365,7 +477,7 @@ class Scene:
         if self.players_released:
             return
         self.players_released = True
-        self._notify()
+        self._notify(EVENT_RELEASE)  # bei Sicht an: Gedächtnis (E-067)
 
     @property
     def has_unsaved_changes(self) -> bool:
@@ -626,14 +738,15 @@ class Scene:
         self._replace_walls({wall.id: wall for wall in cleaned})
         return problems
 
-    def _replace_walls(self, new: dict[str, Wall]) -> bool:
+    def _replace_walls(self, new: dict[str, Wall], event: str | None = None) -> bool:
         if new == self.walls:
             return False
         self.walls = new
         if new:
             self.keeps_format3 = True  # nie zurück zu Format 2 (E-064)
         self.walls_version += 1
-        self._changed()
+        self.revision += 1
+        self._notify(event)
         return True
 
     def _new_wall_id(self) -> str:
@@ -691,7 +804,10 @@ class Scene:
         if not wall.is_door:
             raise ValueError(f"{wall_id} ist keine Tür.")
         changed = replace(wall, open=not wall.open)
-        self._replace_walls({k: changed if k == wall_id else v for k, v in self.walls.items()})
+        # Nur hier ist das Umschalten ein Ereignis für das Gedächtnis, nicht beim
+        # Wand-Rückgängig (Prüfbefund H3 zu 25a). Die Verzögerung kommt in 25b.
+        new = {k: changed if k == wall_id else v for k, v in self.walls.items()}
+        self._replace_walls(new, EVENT_DOOR)
         return changed.open
 
     def remove_wall(self, wall_id: str) -> None:

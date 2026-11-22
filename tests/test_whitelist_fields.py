@@ -20,6 +20,9 @@ ALLOWED_FIELDS = {
         "mask_height",
         "mask",
         "mask_scale",
+        # 25a (E-065 M4, E-076): Stufen 0 unbekannt, 1 erkundet, 2 sichtbar. Geprüft: nur
+        # Zahlen je Maskenpunkt, nicht freigegeben überall 0 (test_player_sight.py)
+        "levels",
     },
     "PlayerGrid": {"origin_x", "origin_y", "cell_size"},
     "PlayerSnapshot": {"map_width", "map_height", "tokens", "fog", "grid"},

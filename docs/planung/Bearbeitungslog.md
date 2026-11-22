@@ -1557,3 +1557,17 @@ Größtes Risiko: Ein Fehler im Snapshot oder in der Token-Regel zeigt den Spiel
 Zweites Risiko: Kacheln werden mit drei Stufen zu langsam. Gegenmaßnahme: Messung in 25a, Beschleunigung in 25c.
 Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, widerspricht aber F3 und E-062.
 - Freigabe Emil im Chat (2026-11-22): Plan 25a freigegeben, Kürzel Strg+Umschalt+U für Automatische Sicht, Schalter in 25b als optionales Feld in Format 3 ohne neue Version (Verlust nur des Schalters im Spielstand bewusst hingenommen). Commit freigegeben. Offen: Prüfung des Plans 25a in frischer Sitzung
+
+## Aktueller Stand (2026-11-22, Einheit 25a: Sicht für die Spieler)
+- Prüfung des Plans 25a in frischer Sitzung: hoch H1 (Token-Speicher), H2 (Monster ziehen), H3 (Ablegen am Gedächtnis vorbei, Fehler Claude aus Einheit 24), mittel M1 bis M9, niedrig N1 bis N6. Entscheidungen Emil im Chat (2026-11-22): alle wie vorgeschlagen, E-077
+- `core/scene.py`: `auto_vision`, `set_auto_vision` (aus sperrt, an hebt nicht auf), ein Weg `_notify(event)` (Sicht, Gedächtnis, Listener), vier Ereignisse (Ablegen, Tür nur über `toggle_door`, Einschalten, Szene zeigen), `_remember` nur bei Sicht an und freigegeben, neues Gedächtnis erhöht den Änderungszähler. `player_levels` und `player_level_bytes` (zwischengespeichert), `player_visible_tokens` mit Rückfall. `Fog.reveal_mask`
+- `core/player_snapshot.py`: Feld `levels`, Maske und "alles zugedeckt" aus den Stufen, Tokens bei Sicht an nach Token-Regel, Spielerfiguren ungefiltert (versteckte fehlen). Whitelist-Test bewusst um `levels` erweitert
+- `vision/party.py`: `visible_tokens` mit Standort-Speicher, geleert bei Tür- und Wandänderung. `app.py`: `make_vision` (Sicht und Token-Regel mit einem Zwischenspeicher)
+- `ui_player/renderer.py`: drei Stufen, Stufe 1 mit der Fog-Farbe gemischt, Kachelvergleich über die Stufen. Anzeige-Profil: "Abdunklung erkundet" (20 bis 80 %, Standard 50, fehlt still in alten Dateien), im Dialog einstellbar, Teil des Kachelstands
+- `ui_dm`: Knopf "Automatische Sicht" (Strg+Umschalt+U), Frage beim Ausschalten (Standard Abbrechen, ohne Gedächtnis zu verkleinern), Hinweis beim Einschalten, Knopf folgt der Szene. DM-Fog zeigt bei Sicht an Stufe 0
+- Leistung: Ablegen bis Spielerbild bei 1000 Wandstücken 151 ms ohne Überblendung (Abnahme 200 ms in 25c)
+- Tests: 31 in `tests/test_player_sight.py`, darunter die Pflichttests der Prüfung. Gesamt 986 grün, 1 übersprungen
+- Sabotage-Gegenprobe: zuerst 22 von 25. Drei Tests unterschieden nicht (Ablegen brachte kein neues Gedächtnis, Monster außerhalb der Tür). Tests geschärft, danach 25 von 25
+- Bekannte Lücken bis 25b: Strg+Z nach einer Erkundung kann Gedächtnis seit dem Strich zurücknehmen (E-065, M1). Ein Doppelklick auf eine Tür schreibt Gedächtnis (N5). Schalter wird noch nicht gespeichert, nach dem Laden aus
+- Wartet auf Emil: Praxischeck, Commit
+- Freigabe Emil im Chat (2026-11-22): Praxischeck 25a Punkte 1 bis 10 in Ordnung, Commit freigegeben. Rückmeldung: Tokens erscheinen, sobald ein minimaler Teil ihres Felds sichtbar ist, gewünscht ist die Halbe-Felder-Regel (Rückfrage folgt)
