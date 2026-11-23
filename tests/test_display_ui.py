@@ -134,6 +134,8 @@ def test_display_change_keeps_lock(qapp):
 
 
 def window_image(window) -> np.ndarray:
+    """Fenster als Bild, fertig nach der Überblendung (25c). Zwischenstände: test_fade.py."""
+    window.renderer.finish_fades()
     QApplication.processEvents()
     image = window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
     return (
@@ -193,6 +195,7 @@ def test_no_seams_with_wide_grid_on_dark_blue_background(qapp):
     display = PlayerDisplay(fog_rgb=rgb, grid_rgb="#ffffff", grid_width=10.0)
     s, r = case(color="#c8c8c8", size=(3200, 2000), display=display, grid=None)
     s.reveal_all()
+    r.finish_fades()  # fertiges Bild nach der Überblendung (25c)
     bad = []
     for zoom in np.arange(0.20, 2.0, 0.073):
         rect = r.scene.sceneRect()

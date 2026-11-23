@@ -18,6 +18,9 @@ class PlayerDisplay:
     grid_width: float = 2.0  # Prozent der Feldgröße
     token_scale: int = 100  # Prozent
     explored_dim: int = 50  # Prozent Mischung mit der Fog-Farbe für "erkundet" (F3)
+    # Überblendung beim Hellerwerden in ms, 0 = aus (25c). Nicht im Kachelstand: Ändern
+    # rechnet keine Kachel neu und bricht keine laufende Überblendung ab (M6 zu 25c)
+    fade_ms: int = 400
 
     @property
     def adjusts_map(self) -> bool:

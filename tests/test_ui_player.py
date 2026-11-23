@@ -20,6 +20,7 @@ from dnd_tool.ui_player.renderer import (  # noqa: E402
     TILE_OVERLAP,
     TILE_SIZE,
     FogItem,
+    PlayerFadeItem,
     PlayerRenderer,
     PlayerTileItem,
     PlayerTokenImageItem,
@@ -131,8 +132,17 @@ def test_inventory_of_player_scene(renderer, scene):
     """Bestandsliste (H3): nur Karte, Tokens, Fog, Grid. Keine Texte, Tooltips, Item-Daten."""
     scene.reveal_all()
     scene.set_visibility("blue", True)
-    # F8: Zuschnitt-Ebene, zeichnet nichts, trägt keine Daten
-    allowed = (PlayerTileItem, PlayerTokenItem, PlayerTokenImageItem, FogItem, TokenClipLayer)
+    # F8: Zuschnitt-Ebene, zeichnet nichts, trägt keine Daten. 25c (M8): Überblendung,
+    # nur Bildpunkte der alten Stufe, ohne Text und Tooltip
+    allowed = (
+        PlayerTileItem,
+        PlayerTokenItem,
+        PlayerTokenImageItem,
+        FogItem,
+        TokenClipLayer,
+        PlayerFadeItem,
+    )
+    assert renderer.fading  # aus "zugedeckt" blendet die Karte ein: Element ist dabei
     for item in renderer.scene.items():
         assert type(item) in allowed, type(item)
         assert item.toolTip() == ""
@@ -337,10 +347,12 @@ def magenta_case(app):
 
 
 def render_scene(renderer, zoom: float) -> QImage:
-    """Spieler-Szene wie im Fenster mit Glättung rendern."""
+    """Spieler-Szene wie im Fenster mit Glättung rendern, als fertiges Bild nach der
+    Überblendung (25c). Zwischenstände prüft tests/test_fade.py."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QPainter
 
+    renderer.finish_fades()
     rect = renderer.scene.sceneRect()
     image = QImage(int(rect.width() * zoom), int(rect.height() * zoom), QImage.Format.Format_RGB32)
     image.fill(QColor("white"))
@@ -419,9 +431,10 @@ def test_original_map_never_in_player_scene(magenta_case):
 
     s, r = magenta_case
     s.reveal_circle(300, 300, 80)
+    assert r.fading  # Überblendung läuft und wird mitgeprüft (25c)
     for item in r.scene.items():
         if isinstance(item, QGraphicsPixmapItem):
-            assert type(item) is PlayerTileItem
+            assert type(item) in (PlayerTileItem, PlayerFadeItem)
             # Kachel plus Überlappungsstreifen, nie das ganze Original
             limit = TILE_SIZE + TILE_OVERLAP
             assert item.pixmap().width() <= limit and item.pixmap().height() <= limit
@@ -494,6 +507,7 @@ def test_no_seams_at_tile_borders_on_black_background(app):
     r = PlayerRenderer(pm)
     s.subscribe(lambda: r.apply(project(s)))
     s.reveal_all()
+    r.finish_fades()  # fertiges Bild nach der Überblendung (25c)
     bad = []
     for zoom in np.arange(0.20, 2.0, 0.037):
         rect = r.scene.sceneRect()

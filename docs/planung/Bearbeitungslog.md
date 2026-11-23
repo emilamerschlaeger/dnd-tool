@@ -1680,3 +1680,49 @@ Arbeitsweise, die sich bewährt hat (zusätzlich zu CLAUDE.md und Gedächtnis):
 ## Aktueller Stand (2026-11-23, Nacharbeiten 25b: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-23): Praxischeck Nacharbeiten 25b Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Danach: 25c (Überblendung nur der Karte, schnellere Kachelberechnung, Abnahme 200 ms vom Ablegen bis zum Bild)
+
+## Aktueller Stand (2026-11-23, Plan Einheit 25c: Überblendung und Abnahme 200 ms, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil im Chat. Grundlage: F2 (Leistung), F3 (Überblendung), E-062, E-064, E-065, E-071, E-076.
+
+Messung vorher (künstliche Stadt 4800 x 4000, 4 Figuren, eine Figur abgelegt, 20 Läufe, Spielerfenster 1280 x 800):
+- 1500 Stücke: Ablegen bis Spielerbild Median 249 ms, höchstens 288 ms. Davon Sicht 128 ms, Spielerfenster 108 ms (geänderte Kacheln finden 28 ms, 25 Kacheln rechnen 78 ms), Zeichnen 3 ms, Rest DM-Fenster und Snapshot
+- 1000 Stücke: Median 237 ms. Sicht 54 ms, Spielerfenster 168 ms (36 Kacheln 123 ms, finden 43 ms)
+- Das Spielerfenster gleicht pro Ablegen zweimal ab. In 25a waren es 151 ms bei 1000 Stücken (Messung ohne gezeigtes Spielerfenster, Ursache des Anstiegs noch offen)
+
+Ziel: Vom Ablegen bis zum fertigen Spielerbild höchstens 200 ms (ohne Überblendung). Danach blendet die Karte an den heller gewordenen Punkten über, Tokens sofort.
+
+Spielerfenster (`ui_player/renderer.py`), kein Eingriff in `core`, `vision` oder den Snapshot:
+- Geänderte Kacheln mit numpy statt Schleife über jeden Punkt
+- Kachel rechnen: Mischen für "erkundet" über eine Tabelle pro Farbkanal statt Gleitkomma
+- Doppelten Abgleich pro Ablegen klären und vermeiden
+- Überblendung pro Punkt: Die Kachel wird sofort neu gerechnet (richtig für dunkler und gleich). Darüber liegt das alte Kachelbild nur an den heller gewordenen Punkten und blendet aus. Dunkler wird sofort. Ein neuer Abgleich, Sperre oder Szenenwechsel entfernt laufende Überblendungen zuerst
+- Plan B, falls die Kacheln noch zu langsam sind: Grundbild pro Kachel (Karte, Helligkeit, Grid) zwischenspeichern, bis zu 77 MB mehr Speicher
+
+Nicht in 25c: schnellere Sicht. Liegt die Abnahme nach dem Bau an der Sicht über 200 ms, folgt eine eigene Einheit (Winkel-Sweep oder Vorauswahl der Wände, E-074) mit Plan und Prüfung.
+
+Tests: Pixeltests für die Überblendung (heller blendet, dunkler sofort, gemischte Kachel, Ende entfernt das alte Bild, Sperre und neuer Abgleich während der Überblendung, Tokens sofort), Whitelist-Test unverändert, Abnahmetest Median aus 10 Ablegen bei 1500 Stücken unter 200 ms, Sabotage-Gegenprobe.
+
+Größtes Risiko: Die Überblendung zeigt altes Kartenbild an einer Stelle, die inzwischen dunkler sein müsste (Leck). Gegenmaßnahmen: altes Bild nur an heller gewordenen Punkten, jeder neue Abgleich räumt zuerst ab, Pixeltest.
+Alternative: Überblendung nur, wenn im ganzen Bild kein Punkt dunkler wird (wörtlich E-065). Einfacher, blendet aber fast nie, weil beim Ablegen die alte Sicht fast immer zu "erkundet" wird.
+
+## Aktueller Stand (2026-11-23, Plan Einheit 25c nach Entscheidungen)
+- Entscheidungen Emil im Chat (2026-11-23): 1 Überblendung pro Punkt (präzisiert E-065), 2 Dauer 400 ms als Wert im Anzeige-Profil, 3 schnellere Sicht nicht in 25c, bei Bedarf eigene Einheit mit Plan und Prüfung, 4 Prüfung des Plans in frischer Sitzung vor dem Bau (E-083)
+- Ergänzung zum Plan: Dauer der Überblendung als neuer optionaler Wert im Anzeige-Profil (`core/display.py`, wie "Abdunklung erkundet": fehlt still in alten Dateien), im Anzeige-Dialog einstellbar, Teil der Anzeige-Einstellungen des Spielerfensters. Bereich und 0 = aus werden in der Prüfung festgelegt
+- Korrektur zur Messung [Wahrscheinlich]: Der zweite Abgleich pro Ablegen kommt vom Verschieben vor dem Ablegen (move_token), nicht aus end_move. Er lag außerhalb der Zeitnahme, wurde aber in den Teilzeiten mitgezählt. Wird beim Bau geprüft
+- Wartet auf Emil: Prüfung des Plans 25c in frischer Sitzung
+
+## Aktueller Stand (2026-11-23, Einheit 25c: Überblendung und Abnahme 200 ms)
+- Prüfung des Plans in frischer Sitzung: H1 (Abnahme bei 1500 widerspricht E-074), H2 (Messung nicht auf dem echten Weg), H3 (Überblendungsbild nicht aus der alten Pixmap), M1 bis M8, N1 bis N6
+- Entscheidungen Emil im Chat (2026-11-23): 1 Abnahme bei 1000 Stücken, 1500 nur berichten, 2 nach Sperre aus der Fog-Farbe einblenden, 3 alle übrigen Vorschläge übernehmen, 4 keine zweite Prüfung des Plans (E-084)
+- M5 geklärt: dasselbe Messskript auf dem Commit von 25a und auf HEAD, direkt hintereinander, 232 bis 246 ms gegen 230 bis 235 ms. Kein Anstieg seit 25a, die 151 ms kamen aus einem anderen Aufbau
+- `ui_player/renderer.py`: geänderte Kacheln mit numpy (Überlappung und Eckstück wie zuvor), Mischen "erkundet" über eine Tabelle (gleiche Werte wie die Formel), eine Hochrechnung der Stufen für neu und alt. Überblendung pro Punkt: `PlayerFadeItem` als Kind der Kachel, nur an heller gewordenen Punkten das Bild der alten Stufe (Fog-Farbe oder erkundet), sonst durchsichtig, gebaut aus dem Grundbild. Ein Taktgeber pro Renderer, Deckkraft aus der vergangenen Zeit, `finish_fades`, `dispose`, austauschbare Uhr. Abräumen bei zugedeckt und pro geänderter Kachel. Nach zugedeckt aus der Fog-Farbe. Zusätzlich gefunden und behoben (Lücke vor 25c): Eine zur Karte zu niedrige Maske löste eine Ausnahme aus statt "lieber nichts zeigen"
+- `core/display.py`, `ui_player/display.py`, `app.py`, `ui_dm/display_dialog.py`: Wert `fade_ms` (Standard 400, 0 = aus, 100 bis 1000 in 50er-Schritten, optional, nicht im Kachelstand), im Dialog "Überblendung" mit "aus" und Hinweis. Kartenwechsel und Laden stoppen den alten Renderer (`dispose`)
+- Leistung (echter Weg, Überblendung an, Fenster gezeigt): 1000 Stücke Median 131 bis 141 ms, höchstens 163 ms, Spielerfenster etwa 60 ms (36 Kacheln, vorher 123 ms Rechnen und 43 ms Suchen), ein Bild der Überblendung etwa 2 ms. 1500 Stücke Median 184 ms, höchstens 209 ms (nur Bericht, Sicht 120 ms)
+- Tests: neu `tests/test_fade.py` (30), Abnahmetest `test_drop_to_image_acceptance` ersetzt den Platzhalter aus 25a. Bestandslisten bewusst um `PlayerFadeItem` erweitert (M8). Tests für das fertige Bild warten bewusst das Ende der Überblendung ab (`finish_fades`), Zwischenstände prüft der Differenztest. Gesamt 1071 grün
+- Sabotage-Gegenprobe: 16 von 16 erkannt
+- Wartet auf Emil: Praxischeck, Nachtrag in Features, Commit, kurze Prüfung nach dem Bau (Maskieren)
+
+## Aktueller Stand (2026-11-23, Einheit 25c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-23): Praxischeck 25c Punkte 1 bis 8 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Wunsch Emil zu Punkt 1: Die Überblendung soll auch beim Übergang zu "erkundet" wirken (heute wechselt dunkler sofort). Plan folgt, nicht Teil dieses Commits
+- Optimierung notieren (Wunsch Emil): Ein- und Ausblenden von der Spielerfigur aus radial statt auf der ganzen Sicht gleichzeitig, als Vorschlag in den Entscheidungslog

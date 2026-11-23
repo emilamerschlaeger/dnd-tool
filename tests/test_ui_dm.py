@@ -1434,6 +1434,7 @@ def test_preview_only_in_dm_scene(brush_app):
         assert item is not preview
         assert type(item).__name__ in {
             "TokenClipLayer",  # F8: Zuschnitt-Ebene, zeichnet nichts
+            "PlayerFadeItem",  # 25c: Überblendung, nur Bildpunkte der alten Stufe
             "PlayerTileItem",
             "PlayerTokenItem",
             "PlayerTokenImageItem",

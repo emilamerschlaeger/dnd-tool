@@ -32,6 +32,8 @@ from dnd_tool.core.display import (
     CONTRAST_RANGE,
     DEFAULT_CELLS_RANGE,
     EXPLORED_DIM_RANGE,
+    FADE_MS_RANGE,
+    FADE_MS_STEP,
     FOG_COLORS,
     GRID_COLORS,
     GRID_WIDTH_RANGE,
@@ -91,6 +93,12 @@ class DisplayDialog(QDialog):
         self.grid_width.setSuffix(" % der Feldgröße")
         self.token_scale = _slider(TOKEN_SCALE_RANGE)
         self.explored_dim = _slider(EXPLORED_DIM_RANGE)  # Abdunklung "erkundet" (F3)
+        # Überblendung (25c): 0 = aus, angezeigt als "aus"
+        self.fade_ms = QSpinBox()
+        self.fade_ms.setRange(0, FADE_MS_RANGE[1])
+        self.fade_ms.setSingleStep(FADE_MS_STEP)
+        self.fade_ms.setSuffix(" ms")
+        self.fade_ms.setSpecialValueText("aus")
         self.whole_map = QCheckBox("Ganze Karte")
         self.cells = QSpinBox()
         self.cells.setRange(*DEFAULT_CELLS_RANGE)
@@ -106,13 +114,17 @@ class DisplayDialog(QDialog):
         form.addRow("Grid-Stärke", self.grid_width)
         form.addRow("Token-Größe", self._with_value(self.token_scale, " %"))
         form.addRow("Abdunklung erkundet", self._with_value(self.explored_dim, " %"))
+        form.addRow("Überblendung", self.fade_ms)
         zoom = QHBoxLayout()
         zoom.addWidget(self.whole_map)
         zoom.addWidget(self.cells)
         zoom_box = QWidget()
         zoom_box.setLayout(zoom)
         form.addRow("Standard-Zoom", zoom_box)
-        hint = QLabel("Standard-Zoom wirkt beim nächsten Start, Kartenwechsel oder Laden.")
+        hint = QLabel(
+            "Standard-Zoom wirkt beim nächsten Start, Kartenwechsel oder Laden. "
+            "Die Überblendung ist erst beim nächsten Ablegen oder Türöffnen zu sehen."
+        )
         hint.setWordWrap(True)
 
         self.defaults_button = QPushButton("Standard")
@@ -136,6 +148,7 @@ class DisplayDialog(QDialog):
         for combo in (self.fog_color, self.grid_color):
             combo.currentIndexChanged.connect(self._changed)
         self.grid_width.valueChanged.connect(self._changed)
+        self.fade_ms.valueChanged.connect(self._changed)
         self.cells.valueChanged.connect(self._changed)
         self.whole_map.toggled.connect(self._changed)
 
@@ -167,6 +180,7 @@ class DisplayDialog(QDialog):
             self.grid_width.setValue(s.grid_width)
             self.token_scale.setValue(s.token_scale)
             self.explored_dim.setValue(s.explored_dim)
+            self.fade_ms.setValue(s.fade_ms)
             self.whole_map.setChecked(s.default_cells is None)
             self.cells.setValue(s.default_cells or 20)
             self.cells.setEnabled(s.default_cells is not None)
@@ -185,6 +199,7 @@ class DisplayDialog(QDialog):
             token_scale=self.token_scale.value(),
             default_cells=None if self.whole_map.isChecked() else self.cells.value(),
             explored_dim=self.explored_dim.value(),
+            fade_ms=self.fade_ms.value(),
         ).clamped()
 
     def _changed(self, *_args) -> None:

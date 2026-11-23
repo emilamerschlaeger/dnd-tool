@@ -407,3 +407,12 @@ Anlass: Prüfung 25b in frischer Sitzung, Entscheidungen Emil im Chat. Ändert d
 - Akzeptanz: Ein Doppelklick auf eine offene Tür schließt sie und lässt sie zu. Drei schnelle Klicks auf eine geschlossene Tür lassen sie zu. Aufdecken und mit Umschalt im selben Zug zudecken, dann Strg+Z: Der Bereich bleibt zu.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-23): Überblendung und Abnahme 25c (E-083, E-084)
+Anlass: Plan 25c, Prüfung in frischer Sitzung, Entscheidungen Emil im Chat. Ändert die bisherigen Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- F2 (Änderung): Die Abnahme "vom Ablegen einer Figur bis zum fertigen Spielerbild höchstens 200 ms" gilt bei 1000 Wandstücken wie die übrigen Grenzen (E-074). Gemessen wird ab dem letzten Verschieben bis nach dem Neuzeichnen, mit eingeschalteter Überblendung und gezeigtem Spielerfenster. 1500 Stücke werden nur berichtet.
+- F3 (Präzisierung zu E-065): Überblendet wird pro Punkt. "Heller" heißt höhere Stufe (unbekannt, erkundet, sichtbar). Heller gewordene Punkte blenden von der alten Stufe in die neue über, dunkler gewordene wechseln sofort. Tokens erscheinen und verschwinden sofort. Nach einer Sperre oder ganz zugedeckt blendet die Karte aus der Fog-Farbe ein.
+- B3 (Ergänzung): Anzeige-Profil mit "Überblendung" in ms, Standard 400, 0 = aus, 100 bis 1000. Ändern rechnet das Bild nicht neu, zu sehen beim nächsten Ablegen oder Türöffnen.
+- Akzeptanz: Kein Punkt, der dunkler wird oder gleich bleibt, zeigt während der Überblendung etwas anderes als das neue Bild. Ein Monster im neu gesehenen Bereich ist sofort ganz zu sehen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)

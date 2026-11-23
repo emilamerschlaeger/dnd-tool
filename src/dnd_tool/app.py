@@ -177,7 +177,10 @@ class App:
         self.map_path = map_path
         self.scene_name = name
         self._autosaved_revision = scene.revision
+        old_player = self.player_window.renderer
         self.player_window.set_renderer(player_renderer)
+        if old_player is not player_renderer:
+            old_player.dispose()  # Taktgeber der Überblendung stoppen (M7 zu 25c)
         self.dm_window.set_renderer(dm_renderer)
         # Neue Karte: Spieler sehen die ganze Karte, Rahmen in der neuen DM-Szene (P7)
         self.camera.reset(
@@ -487,6 +490,7 @@ class App:
             grid_width=s.grid_width,
             token_scale=s.token_scale,
             explored_dim=s.explored_dim,
+            fade_ms=s.fade_ms,
         )
 
     def apply_display(self, profiles: DisplayProfiles) -> None:

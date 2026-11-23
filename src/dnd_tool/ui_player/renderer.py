@@ -18,10 +18,11 @@ genau die Fog-Farbe, voll deckend.
 from __future__ import annotations
 
 import math
+import time
 from functools import lru_cache
 
 import numpy as np
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QBitmap,
     QBrush,
@@ -92,6 +93,42 @@ def apply_tone(raw: np.ndarray, width: int, brightness: int, contrast: int) -> N
     pairs = raw[:, : width * 4].view(np.uint16)
     pairs[:, 0::2] = blue_green[pairs[:, 0::2]]
     pairs[:, 1::2] = red_alpha[pairs[:, 1::2]]
+
+
+def explored_channel(value: np.ndarray, fog: int, dim: int) -> np.ndarray:
+    """Formel "erkundet" pro Farbkanal (25a, Prüfbefund M5): mit der Fog-Farbe mischen,
+    in float32 gerechnet, gerundet. Grundlage der Tabelle, auch für Tests."""
+    share = dim / 100
+    mixed = value.astype(np.float32) * (1 - share) + np.float32(fog) * share
+    return np.clip(np.round(mixed), 0, 255).astype(np.uint8)
+
+
+@lru_cache(maxsize=8)
+def _explored_tables(fog_argb: int, dim: int) -> tuple[np.ndarray, np.ndarray]:
+    """Mischung "erkundet" als Tabelle für je zwei Bytes (25c, M4): (B, G) im unteren und
+    (R, A) im oberen Halbwort eines Pixels. A bleibt 255. Gleiche Werte wie die Formel."""
+    v = np.arange(256)
+    blue = explored_channel(v, fog_argb & 0xFF, dim).astype(np.uint32)
+    green = explored_channel(v, (fog_argb >> 8) & 0xFF, dim).astype(np.uint32)
+    red = explored_channel(v, (fog_argb >> 16) & 0xFF, dim).astype(np.uint32)
+    index = np.arange(65536)
+    low = blue[index & 255] | (green[index >> 8] << 8)
+    high = (red[index & 255] | np.uint32(0xFF00)) << 16
+    return low.astype(np.uint32), high.astype(np.uint32)
+
+
+def mix_explored(pixels: np.ndarray, fog_argb: int, dim: int) -> np.ndarray:
+    """ARGB-Pixel (uint32, voll deckend) mit der Fog-Farbe mischen, über die Tabelle."""
+    low, high = _explored_tables(fog_argb, dim)
+    return low[pixels & 0xFFFF] | high[pixels >> 16]
+
+
+def upsample_levels(sub: np.ndarray, scale: int, h: int, w: int) -> np.ndarray:
+    """Stufen eines Maskenausschnitts auf Kartenpixel hochrechnen, blockweise ohne Glättung.
+    Eine Rechnung für neue und alte Stufen (Prüfbefund H3 zu 25c)."""
+    hs, ws = sub.shape
+    big = np.broadcast_to(sub[:, None, :, None], (hs, scale, ws, scale))
+    return big.reshape(hs * scale, ws * scale)[:h, :w]
 
 
 class PlayerTokenImageItem(QGraphicsPixmapItem):
@@ -222,6 +259,21 @@ class PlayerTileItem(QGraphicsPixmapItem):
         self.setCacheMode(QGraphicsPixmapItem.CacheMode.DeviceCoordinateCache)
 
 
+class PlayerFadeItem(QGraphicsPixmapItem):
+    """Überblendung einer Kachel (F3, 25c, E-083): Kind der Kachel, also unter allen
+    Tokens. Enthält nur an heller gewordenen Punkten das Bild der alten Stufe (Fog-Farbe
+    oder erkundet), sonst durchsichtig. Blendet von deckend nach durchsichtig aus."""
+
+    def __init__(self, parent: PlayerTileItem, pixmap: QPixmap) -> None:
+        super().__init__(pixmap, parent)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        self.setCacheMode(QGraphicsPixmapItem.CacheMode.DeviceCoordinateCache)
+
+
+FADE_TICK_MS = 16  # Takt der Überblendung, die Deckkraft folgt der vergangenen Zeit
+
+
 class PlayerRenderer:
     """Hält die Spieler-Szene. Startzustand: vollständig zugedeckt."""
 
@@ -257,6 +309,16 @@ class PlayerRenderer:
         self._rendered_state: tuple | None = None  # Anzeige-Stand der Kacheln (M2)
         self._grid: PlayerGrid | None = None
         self.tiles_rendered = 0  # Zähler für Tests der Teil-Neuberechnung (M3)
+        # Überblendung (25c): laufende Überblendungen pro Kachel mit Startzeit und Dauer.
+        # Ein Taktgeber für alle (M7), Uhr für Tests austauschbar.
+        self.clock = time.monotonic
+        self._fades: dict[tuple[int, int], tuple[PlayerFadeItem, float, float]] = {}
+        self._fade_timer = QTimer()
+        self._fade_timer.setInterval(FADE_TICK_MS)
+        self._fade_timer.timeout.connect(self._tick_fades)
+        self._disposed = False
+        # Nach "zugedeckt" blendet die Karte aus der Fog-Farbe ein (Entscheidung M3)
+        self._was_covered = True
         self._set_covered(True)
 
     # --- Zustand ---
@@ -324,31 +386,102 @@ class PlayerRenderer:
         self.images.keep_only({t.image_id for t in snapshot.tokens if t.image_id})
 
         self._grid = snapshot.grid
-        fog = snapshot.fog
-        if fog.all_covered or not fog.mask:
+        mask = self._levels_of(snapshot)
+        if mask is None:
+            # Zugedeckt, gesperrt oder unpassend: zuerst jede Überblendung abräumen (M1)
+            self._clear_fades()
+            self._was_covered = True
             self._set_covered(True)
             return
-        # Stufen 0, 1, 2 (25a). Ältere Snapshots ohne Stufen: aufgedeckt heißt sichtbar.
+        scale = snapshot.fog.mask_scale
+        dirty = self._dirty_tiles(mask, snapshot.grid, scale)
+        old = self._rendered_mask
+        if self._was_covered:
+            # Nach "zugedeckt" aus der Fog-Farbe einblenden: alte Stufe 0 überall (M3)
+            dirty = list(self._tiles)
+            old = np.zeros_like(mask)
+        elif old is not None and old.shape != mask.shape:
+            old = None
+        fade = self._display.fade_ms > 0 and not self._disposed and old is not None
+        for key in dirty:
+            # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung (M2)
+            self._clear_fade(key)
+            overlay = self._render_tile(key, mask, snapshot.grid, scale, old if fade else None)
+            if overlay is not None:
+                self._start_fade(key, overlay)
+        if dirty or self._rendered_mask is None:
+            self._rendered_mask = mask.copy()
+            self._rendered_grid = snapshot.grid
+            self._rendered_state = self._display.tile_state
+        self._was_covered = False
+        self._set_covered(False)
+
+    def _levels_of(self, snapshot: PlayerSnapshot) -> np.ndarray | None:
+        """Stufen 0, 1, 2 (25a) als Maske, oder None für "ganz zugedeckt zeigen"."""
+        fog = snapshot.fog
+        if fog.all_covered or not fog.mask:
+            return None
+        # Ältere Snapshots ohne Stufen: aufgedeckt heißt sichtbar.
         if fog.levels:
             mask = np.frombuffer(fog.levels, dtype=np.uint8)
         else:
             mask = np.frombuffer(fog.mask, dtype=np.uint8) * np.uint8(2)
         if mask.size != fog.mask_width * fog.mask_height:
-            self._set_covered(True)  # Stufen passen nicht: lieber nichts zeigen
-            return
-        mask = mask.reshape(fog.mask_height, fog.mask_width)
+            return None  # Stufen passen nicht: lieber nichts zeigen
         scale = fog.mask_scale
-        if TILE_SIZE % scale or math.ceil(self._width / scale) != fog.mask_width:
-            self._set_covered(True)  # Maske passt nicht: lieber nichts zeigen
-            return
-        dirty = self._dirty_tiles(mask, snapshot.grid, scale)
-        for key in dirty:
-            self._render_tile(key, mask, snapshot.grid, scale)
-        if dirty or self._rendered_mask is None:
-            self._rendered_mask = mask.copy()
-            self._rendered_grid = snapshot.grid
-            self._rendered_state = self._display.tile_state
-        self._set_covered(False)
+        if (
+            TILE_SIZE % scale
+            or math.ceil(self._width / scale) != fog.mask_width
+            or math.ceil(self._height / scale) != fog.mask_height  # Lücke vor 25c, Test
+        ):
+            return None  # Maske passt nicht: lieber nichts zeigen
+        return mask.reshape(fog.mask_height, fog.mask_width)
+
+    # --- Überblendung (F3, 25c, E-083) ---
+
+    @property
+    def fading(self) -> bool:
+        return bool(self._fades)
+
+    def _start_fade(self, key: tuple[int, int], pixmap: QPixmap) -> None:
+        item = PlayerFadeItem(self._tiles[key], pixmap)
+        self._fades[key] = (item, self.clock(), self._display.fade_ms / 1000)
+        if not self._fade_timer.isActive():
+            self._fade_timer.start()
+
+    def _clear_fade(self, key: tuple[int, int]) -> None:
+        entry = self._fades.pop(key, None)
+        if entry is not None:
+            item = entry[0]
+            item.setParentItem(None)
+            if item.scene() is not None:
+                item.scene().removeItem(item)
+        if not self._fades:
+            self._fade_timer.stop()
+
+    def _clear_fades(self) -> None:
+        for key in list(self._fades):
+            self._clear_fade(key)
+        self._fade_timer.stop()
+
+    def _tick_fades(self) -> None:
+        now = self.clock()
+        for key, (item, start, duration) in list(self._fades.items()):
+            done = (now - start) / duration if duration > 0 else 1.0
+            if done >= 1.0:
+                self._clear_fade(key)
+            else:
+                item.setOpacity(1.0 - done)
+
+    def finish_fades(self) -> None:
+        """Alle Überblendungen sofort beenden (Tests, Abräumen)."""
+        self._clear_fades()
+
+    def dispose(self) -> None:
+        """Renderer abgelöst (Kartenwechsel, Laden): Taktgeber stoppen, nichts mehr starten.
+        Die alte Szene kann ihn über ihre Listener noch erreichen (M7 zu 25c)."""
+        self._disposed = True
+        self._clear_fades()
 
     def _update_clip(self, snapshot: PlayerSnapshot) -> None:
         """Zuschnitt der Token-Ebene auf Stufe 2, nur neu bei geänderten Stufen (F8).
@@ -383,15 +516,23 @@ class PlayerRenderer:
             return []
         step = TILE_SIZE // scale
         overlap = -(-TILE_OVERLAP // scale)  # Maskenpunkte im Überlappungsstreifen
-        rows, cols = np.nonzero(diff)
-        dirty: set[tuple[int, int]] = set()
-        for r, c in zip(rows.tolist(), cols.tolist(), strict=True):
-            # Ein Punkt gehört zu seiner Kachel und, wenn er im Überlappungsstreifen
-            # liegt, auch zur linken bzw. oberen Nachbarkachel
-            txs = {c // step} | ({c // step - 1} if c % step < overlap and c >= step else set())
-            tys = {r // step} | ({r // step - 1} if r % step < overlap and r >= step else set())
-            dirty.update((tx, ty) for tx in txs for ty in tys)
-        return sorted(dirty)
+        # Mit numpy pro Kachel zusammenfassen statt Schleife über jeden Punkt (M4 zu 25c).
+        # Ein Punkt gehört zu seiner Kachel und, wenn er im Überlappungsstreifen liegt,
+        # auch zur linken bzw. oberen Nachbarkachel (und im Eckstück zur schrägen).
+        rows, cols = diff.shape
+        nty, ntx = -(-rows // step), -(-cols // step)
+        padded = np.zeros((nty * step, ntx * step), dtype=bool)
+        padded[:rows, :cols] = diff
+        blocks = padded.reshape(nty, step, ntx, step)
+        dirty = blocks.any(axis=(1, 3))
+        left = blocks[:, :, :, :overlap].any(axis=(1, 3))
+        top = blocks[:, :overlap, :, :].any(axis=(1, 3))
+        corner = blocks[:, :overlap, :, :overlap].any(axis=(1, 3))
+        dirty[:, :-1] |= left[:, 1:]
+        dirty[:-1, :] |= top[1:, :]
+        dirty[:-1, :-1] |= corner[1:, 1:]
+        tys, txs = np.nonzero(dirty)
+        return sorted(zip(txs.tolist(), tys.tolist(), strict=True))
 
     def _render_tile(
         self,
@@ -399,7 +540,11 @@ class PlayerRenderer:
         mask: np.ndarray,
         grid: PlayerGrid | None,
         scale: int,
-    ) -> None:
+        old: np.ndarray | None = None,
+    ) -> QPixmap | None:
+        """Kachel neu rechnen. Mit alten Stufen zusätzlich das Überblendungsbild (25c):
+        an heller gewordenen Punkten das Bild der alten Stufe, sonst durchsichtig. Es wird
+        aus demselben Grundbild gebaut, nie aus dem alten Kachelbild (Prüfbefund H3)."""
         tx, ty = key
         x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
         w = min(TILE_SIZE + TILE_OVERLAP, self._width - x0)
@@ -427,25 +572,31 @@ class PlayerRenderer:
         # Stufen blockweise, ohne Glättung, nach Helligkeit, Kontrast und Grid (M1, E-054):
         # Stufe 1 "erkundet" mit der Fog-Farbe mischen (Prüfbefund M5 zu 25a), Stufe 0
         # deckend in der Fog-Farbe. So bleibt "erkundet" immer heller als "unbekannt".
-        sub = mask[
-            y0 // scale : math.ceil((y0 + h) / scale), x0 // scale : math.ceil((x0 + w) / scale)
-        ]
-        levels = np.repeat(np.repeat(sub, scale, axis=0), scale, axis=1)[:h, :w]
+        rows = slice(y0 // scale, math.ceil((y0 + h) / scale))
+        cols = slice(x0 // scale, math.ceil((x0 + w) / scale))
+        levels = upsample_levels(mask[rows, cols], scale, h, w)
         fog_argb = opaque_argb(display.fog_rgb)
+        dim = display.explored_dim
+        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
+        pixels = pixels[:, :w]
+        fade_pixmap = None
+        if old is not None:
+            old_levels = upsample_levels(old[rows, cols], scale, h, w)
+            brighter = levels > old_levels  # höhere Stufe heißt heller (0 < 1 < 2)
+            if brighter.any():
+                fade = np.zeros((h, w), dtype=np.uint32)  # durchsichtig
+                fade[brighter & (old_levels == 0)] = fog_argb
+                was_explored = brighter & (old_levels == 1)
+                if was_explored.any():
+                    fade[was_explored] = mix_explored(pixels[was_explored], fog_argb, dim)
+                fade_image = QImage(
+                    fade.data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied
+                ).copy()  # eigener Speicher, der numpy-Puffer lebt nur hier
+                fade_pixmap = QPixmap.fromImage(fade_image)
         explored = levels == 1
         if explored.any():
-            raw = np.frombuffer(image.bits(), dtype=np.uint8).reshape(h, image.bytesPerLine())
-            channels = raw[:, : w * 4].reshape(h, w, 4)
-            fog_bgr = np.array(
-                [fog_argb & 0xFF, (fog_argb >> 8) & 0xFF, (fog_argb >> 16) & 0xFF], dtype=np.float32
-            )
-            share = display.explored_dim / 100
-            picked = channels[explored][:, :3].astype(np.float32)
-            mixed = picked * (1 - share) + fog_bgr * share
-            values = channels[explored]
-            values[:, :3] = np.clip(np.round(mixed), 0, 255).astype(np.uint8)
-            channels[explored] = values
-        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
-        pixels[:, :w][levels == 0] = fog_argb
+            pixels[explored] = mix_explored(pixels[explored], fog_argb, dim)
+        pixels[levels == 0] = fog_argb
         self._tiles[key].setPixmap(QPixmap.fromImage(image))
         self.tiles_rendered += 1
+        return fade_pixmap

@@ -30,14 +30,25 @@ GRID_WIDTH_RANGE = (1.0, 10.0)  # Prozent der Feldgröße (M3)
 TOKEN_SCALE_RANGE = (50, 200)  # Prozent
 DEFAULT_CELLS_RANGE = (5, 60)  # Felder waagerecht, None = ganze Karte
 EXPLORED_DIM_RANGE = (20, 80)  # Prozent Mischung mit der Fog-Farbe für "erkundet" (F3)
+# Überblendung der Karte beim Hellerwerden (F3, 25c, E-083): 0 = aus, sonst 100 bis 1000 ms
+FADE_MS_RANGE = (100, 1000)
+FADE_MS_STEP = 50
 # Später hinzugekommene Felder: fehlen sie in einer alten Datei, gilt still der Standard (N1)
-OPTIONAL_FIELDS = frozenset({"explored_dim"})
+OPTIONAL_FIELDS = frozenset({"explored_dim", "fade_ms"})
 
 PROFILE_NAMES = ("Monitor", "Beamer")  # feste Profile (E-053)
 
 
 def _clamp(value: float, bounds: tuple[float, float]) -> float:
     return min(max(value, bounds[0]), bounds[1])
+
+
+def _clamp_fade(value: float) -> int:
+    """Auf 50er-Schritte runden. Unter 50 heißt aus (0), sonst 100 bis 1000 ms (M6 zu 25c)."""
+    stepped = int(round(value / FADE_MS_STEP)) * FADE_MS_STEP
+    if stepped <= 0:
+        return 0
+    return int(_clamp(stepped, FADE_MS_RANGE))
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +63,7 @@ class DisplaySettings:
     token_scale: int = 100
     default_cells: int | None = None
     explored_dim: int = 50  # Abdunklung "erkundet" (F3, 25a)
+    fade_ms: int = 400  # Überblendung beim Hellerwerden, 0 = aus (F3, 25c, E-083)
 
     def clamped(self) -> DisplaySettings:
         """Werte auf die Grenzen, unbekannte Farben auf den Standard (M7)."""
@@ -67,6 +79,7 @@ class DisplaySettings:
             token_scale=int(_clamp(int(self.token_scale), TOKEN_SCALE_RANGE)),
             default_cells=cells,
             explored_dim=int(_clamp(int(self.explored_dim), EXPLORED_DIM_RANGE)),
+            fade_ms=_clamp_fade(self.fade_ms),
         )
 
     @property

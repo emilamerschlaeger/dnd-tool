@@ -480,8 +480,15 @@ def test_real_drag_writes_memory_and_players_see_it(app):
     assert known_at(app.scene, 200, 175)
 
 
-def test_drop_to_snapshot_time_measured(qapp, tmp_path):
-    """Leistung: Ablegen bis fertiges Spielerbild (ohne Überblendung). Abnahme 200 ms in 25c."""
+LIMIT_DROP_MS = 200  # F2: Ablegen bis fertiges Spielerbild, bei 1000 Stücken (E-074, 25c)
+LIMIT_PLAYER_MS = 100  # Teilgrenze Spielerfenster (Prüfbefund M4 zu 25c)
+LIMIT_FADE_FRAME_MS = 33  # ein Bild der laufenden Überblendung
+
+
+def test_drop_to_image_acceptance(qapp, tmp_path):
+    """Abnahme 25c (H1, H2 der Prüfung): Uhr vor dem letzten move_token, Überblendung an,
+    Spielerfenster gezeigt, Ende nach dem Neuzeichnen. 2 Aufwärmläufe, Median aus 10.
+    "Ohne Überblendung" nimmt nur die Laufzeit der 400 ms aus, nicht das Anlegen."""
     from tests.test_vision import town
 
     width, height = 4800, 4000
@@ -491,19 +498,62 @@ def test_drop_to_snapshot_time_measured(qapp, tmp_path):
     image.save(str(path))
     a = App(path, base_dir=tmp_path)
     try:
+        a.player_window.resize(1280, 800)
+        a.player_window.show()
         a.scene.set_grid(Grid(0, 0, 100))
-        a.scene.set_walls(town(1000, width, height))
+        a.scene.set_walls(town(1000, width, height, seed=7))
         for i, (x, y) in enumerate([(1450, 1250), (3350, 1250), (1450, 2850), (3350, 2850)]):
             a.scene.add_token(Token(f"p{i}", x, y, "#d03030", True, gives_vision=True))
         a.scene.release_to_players()
         a.scene.set_auto_vision(True)
-        a.scene.begin_move(["p3"])
-        a.scene.move_token("p3", 3250, 2850)
-        start = time.perf_counter()
-        a.scene.end_move()
-        elapsed = (time.perf_counter() - start) * 1000
-        print(f"Ablegen bis Spielerbild: {elapsed:.0f} ms")
-        assert elapsed < 1000  # nur gegen grobe Ausreißer, die Abnahme kommt in 25c
+        QApplication.processEvents()
+        renderer = a.player_renderer
+        assert renderer.display.fade_ms > 0  # Überblendung an
+        player_ms: list[float] = []
+        original_apply = renderer.apply
+
+        def timed_apply(snapshot):
+            start = time.perf_counter()
+            original_apply(snapshot)
+            player_ms.append((time.perf_counter() - start) * 1000)
+
+        renderer.apply = timed_apply
+        spots = [(3250, 2850), (3350, 2750), (3150, 2950), (3350, 2850)]
+        totals, players, tiles = [], [], []
+        for run in range(12):
+            renderer.finish_fades()
+            x, y = spots[run % len(spots)]
+            before = renderer.tiles_rendered
+            player_ms.clear()
+            a.scene.begin_move(["p3"])
+            start = time.perf_counter()
+            a.scene.move_token("p3", x, y)
+            a.scene.end_move()
+            a.player_window.viewport().repaint()  # wirklich zeichnen, nicht nur den Rahmen
+            QApplication.processEvents()
+            if run >= 2:  # Aufwärmläufe nicht werten
+                totals.append((time.perf_counter() - start) * 1000)
+                players.append(sum(player_ms))
+                tiles.append(renderer.tiles_rendered - before)
+        # Ein Bild der laufenden Überblendung
+        assert renderer.fading
+        frames = []
+        for _ in range(5):
+            start = time.perf_counter()
+            renderer._tick_fades()
+            a.player_window.viewport().repaint()
+            frames.append((time.perf_counter() - start) * 1000)
+        total, player = float(np.median(totals)), float(np.median(players))
+        frame = float(np.median(frames))
+        print(
+            f"Ablegen bis Spielerbild (1000 Stücke): Median {total:.0f} ms, höchstens "
+            f"{max(totals):.0f} ms, Spielerfenster {player:.0f} ms, Kacheln {min(tiles)} bis "
+            f"{max(tiles)}, Bild der Überblendung {frame:.1f} ms"
+        )
+        assert min(tiles) >= 10  # die Messung rechnet wirklich viele Kacheln
+        assert total < LIMIT_DROP_MS
+        assert player < LIMIT_PLAYER_MS
+        assert frame < LIMIT_FADE_FRAME_MS
     finally:
         a.player_window.close()
         a.dm_window.hide()
