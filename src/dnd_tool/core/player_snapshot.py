@@ -75,9 +75,10 @@ class PlayerSnapshot:
 def project(scene: Scene) -> PlayerSnapshot:
     """Erzeugt die Spielersicht aus der Szene.
 
-    Gefiltert werden Tokens mit ``visible_to_players=False`` und Tokens, deren
-    Mittelpunkt unter Fog liegt (E-040). Solange die Szene nicht für die Spieler
-    freigegeben ist, ist die Sicht leer und zugedeckt (E-042).
+    Gefiltert werden Tokens mit ``visible_to_players=False`` und Tokens, von deren Feld
+    kein Punkt gesehen wird (E-081). Spielerfiguren werden nicht gefiltert (E-080).
+    Solange die Szene nicht für die Spieler freigegeben ist, ist die Sicht leer und
+    zugedeckt (E-042).
     """
     fog = scene.fog
     if not scene.players_released:

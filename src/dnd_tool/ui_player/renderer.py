@@ -48,8 +48,11 @@ from dnd_tool.ui_player.display import PlayerDisplay
 
 Z_MAP = 0
 Z_TOKENS = 10
-Z_PLAYERS = 20  # Spielerfiguren über den zugeschnittenen Tokens (F8)
 Z_FOG = 100
+# Spielerfiguren über den zugeschnittenen Tokens (F8) und über der deckenden Fog-Fläche,
+# damit sie auch bei ganz zugedecktem, freigegebenem Bild zu sehen sind (E-080, M1 der
+# Prüfung nach F8). Gesperrt enthält der Snapshot keine Tokens, das Bild bleibt schwarz.
+Z_PLAYERS = 150
 
 TILE_SIZE = 512  # Kartenpixel pro Kachel (Prüfung M4), Vielfaches von MASK_SCALE
 # Jede Kachel ragt so viele Kartenpixel in die rechte und untere Nachbarkachel, mit
@@ -115,8 +118,8 @@ class PlayerTokenItem(QGraphicsEllipseItem):
         self.update_from(token, scale)
 
     def update_from(self, token: PlayerToken, scale: float = 1.0) -> None:
-        # Token-Größe nur bei den Spielern (B3), um die Mitte. Der Fog-Filter nach dem
-        # Mittelpunkt in project() bleibt davon unberührt.
+        # Token-Größe nur bei den Spielern (B3), um die Mitte. Die Token-Regel in project()
+        # rechnet mit dem Feld und bleibt davon unberührt (E-081, N2 nach F8: hingenommen).
         diameter = token.diameter * scale
         r = diameter / 2
         self.setRect(-r, -r, 2 * r, 2 * r)
@@ -179,7 +182,8 @@ def seen_region(levels: np.ndarray, scale: int) -> QPainterPath:
     h, w = seen.shape
     # 1 Bit pro Punkt: gesetzte Bits sind der gesehene Bereich
     packed = np.packbits(seen, axis=1)  # höchstes Bit zuerst, wie Format_Mono
-    image = QImage(packed.tobytes(), w, h, packed.shape[1], QImage.Format.Format_Mono).copy()
+    data = packed.tobytes()  # lokal halten, solange QImage den Puffer liest
+    image = QImage(data, w, h, packed.shape[1], QImage.Format.Format_Mono).copy()
     # QBitmap: schwarz (color1) gehört zur Region. Bit 1 = gesehen = schwarz
     image.setColorTable([0xFFFFFFFF, 0xFF000000])
     region = QRegion(QBitmap.fromImage(image))

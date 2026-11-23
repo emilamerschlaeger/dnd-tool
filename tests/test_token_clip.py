@@ -132,7 +132,7 @@ def test_clip_follows_level_changes(qapp):
     assert color_at(render(renderer), 335, 175) == RED  # Tür offen: gesehen
     scene.toggle_door("t")
     renderer.apply(project(scene))
-    assert "orc" not in renderer.items  # Halbe-Felder-Regel: weg
+    assert "orc" not in renderer.items  # Feld ganz hinter der Tür: weg (E-081)
 
 
 def test_flag_switch_moves_token_between_layers(qapp):
@@ -161,7 +161,7 @@ def test_covered_scene_shows_no_monster_layer(qapp):
 
 def test_player_figure_whole_in_fog_with_brush(qapp):
     """E-080 (Praxischeck F8): Auch bei ausgeschalteter Sicht ist eine Spielerfigur im Fog
-    ganz zu sehen. Ein Monster mit Mitte im Fog bleibt weg (Mittelpunkt-Regel)."""
+    ganz zu sehen. Ein Monster mit Feld ganz im Fog bleibt weg (E-081)."""
     scene = Scene(400, 300)
     scene.set_grid(Grid(0, 0, 50))
     scene.add_token(Token("pc", 60, 60, GREEN, True, 40, gives_vision=True))
@@ -189,3 +189,181 @@ def test_doorway_monster_cut_to_room_part(qapp):
     assert color_at(image, 292, 175) == RED  # im Raum
     for x in (304, 315, 330):
         assert color_at(image, x, 175) != RED, x  # hinter der geschlossenen Tür
+
+
+# --- Nach der Prüfung zu F8 und E-081 ---
+
+
+def test_player_figure_visible_on_fully_covered_released_scene(qapp):
+    """M1 (Entscheidung Emil): Freigegeben, aber alles zugedeckt: Spielerfiguren bleiben
+    zu sehen, Monster nicht. Gesperrt bleibt das Bild ganz schwarz."""
+    scene = Scene(400, 300)
+    scene.add_token(Token("pc", 200, 150, GREEN, True, 40, gives_vision=True))
+    scene.add_token(Token("orc", 100, 100, RED, True, 40))
+    renderer = PlayerRenderer(white_map(), PlayerDisplay(fog_rgb="#000000"))
+    renderer.apply(project(scene))  # gesperrt
+    assert color_at(render(renderer), 200, 150) == "#000000"
+    scene.release_to_players()  # freigegeben, alles zugedeckt
+    snapshot = project(scene)
+    assert snapshot.fog.all_covered and {t.id for t in snapshot.tokens} == {"pc"}
+    renderer.apply(snapshot)
+    image = render(renderer)
+    assert renderer.covered and color_at(image, 200, 150) == GREEN
+    assert color_at(image, 100, 100) == "#000000"
+
+
+def test_clip_follows_levels_while_token_stays(qapp):
+    """M2: Die Stufen ändern sich, das Token bleibt im Bild, der Zuschnitt folgt."""
+    scene = make_auto_scene()
+    scene.add_token(Token("orc", 300, 175, RED, True, 50))  # Feld 275 bis 325, in der Tür
+    renderer = PlayerRenderer(white_map(), PlayerDisplay(fog_rgb="#000000"))
+    renderer.apply(project(scene))
+    image = render(renderer)
+    assert color_at(image, 290, 175) == RED and color_at(image, 315, 175) != RED
+    scene.toggle_door("t")  # Tür auf: der Teil im zweiten Raum wird gesehen
+    renderer.apply(project(scene))
+    assert "orc" in renderer.items
+    assert color_at(render(renderer), 315, 175) == RED
+    scene.toggle_door("t")  # wieder zu: der Teil verschwindet, das Token bleibt
+    renderer.apply(project(scene))
+    assert "orc" in renderer.items and color_at(render(renderer), 315, 175) != RED
+
+
+def png_bytes(color: str) -> bytes:
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(color))
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(data)
+
+
+def hand_snapshot(levels, tokens, width, height):
+    from dnd_tool.core.player_snapshot import PlayerFog, PlayerSnapshot
+
+    fog = PlayerFog(
+        version=1,
+        all_covered=not bool((levels > 0).any()),
+        all_revealed=bool((levels == 2).all()),
+        mask_width=levels.shape[1],
+        mask_height=levels.shape[0],
+        mask=(levels > 0).astype(np.uint8).tobytes(),
+        mask_scale=4,
+        levels=levels.astype(np.uint8).tobytes(),
+    )
+    return PlayerSnapshot(width, height, tuple(tokens), fog)
+
+
+def render_size(renderer, width, height):
+    image = QImage(width, height, QImage.Format.Format_ARGB32)
+    image.fill(QColor("magenta"))
+    painter = QPainter(image)
+    renderer.scene.render(painter, QRectF(0, 0, width, height), QRectF(0, 0, width, height))
+    painter.end()
+    return image
+
+
+def assert_only_in_seen(with_monsters, without, levels, width, height):
+    """Jedes Pixel, das die Monster verändern, liegt in einem Stufe-2-Block oder direkt an
+    seiner Kante (ein Pixel Glättung, N4)."""
+    a = np.frombuffer(with_monsters.constBits(), dtype=np.uint32).reshape(height, -1)[:, :width]
+    b = np.frombuffer(without.constBits(), dtype=np.uint32).reshape(height, -1)[:, :width]
+    diff = a != b
+    seen = np.repeat(np.repeat(levels == 2, 4, axis=0), 4, axis=1)[:height, :width]
+    near = seen.copy()  # ein Pixel Rand
+    near[1:, :] |= seen[:-1, :]
+    near[:-1, :] |= seen[1:, :]
+    near[:, 1:] |= seen[:, :-1]
+    near[:, :-1] |= seen[:, 1:]
+    leaks = diff & ~near
+    assert not leaks.any(), (
+        f"{int(leaks.sum())} Pixel außerhalb der Sicht, zum Beispiel {np.argwhere(leaks)[:3]}"
+    )
+    return int(diff.sum())
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_differential_monsters_only_change_seen_pixels(qapp, seed):
+    """N1 (Prüfung nach F8): Differenztest nur im Renderer, ohne die Regel im Kern. Mit und
+    ohne Monster rendern: Unterschiede nur im Gesehenen. Karte 403 x 301 (kein Vielfaches
+    von 4 und Maskenbreite kein Vielfaches von 8), Token-Bild, Skalierung 150 Prozent."""
+    from dnd_tool.core.player_snapshot import PlayerToken
+
+    rng = np.random.default_rng(seed)
+    width, height = 403, 301
+    shape = (-(-height // 4), -(-width // 4))
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    image.fill(QColor("white"))
+    pixmap = QPixmap.fromImage(image)
+    display = PlayerDisplay(fog_rgb="#000000", token_scale=150)
+    monsters = [
+        PlayerToken(
+            f"m{i}",
+            float(rng.uniform(0, width)),
+            float(rng.uniform(0, height)),
+            RED,
+            float(rng.choice([20, 50, 100, 150])),
+        )
+        for i in range(8)
+    ]
+    monsters.append(PlayerToken("bild", 200.0, 150.0, RED, 80.0, png_bytes("#2040ff"), "bild-id"))
+    players = [PlayerToken("pc", 60.0, 60.0, GREEN, 40.0, player=True)]
+    full = PlayerRenderer(pixmap, display)
+    bare = PlayerRenderer(pixmap, display)
+    changed = 0
+    for step in range(3):
+        levels = rng.choice([0, 1, 2], size=shape, p=[0.4, 0.3, 0.3]).astype(np.uint8)
+        full.apply(hand_snapshot(levels, players + monsters, width, height))
+        bare.apply(hand_snapshot(levels, players, width, height))
+        changed += assert_only_in_seen(
+            render_size(full, width, height),
+            render_size(bare, width, height),
+            levels,
+            width,
+            height,
+        )
+        if step == 1:  # Anzeige-Änderung
+            other = PlayerDisplay(fog_rgb="#000000", token_scale=120, explored_dim=30)
+            full.set_display(other)
+            bare.set_display(other)
+            changed += assert_only_in_seen(
+                render_size(full, width, height),
+                render_size(bare, width, height),
+                levels,
+                width,
+                height,
+            )
+    # Kennzeichen wechselt: Ein Monster wird Spielerfigur, danach wieder Monster
+    as_player = PlayerToken(
+        "m0", monsters[0].x, monsters[0].y, RED, monsters[0].diameter, player=True
+    )
+    full.apply(hand_snapshot(levels, players + [as_player] + monsters[1:], width, height))
+    bare.apply(hand_snapshot(levels, players + [as_player], width, height))
+    assert_only_in_seen(
+        render_size(full, width, height), render_size(bare, width, height), levels, width, height
+    )
+    full.apply(hand_snapshot(levels, players + monsters, width, height))
+    bare.apply(hand_snapshot(levels, players, width, height))
+    assert_only_in_seen(
+        render_size(full, width, height), render_size(bare, width, height), levels, width, height
+    )
+    assert changed > 0  # die Monster sind tatsächlich irgendwo zu sehen
+
+
+def test_clip_region_time_on_large_map(qapp):
+    """N3: Zeit des Zuschnitts bei großer Karte mit vielen Pinselflecken (nur gemessen)."""
+    import time
+
+    rng = np.random.default_rng(3)
+    levels = np.zeros((1000, 1200), dtype=np.uint8)
+    for _ in range(300):
+        r, c = int(rng.integers(0, 1000)), int(rng.integers(0, 1200))
+        levels[max(0, r - 15) : r + 15, max(0, c - 15) : c + 15] = 2
+    start = time.perf_counter()
+    path = seen_region(levels, 4)
+    elapsed = (time.perf_counter() - start) * 1000
+    print(f"Zuschnitt-Region 4800 x 4000 mit 300 Flecken: {elapsed:.0f} ms")
+    assert not path.isEmpty() and elapsed < 1000

@@ -78,7 +78,8 @@ class Token:
     image_sha256: str | None = None
     # T6 (E-032): Notiz an der Token-Instanz. DM-Feld, nie im Snapshot
     notes: str = ""
-    # F2 (E-062, E-075): Spielerfigur, nur sie erzeugt Sicht. DM-Feld, nie im Snapshot
+    # F2 (E-062, E-075): Spielerfigur, nur sie erzeugt Sicht. Im Snapshot nur als
+    # Kennzeichen "player" an Tokens, die die Spieler ohnehin sehen (F8)
     gives_vision: bool = False
 
 

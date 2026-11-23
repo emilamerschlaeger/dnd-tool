@@ -1602,3 +1602,15 @@ Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, 
 - Leistung: Ein Lauf lag bei 300 bis 315 ms für alle Figuren. Vergleich direkt hintereinander mit dem committeten Stand: beide 227 bis 248 ms (Last auf dem Laptop, keine Verschlechterung durch E-081). Die Reserve zur Grenze 250 ms ist knapp, der Leistungstest kann unter Last anschlagen. Beschleunigung in 25c
 - Wartet auf Emil: Haken am Nachtrag, Praxischeck, Commit (E-080 und E-081), Prüfung in frischer Sitzung
 - Praxischeck Emil (2026-11-23): 1 bis 5 in Ordnung, 6 Spielerfigur verschwindet im Erkundeten weiterhin (wird nachgestellt). Nachtrag stimmt, Commit freigegeben
+- Rückmeldung Emil (2026-11-23): Punkt 6 lag an der fehlenden Markierung (kein Haken bei Spielerfigur und sichtbar). Nachgestellt bei Claude: Spielerfigur im Erkundeten und auf einer Wand bleibt ganz zu sehen. Erklärt: Eine markierte Figur steht nur beim Ziehen, ohne eigene Sicht oder als große Figur über einer Wand im Erkundeten. Offen: Prüfung in frischer Sitzung
+- Rückmeldung Emil (2026-11-23): Praxischeck nachgeprüft, alles in Ordnung. Prüfung in frischer Sitzung läuft
+
+## Aktueller Stand (2026-11-23, Prüfung nach F8 und E-081, Nacharbeiten)
+- Prüfung in frischer Sitzung: kein Leck im Zuschnitt. Mittel M1 (Spielerfiguren fehlen bei ganz zugedecktem, freigegebenem Bild, Widerspruch zu E-080), M2 (Testlücke Region nachführen), gering N1 bis N4, veraltete Kommentare
+- Entscheidungen Emil im Chat (2026-11-23): M1 Spielerfiguren auch auf ganz Schwarz zu sehen (gesperrt bleibt das Bild schwarz, der Snapshot hat dann keine Tokens), N2 Token-Skalierung über das Feld hinaus so lassen, Nacharbeiten direkt bauen
+- `ui_player/renderer.py`: Spielerfiguren über der deckenden Fog-Fläche (Z 150), Puffer in `seen_region` lokal gehalten. Kommentare in `scene.py`, `player_snapshot.py`, `renderer.py` und `test_token_clip.py` an E-080 und E-081 angepasst
+- Tests: M1, M2, Differenztest nur im Renderer (mit und ohne Monster rendern, jedes abweichende Pixel muss im Gesehenen liegen, Karte 403 x 301, Token-Bild, Skalierung 150 und 120 Prozent, Stufenwechsel, Anzeige-Änderung, Kennzeichenwechsel, 6 Zufallsläufe), Zeitmessung Zuschnitt
+- N3 gemessen: Region bei 4800 x 4000 mit 300 Flecken 2 ms, Zeichnen mit verwinkeltem Zuschnitt 4 ms (einfach 3 ms)
+- Sabotage-Gegenprobe 5 von 5, der Differenztest findet drei davon ohne Kenntnis der Regel im Kern
+- Wartet auf Emil: Commit
+- Freigabe Emil im Chat (2026-11-23): Praxischeck (Spielerfigur auf ganz Schwarz sichtbar, Monster nicht) in Ordnung, Commit freigegeben
