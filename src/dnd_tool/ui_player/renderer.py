@@ -261,8 +261,9 @@ class PlayerTileItem(QGraphicsPixmapItem):
 
 class PlayerFadeItem(QGraphicsPixmapItem):
     """Überblendung einer Kachel (F3, 25c, E-083): Kind der Kachel, also unter allen
-    Tokens. Enthält nur an heller gewordenen Punkten das Bild der alten Stufe (Fog-Farbe
-    oder erkundet), sonst durchsichtig. Blendet von deckend nach durchsichtig aus."""
+    Tokens. Enthält nur an heller gewordenen Punkten und an Punkten von sichtbar zu
+    erkundet (Nachtrag 25c) das Bild der alten Stufe, sonst durchsichtig. Zu "unbekannt"
+    nie. Blendet von deckend nach durchsichtig aus."""
 
     def __init__(self, parent: PlayerTileItem, pixmap: QPixmap) -> None:
         super().__init__(pixmap, parent)
@@ -543,7 +544,8 @@ class PlayerRenderer:
         old: np.ndarray | None = None,
     ) -> QPixmap | None:
         """Kachel neu rechnen. Mit alten Stufen zusätzlich das Überblendungsbild (25c):
-        an heller gewordenen Punkten das Bild der alten Stufe, sonst durchsichtig. Es wird
+        an heller gewordenen Punkten und von sichtbar zu erkundet das Bild der alten Stufe,
+        sonst durchsichtig. Es wird
         aus demselben Grundbild gebaut, nie aus dem alten Kachelbild (Prüfbefund H3)."""
         tx, ty = key
         x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
@@ -583,12 +585,16 @@ class PlayerRenderer:
         if old is not None:
             old_levels = upsample_levels(old[rows, cols], scale, h, w)
             brighter = levels > old_levels  # höhere Stufe heißt heller (0 < 1 < 2)
-            if brighter.any():
+            # Nachtrag 25c (Entscheidung Emil): sichtbar zu erkundet blendet ebenfalls über.
+            # Zu "unbekannt" (Pinsel, Rückgängig, Sperre) bleibt sofort.
+            dimmed = (old_levels == 2) & (levels == 1)
+            if brighter.any() or dimmed.any():
                 fade = np.zeros((h, w), dtype=np.uint32)  # durchsichtig
                 fade[brighter & (old_levels == 0)] = fog_argb
                 was_explored = brighter & (old_levels == 1)
                 if was_explored.any():
                     fade[was_explored] = mix_explored(pixels[was_explored], fog_argb, dim)
+                fade[dimmed] = pixels[dimmed]  # Grundbild: Karte, wie eben noch gesehen
                 fade_image = QImage(
                     fade.data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied
                 ).copy()  # eigener Speicher, der numpy-Puffer lebt nur hier

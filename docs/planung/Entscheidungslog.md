@@ -93,6 +93,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-082 | 2026-11-23 | Nacharbeiten 25b: Fog-Schritt enthält nur Punkte, die der Schritt selbst geändert hat und die am Ende anders sind als am Anfang. Strg+Z mitten im Strich lässt den Strich offen. Tür: Nach Schließen oder Abbruch nimmt dieselbe Tür für die Doppelklick-Zeit keinen Klick an. Ein Klick auf eine andere Tür öffnet die wartende sofort. Das Rechtsklick-Menü wirkt sofort ohne Wartezeit und setzt den angezeigten Zustand. Eine in der Wartezeit zur Wand gemachte Tür öffnet nicht, das Wand-Werkzeug verwirft die wartende Tür | Prüfung 25b in frischer Sitzung, H1, M1 bis M3, N1 bis N4. Vorschläge Prüfung und Claude, Entscheidung Emil im Chat | gültig, präzisiert E-065 und E-067 |
 | E-083 | 2026-11-23 | Plan 25c: Überblendung pro Punkt. Die Kachel wird sofort neu gerechnet, das alte Kachelbild blendet nur an heller gewordenen Punkten aus, dunkler wechselt sofort. Dauer 400 ms als Wert im Anzeige-Profil. Schnellere Sicht nicht in 25c, bei Bedarf eigene Einheit mit Plan und Prüfung. Prüfung des Plans vor dem Bau | Messung vor 25c (249 ms, Sicht 128 ms). Wörtlich nach E-065 würde beim Ablegen fast nie überblendet. Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-065 |
 | E-084 | 2026-11-23 | Nach Prüfung Plan 25c: Abnahme 200 ms vom Ablegen bis zum Bild und Teilgrenzen bei 1000 Wandstücken (wie E-074), 1500 nur berichtet. Gemessen auf dem echten Weg (Uhr vor dem letzten Verschieben, Überblendung an, Fenster gezeigt, nach dem Neuzeichnen). Überblendungsbild aus dem Grundbild und den alten Stufen, nie aus dem alten Kachelbild. Abgeräumt wird bei zugedeckt und nur in Kacheln mit geänderten Stufen oder Anzeige. Nach zugedeckt blendet die Karte aus der Fog-Farbe ein. Dauer `fade_ms` im Profil: 0 aus oder 100 bis 1000 in 50er-Schritten, nicht im Kachelstand | Prüfung des Plans 25c in frischer Sitzung (H1 bis H3, M1 bis M8), Entscheidung Emil im Chat | gültig, präzisiert E-074 und E-083 |
+| E-085 | 2026-11-23 | Optimierung (Vorschlag): Ein- und Ausblenden der Sicht breitet sich von der Spielerfigur radial aus, statt auf der ganzen Sicht gleichzeitig zu wirken | Praxischeck 25c, Wunsch Emil im Chat, als Optimierung notiert. Nicht gebaut | Vorschlag |
+| E-086 | 2026-11-23 | Nachtrag 25c: Auch Punkte von sichtbar zu erkundet blenden über, mit derselben Dauer (`fade_ms`). Das alte Bild ist die Karte wie eben gesehen, Tokens verschwinden sofort. Zu unbekannt (Pinsel, Rückgängig, Sperre) bleibt sofort | Praxischeck 25c, Wunsch Emil. Bis zu 400 ms bleibt ein nicht mehr gesehener Bereich hell, die Spieler haben ihn einen Augenblick vorher gesehen. Entscheidung Emil im Chat | gültig, präzisiert E-065, E-083 und E-084 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -218,3 +220,7 @@ Umgesetzt (Claude, 2026-11-23): E-082 (Nacharbeiten 25b) neu.
 Umgesetzt (Claude, 2026-11-23): E-083 (Plan 25c, Überblendung pro Punkt) neu.
 
 Umgesetzt (Claude, 2026-11-23): E-084 (Abnahme und Überblendung nach Prüfung 25c) neu.
+
+Umgesetzt (Claude, 2026-11-23): E-085 (radiale Überblendung, Vorschlag) neu.
+
+Umgesetzt (Claude, 2026-11-23): E-086 (Überblendung auch zu erkundet) neu.

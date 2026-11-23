@@ -416,3 +416,10 @@ Anlass: Plan 25c, Prüfung in frischer Sitzung, Entscheidungen Emil im Chat. Än
 - Akzeptanz: Kein Punkt, der dunkler wird oder gleich bleibt, zeigt während der Überblendung etwas anderes als das neue Bild. Ein Monster im neu gesehenen Bereich ist sofort ganz zu sehen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-23): Überblendung auch zu erkundet (E-086)
+Anlass: Praxischeck 25c, Wunsch und Entscheidung Emil im Chat. Ändert den Nachtrag "Überblendung und Abnahme 25c", bei Widerspruch gilt dieser.
+- F3 (Änderung): Auch Punkte, die von sichtbar zu erkundet wechseln, blenden über, mit derselben Dauer. Zu unbekannt (Pinsel, Rückgängig, Sperre) wechselt weiter sofort. Tokens erscheinen und verschwinden sofort.
+- Akzeptanz: Kein Punkt, der zu unbekannt wird oder gleich bleibt, zeigt während der Überblendung etwas anderes als das neue Bild. Ein Monster im eben noch gesehenen, jetzt erkundeten Bereich ist sofort weg.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)

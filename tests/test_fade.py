@@ -203,9 +203,10 @@ def test_dirty_tiles_equal_old_loop(qapp):
 
 @pytest.mark.parametrize("seed", range(6))
 def test_fade_shows_old_only_where_brighter(qapp, seed):
-    """Jedes Pixel, das nicht heller wird, zeigt bei jeder Deckkraft genau das neue Bild.
-    An heller gewordenen Pixeln zeigt Deckkraft 1 genau das alte Bild (kein Aufblitzen),
-    Deckkraft 0,5 liegt dazwischen."""
+    """Jedes Pixel, das nicht heller wird und nicht von sichtbar zu erkundet wechselt
+    (Nachtrag 25c), zeigt bei jeder Deckkraft genau das neue Bild. Das schließt jedes
+    Zudecken zu "unbekannt" ein. An den übrigen Pixeln zeigt Deckkraft 1 genau das alte
+    Bild (kein Aufblitzen), Deckkraft 0,5 liegt dazwischen."""
     rng = np.random.default_rng(seed)
     pixmap = noise_pixmap(seed)
     dim = int(rng.integers(20, 81))
@@ -220,7 +221,9 @@ def test_fade_shows_old_only_where_brighter(qapp, seed):
     assert (render(r) == ref_old).all()
     r.apply(snap(new))
     assert r.fading
-    brighter = pixel_levels(new) > pixel_levels(old)
+    old_px, new_px = pixel_levels(old), pixel_levels(new)
+    brighter = (new_px > old_px) | ((old_px == 2) & (new_px == 1))
+    assert ((old_px == 2) & (new_px == 1)).any() and (new_px < old_px).any()
     full = render(r)
     assert (full[~brighter] == ref_new[~brighter]).all()
     assert (full[brighter] == ref_old[brighter]).all()
@@ -262,17 +265,41 @@ def test_fade_pixmaps_hold_no_higher_level(qapp):
         assert set(np.unique(arr).tolist()) <= allowed
 
 
-def test_darker_switches_immediately(qapp):
+def test_cover_to_unknown_switches_immediately(qapp):
+    """Zu "unbekannt" (DM deckt zu) wechselt sofort, auch nach dem Nachtrag 25c."""
     pm = noise_pixmap()
     r = make_renderer(pm)
-    r.apply(snap(np.full((MH, MW), 2, np.uint8)))
+    start = np.full((MH, MW), 2, np.uint8)
+    start[:, MW // 2 :] = 1
+    r.apply(snap(start))
     r.finish_fades()
-    darker = np.full((MH, MW), 2, np.uint8)
-    darker[:, : MW // 3] = 1
-    darker[:, MW // 3 : MW // 2] = 0
-    r.apply(snap(darker))
-    assert not r.fading and not fade_items(r)  # nur dunkler: keine Überblendung
-    assert (render(r) == final_image(pm, darker)).all()
+    covered = start.copy()
+    covered[:, MW // 4 : 3 * MW // 4] = 0  # sichtbar zu 0 und erkundet zu 0
+    r.apply(snap(covered))
+    assert not r.fading and not fade_items(r)
+    assert (render(r) == final_image(pm, covered)).all()
+
+
+def test_seen_to_explored_fades_with_map(qapp):
+    """Nachtrag 25c (Entscheidung Emil): sichtbar zu erkundet blendet über. Das alte Bild
+    ist die Karte, wie eben noch gesehen. Ein Monster dort ist sofort weg."""
+    pm = noise_pixmap()
+    clock = Clock()
+    r = make_renderer(pm, clock=clock)
+    seen = np.full((MH, MW), 2, np.uint8)
+    r.apply(snap(seen))
+    r.finish_fades()
+    explored = seen.copy()
+    explored[:, : MW // 2] = 1
+    monster = PlayerToken("orc", 300, 300, "#00ff00", 60)
+    r.apply(snap(explored, tokens=(monster,)))
+    assert r.fading
+    image = render(r)
+    assert (image == final_image(pm, seen)).all()  # Deckkraft 1: noch das alte Bild
+    assert image[300, 300] & 0xFFFFFF != 0x00FF00  # Monster im Erkundeten nicht zu sehen
+    clock.now = 0.4
+    r._tick_fades()
+    assert (render(r) == final_image(pm, explored)).all()
 
 
 # --- Tokens (E-064, N6) ---
@@ -348,10 +375,15 @@ def test_same_levels_keep_fade_changed_tile_rebuilds(qapp):
     assert {k: v[0] for k, v in r._fades.items()} == items
     assert r.tiles_rendered == rendered
     newer = new.copy()
-    newer[10, 10] = 1  # nur Kachel (0, 0) wird dunkler
+    newer[10, 10] = 0  # nur Kachel (0, 0) wird zugedeckt (zu "unbekannt": sofort)
     r.apply(snap(newer))
-    assert (0, 0) not in r._fades  # dort nur dunkler: Überblendung weg
+    assert (0, 0) not in r._fades  # dort nur Zudecken: Überblendung weg
     assert all(r._fades[k][0] is items[k] for k in items if k != (0, 0))
+    newest = newer.copy()
+    newest[10, 140] = 1  # Kachel (1, 0): sichtbar zu erkundet, neu gebaut (Nachtrag 25c)
+    r.apply(snap(newest))
+    assert r._fades[(1, 0)][0] is not items[(1, 0)]
+    assert all(r._fades[k][0] is items[k] for k in items if k not in ((0, 0), (1, 0)))
 
 
 def test_display_change_clears_fade_duration_change_does_not(qapp):

@@ -1726,3 +1726,17 @@ Alternative: Überblendung nur, wenn im ganzen Bild kein Punkt dunkler wird (wö
 - Freigabe Emil im Chat (2026-11-23): Praxischeck 25c Punkte 1 bis 8 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Wunsch Emil zu Punkt 1: Die Überblendung soll auch beim Übergang zu "erkundet" wirken (heute wechselt dunkler sofort). Plan folgt, nicht Teil dieses Commits
 - Optimierung notieren (Wunsch Emil): Ein- und Ausblenden von der Spielerfigur aus radial statt auf der ganzen Sicht gleichzeitig, als Vorschlag in den Entscheidungslog
+
+
+## Aktueller Stand (2026-11-23, Nachtrag 25c: Überblendung auch zu erkundet)
+- Plan und Entscheidungen Emil im Chat (2026-11-23): nur sichtbar zu erkundet blendet über, zu unbekannt bleibt sofort, gleiche Dauer wie das Aufblenden, gemeinsame kurze Prüfung von 25c und Nachtrag nach dem Bau (E-086)
+- `ui_player/renderer.py`: Überblendungsbild deckt zusätzlich die Punkte 2 zu 1 ab, mit dem Grundbild (Karte ohne Abdunklung). Tokens bleiben sofort zugeschnitten
+- Tests bewusst angepasst: Differenztest wertet 2 zu 1 wie heller, prüft, dass es solche Punkte und Zudecken gibt. "Dunkler sofort" ersetzt durch "zu unbekannt sofort" und "sichtbar zu erkundet blendet, Monster sofort weg". Test zum Abräumen pro Kachel nutzt Zudecken und prüft den Neubau bei 2 zu 1. Gesamt 1072 grün
+- Sabotage-Gegenprobe: 19 von 19 (drei neue: auch zu unbekannt überblenden, erkundet nicht überblendet, falsches altes Bild)
+- Leistung: Abnahme Median 148 ms, höchstens 162 ms, Spielerfenster 69 ms
+- Vorschlag E-085 (radiale Überblendung) notiert, nicht gebaut
+- Wartet auf Emil: Praxischeck, Nachtrag in Features, Commit, danach gemeinsame Prüfung 25c und Nachtrag
+
+## Aktueller Stand (2026-11-23, Nachtrag 25c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-23): Praxischeck Nachtrag Punkte 1 bis 4 in Ordnung (auch Monster sofort weg im dunkler werdenden Raum), Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Wartet auf Emil: gemeinsame kurze Prüfung 25c und Nachtrag in frischer Sitzung
