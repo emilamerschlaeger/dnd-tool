@@ -1665,3 +1665,18 @@ Arbeitsweise, die sich bewährt hat (zusätzlich zu CLAUDE.md und Gedächtnis):
 - Freigabe Emil im Chat (2026-11-23): Praxischeck 25b Punkte 1 bis 7 in Ordnung, Commit freigegeben
 - Testsuite vor dem Commit: 1025 grün, 1 übersprungen
 - Wartet auf Emil: kurze Prüfung in frischer Sitzung (Prüfprompt 25b aus der Übergabe)
+
+## Aktueller Stand (2026-11-23, Nacharbeiten nach Prüfung 25b)
+- Prüfung in frischer Sitzung: Hoch H1 (Strich hin und zurück, Strg+Z deckte auf, was vorher zu war, Leck zu den Spielern), Mittel M1 (Doppelklick auf offene Tür öffnete wieder), M2 (Kontextmenü und Wartezeit), M3 (zweite Tür verwarf die erste still), gering N1 bis N7, zwei schwache Tests
+- Entscheidungen Emil im Chat (2026-11-23), Punkte 1 bis 6: H1, N1, N4 beheben. M1 und N3 über eine Sperre derselben Tür für die Doppelklick-Zeit. M2 Menü wirkt sofort (ändert die Regel "Menü wartet auch"). M3 wartende Tür sofort öffnen. N2 mit beheben, N5 zur Kenntnis, N6 messen, N7 Merkposten. Schwache Tests ersetzen, fehlende ergänzen (E-082)
+- `core/scene.py`: Schritt merkt die Maske vom Beginn, beim Abschluss gilt Schnittmenge aus gesammelten Unterschieden und Anfang ungleich Ende. Rückgängig und Wiederholen lassen einen offenen Strich offen
+- `ui_dm/window.py`: Sperre derselben Tür nach Schließen und Abbruch, andere Tür öffnet die wartende sofort, `set_door` für das Menü (sofort, angezeigter Zustand, verwirft die wartende Tür), `is_door`-Prüfung im Timer, Wand-Werkzeug verwirft die wartende Tür
+- Tests: `test_unit25b.py` 15 neu, `test_menu_open_is_delayed_too` bewusst ersetzt durch `test_menu_acts_immediately` (Entscheidung M2), Test zum Laden prüft jetzt, dass `set_auto_vision` nicht aufgerufen wird, wirkungslose Zeile gestrichen. Gesamt 1041 grün
+- Sabotage-Gegenprobe: zuerst 12 von 15, drei Tests ergänzt (Gedächtnis außerhalb des Strichs, Wiederholen mitten im Strich, Menü öffnen und schließen in der Wartezeit), danach 15 von 15
+- N6 gemessen (4800 x 4000): Tupfer im offenen Strich Median 0,6 ms, höchstens 1,2 ms, Rückgängig 4 ms
+- Merkposten N7 (Bestand vor 25b): Im Pinselmodus löst der zweite Klick eines schnellen Doppeltupfers keinen Strich aus
+- Wartet auf Emil: Praxischeck, Commit
+
+## Aktueller Stand (2026-11-23, Nacharbeiten 25b: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-23): Praxischeck Nacharbeiten 25b Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Danach: 25c (Überblendung nur der Karte, schnellere Kachelberechnung, Abnahme 200 ms vom Ablegen bis zum Bild)

@@ -90,6 +90,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-079 | 2026-11-23 | Quality of Life (Vorschlag): Schnittkanten an Tokens am Fog-Rand (F8) glatt statt in 4-px-Stufen, etwa über eine geglättete Kante der Zuschnitt-Region | Praxischeck F8: Kante stört nicht, Emil wünscht sie als Quality-of-Life-Idee festzuhalten. Nicht gebaut | Vorschlag |
 | E-080 | 2026-11-23 | Spielerfiguren werden auch bei ausgeschalteter Sicht (Pinsel) nicht gefiltert: Ist eine Spielerfigur für Spieler sichtbar, sehen die Spieler sie ganz, auch im Fog | Praxischeck F8: Bei Sicht aus verschwand die Spielerfigur im Fog, Umsetzung von E-064 und F8 galt nur bei Sicht an (Lücke Claude). Vorgabe Emil zu F8: Spielerfiguren immer ganz und hell | gültig, präzisiert E-064 |
 | E-081 | 2026-11-23 | Sichtbar ist, was zu sehen ist: Ein Token (keine Spielerfigur) kommt ins Spielerbild, sobald mindestens ein Punkt seines Felds gesehen wird (Stufe 2), bei Sicht an und aus. Das Spielerfenster zeigt nur den gesehenen Teil (F8). Ersetzt Mittelpunkt-Regel (E-040) und Halbe-Felder-Regel (E-078). Die Token-Regel liegt in `core` und braucht keine Rechenfunktion von `vision` mehr | Mit F8 erscheint nur der sichtbare Teil eines Tokens, die Schwellen sind damit überflüssig. Risiko: Der Zuschnitt trägt allein den Schutz. Architekturänderung Emil im Chat | gültig, ersetzt E-078 und Teile von E-040 |
+| E-082 | 2026-11-23 | Nacharbeiten 25b: Fog-Schritt enthält nur Punkte, die der Schritt selbst geändert hat und die am Ende anders sind als am Anfang. Strg+Z mitten im Strich lässt den Strich offen. Tür: Nach Schließen oder Abbruch nimmt dieselbe Tür für die Doppelklick-Zeit keinen Klick an. Ein Klick auf eine andere Tür öffnet die wartende sofort. Das Rechtsklick-Menü wirkt sofort ohne Wartezeit und setzt den angezeigten Zustand. Eine in der Wartezeit zur Wand gemachte Tür öffnet nicht, das Wand-Werkzeug verwirft die wartende Tür | Prüfung 25b in frischer Sitzung, H1, M1 bis M3, N1 bis N4. Vorschläge Prüfung und Claude, Entscheidung Emil im Chat | gültig, präzisiert E-065 und E-067 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -209,3 +210,5 @@ Umgesetzt (Claude, 2026-11-23): E-079 (Quality of Life: glatte Schnittkanten, Vo
 Umgesetzt (Claude, 2026-11-23): E-080 (Spielerfiguren auch bei Sicht aus ungefiltert) neu.
 
 Umgesetzt (Claude, 2026-11-23): E-081 (sichtbar, was zu sehen ist) neu, Status E-040 und E-078 angepasst.
+
+Umgesetzt (Claude, 2026-11-23): E-082 (Nacharbeiten 25b) neu.

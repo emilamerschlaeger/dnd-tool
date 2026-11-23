@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable, Iterable
 from enum import Enum
 from html import escape
@@ -685,6 +686,8 @@ class DmWindow(QMainWindow):
         self.view.on_door_click = self.door_clicked
         # Verzögertes Öffnen (25b): (Szene, Tür) und ein Einmal-Timer
         self._pending_door: tuple | None = None
+        self._door_blocked: tuple | None = None  # (Szene, Tür) nach Schließen oder Abbruch
+        self._door_block_until = 0.0
         self._door_timer = QTimer(self)
         self._door_timer.setSingleShot(True)
         self._door_timer.timeout.connect(self._open_pending_door)
@@ -1174,6 +1177,7 @@ class DmWindow(QMainWindow):
             self.view.stop_tool()
             self.renderer.clear_wall_edit()
         self.renderer.end_motion()  # Moduswechsel beendet Ziehen und Gleiten (E-067)
+        self._cancel_pending_door()  # im Werkzeug kann die Tür zur Wand werden (N2 zu 25b)
         tool = WallTool(self.renderer, mode)
         self.view.start_tool(tool, self.stop_wall_tool)
         self.renderer.set_open_ends_visible(True)  # offene Enden nur im Werkzeug (E-071)
@@ -1235,14 +1239,21 @@ class DmWindow(QMainWindow):
         versehentlicher Doppelklick weder Sicht noch Gedächtnis."""
         model = self.renderer.model
         self.renderer.finish_glide()  # ein laufendes Gleiten endet zuerst
+        if self._door_blocked == (model, door_id) and time.monotonic() < self._door_block_until:
+            return  # zweiter Klick eines Doppelklicks nach Schließen oder Abbruch (M1, N3)
         pending = self._pending_door
         if pending is not None and pending == (model, door_id):
             self._cancel_pending_door()
+            self._block_door(model, door_id)
             self.statusBar().showMessage("Tür bleibt zu.", 3000)
             return
-        self._cancel_pending_door()
+        if pending is not None:
+            # Klick auf eine andere Tür ist kein Doppelklick: die wartende sofort öffnen (M3)
+            self._door_timer.stop()
+            self._open_pending_door()
         if model.walls[door_id].open:
             model.toggle_door(door_id)
+            self._block_door(model, door_id)
             self.statusBar().showMessage("Tür geschlossen.", 3000)
             return
         self._pending_door = (model, door_id)
@@ -1257,13 +1268,32 @@ class DmWindow(QMainWindow):
         # Nur für genau diese Szene (Timer gehört zur Szene, E-067)
         if model is not self.renderer.model or door_id not in model.walls:
             return
-        if not model.walls[door_id].open:
+        door = model.walls[door_id]
+        if door.is_door and not door.open:  # in der Wartezeit zur Wand gemacht (N2)
             model.toggle_door(door_id)
             self.statusBar().showMessage("Tür geöffnet.", 3000)
 
     def _cancel_pending_door(self) -> None:
         self._door_timer.stop()
         self._pending_door = None
+
+    def _block_door(self, model, door_id: str) -> None:
+        """Dieselbe Tür nimmt für die Doppelklick-Zeit keinen Klick an (M1, N3 zu 25b)."""
+        self._door_blocked = (model, door_id)
+        self._door_block_until = time.monotonic() + QApplication.doubleClickInterval() / 1000
+
+    def set_door(self, door_id: str, open_: bool) -> None:
+        """Rechtsklick-Menü: Zustand sofort setzen, ohne Wartezeit. Ein Menüpunkt ist kein
+        versehentlicher Doppelklick (Prüfbefund M2 zu 25b)."""
+        model = self.renderer.model
+        self.renderer.finish_glide()
+        if self._pending_door == (model, door_id):
+            self._cancel_pending_door()
+        door = model.walls.get(door_id)
+        if door is None or not door.is_door or door.open == open_:
+            return
+        model.toggle_door(door_id)
+        self.statusBar().showMessage("Tür geöffnet." if open_ else "Tür geschlossen.", 3000)
 
     def _door_near(self, x: float, y: float) -> str | None:
         return self.renderer.door_at(x, y, DOOR_HIT_PX / max(self.view.zoom(), 1e-6))
@@ -1274,7 +1304,8 @@ class DmWindow(QMainWindow):
             return
         is_open = self.renderer.model.walls[door_id].open
         action = menu.addAction("Tür schließen" if is_open else "Tür öffnen")
-        action.triggered.connect(lambda: self.toggle_door(door_id))
+        # Der angezeigte Zustand gilt, auch wenn die Tür inzwischen umgeschaltet hat (M2)
+        action.triggered.connect(lambda: self.set_door(door_id, not is_open))
         menu.addSeparator()
 
     def _auto_vision_toggled(self, on: bool) -> None:

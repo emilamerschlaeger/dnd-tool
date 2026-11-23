@@ -399,3 +399,11 @@ Anlass: Praxischeck F8 und Architekturänderung Emil im Chat. Ersetzt die Mittel
 - Akzeptanz: Ein Monster mit der Mitte im Fog, dessen Feld in den aufgedeckten Bereich ragt, ist mit diesem Teil zu sehen. Ein Monster ganz im Fog fehlt. Eine Spielerfigur im Fog ist ganz zu sehen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-23): Nacharbeiten nach Prüfung 25b (E-082)
+Anlass: Prüfung 25b in frischer Sitzung, Entscheidungen Emil im Chat. Ändert die bisherigen Nachträge zu Phase 2, bei Widerspruch gilt dieser.
+- F7 (Präzisierung): Ein Pinselstrich, der Punkte auf- und im selben Zug wieder zudeckt, ändert diese Punkte nicht. Strg+Z mitten im Strich nimmt das bisher Gemalte zurück, der Rest des Zugs ist ein eigener Schritt.
+- W3 (Änderung): Das Rechtsklick-Menü wirkt sofort und ohne Wartezeit, es setzt den Zustand, den es anzeigt. Nach dem Schließen oder Abbrechen nimmt dieselbe Tür für die Doppelklick-Zeit keinen Klick an. Ein Klick auf eine andere Tür öffnet die wartende sofort.
+- Akzeptanz: Ein Doppelklick auf eine offene Tür schließt sie und lässt sie zu. Drei schnelle Klicks auf eine geschlossene Tür lassen sie zu. Aufdecken und mit Umschalt im selben Zug zudecken, dann Strg+Z: Der Bereich bleibt zu.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)

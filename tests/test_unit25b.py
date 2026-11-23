@@ -5,7 +5,6 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
@@ -14,9 +13,9 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from dnd_tool.app import App, vision_provider  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
-from dnd_tool.core.scene import FOG_UNDO_STEPS, Scene, Token  # noqa: E402
+from dnd_tool.core.scene import EVENT_SWITCH_ON, FOG_UNDO_STEPS, Scene, Token  # noqa: E402
 from dnd_tool.core.walls import DOOR, Wall  # noqa: E402
-from dnd_tool.storage.scene_file import load_scene, save_scene  # noqa: E402
+from dnd_tool.storage.scene_file import autosave_file, load_scene, save_scene  # noqa: E402
 
 LEFT = Qt.MouseButton.LeftButton
 NO = Qt.KeyboardModifier.NoModifier
@@ -31,6 +30,14 @@ ROOMS = [
     Wall("r1", 300, 100, 390, 100),
     Wall("r2", 390, 100, 390, 250),
     Wall("r3", 390, 250, 300, 250),
+]
+
+# Zweite Tür "u" in der rechten Wand des rechten Raums (M3 zu 25b)
+TWO_DOORS = [
+    *(w for w in ROOMS if w.id != "r2"),
+    Wall("r2a", 390, 100, 390, 150),
+    Wall("u", 390, 150, 390, 200, DOOR),
+    Wall("r2c", 390, 200, 390, 250),
 ]
 
 
@@ -142,6 +149,85 @@ def test_step_memory_is_packed_bits():
     assert isinstance(changed, bytes) and len(changed) == (1200 * 1000 + 7) // 8
 
 
+def test_stroke_there_and_back_undo_keeps_it_covered():
+    """H1 zu 25b: Aufdecken und mit Umschalt im selben Zug wieder zudecken. Strg+Z darf
+    den Punkt nicht aufdecken, er war vor dem Strich zu."""
+    scene = Scene(400, 300)
+    scene.begin_fog_step()
+    scene.paint_circles([(100, 100)], 20, reveal=True)
+    scene.paint_circles([(100, 100)], 20, reveal=False)  # zurück mit Umschalt
+    scene.paint_circles([(250, 100)], 20, reveal=True)  # der Schritt bleibt nicht leer
+    scene.end_fog_step()
+    assert scene.undo_fog()
+    assert not known(scene, 100, 100)
+    assert scene.fog.all_covered
+
+
+def test_memory_during_stroke_survives_undo():
+    """N1 zu 25b: Strich deckt im Raum zu, das Gedächtnis deckt im selben Zug wieder
+    auf. Der Punkt war vor dem Strich offen und bleibt es nach Strg+Z."""
+    scene = auto_scene()
+    scene.release_to_players()
+    scene.set_auto_vision(True)  # Raum im Gedächtnis
+    scene.begin_fog_step()
+    scene.paint_circles([(200, 175)], 30, reveal=False)
+    assert not known(scene, 200, 175)
+    scene.begin_move(["pc"])
+    scene.move_token("pc", 150, 160)
+    scene.end_move()  # Ablegen mitten im Strich: Gedächtnis deckt wieder auf
+    scene.paint_circles([(50, 50)], 10, reveal=True)  # weiterer Tupfer desselben Strichs
+    scene.end_fog_step()
+    assert known(scene, 200, 175)
+    assert scene.undo_fog()
+    assert known(scene, 200, 175)
+    assert not known(scene, 50, 50)
+
+
+def test_memory_outside_the_stroke_is_not_part_of_it():
+    """N1 zu 25b, Gegenstück: Gedächtnis mitten im Strich an Punkten, die der Strich nie
+    berührt, gehört nicht zum Schritt (Schnittmenge, nicht nur Anfang gegen Ende)."""
+    scene = auto_scene()
+    scene.release_to_players()
+    scene.begin_fog_step()
+    scene.paint_circles([(50, 50)], 10, reveal=True)
+    scene.set_auto_vision(True)  # Gedächtnis des Raums entsteht mitten im Strich
+    scene.paint_circles([(60, 50)], 10, reveal=True)
+    scene.end_fog_step()
+    assert scene.undo_fog()
+    assert not known(scene, 50, 50)
+    assert known(scene, 200, 175)
+
+
+def test_redo_during_stroke_keeps_rest_one_step():
+    scene = Scene(400, 300)
+    stroke(scene, 60, 150)
+    scene.undo_fog()
+    scene.begin_fog_step()
+    assert scene.redo_fog()  # vor dem ersten Tupfer
+    scene.paint_circles([(150, 150)], 20, reveal=True)
+    scene.paint_circles([(250, 150)], 20, reveal=True)
+    scene.end_fog_step()
+    assert scene.undo_fog()
+    assert not known(scene, 150, 150) and not known(scene, 250, 150)
+    assert known(scene, 60, 150)
+
+
+def test_undo_during_stroke_keeps_rest_one_step():
+    """N4 zu 25b: Strg+Z mitten im Zug, der Rest des Zugs ist ein Schritt."""
+    scene = Scene(400, 300)
+    scene.begin_fog_step()
+    scene.paint_circles([(60, 150)], 20, reveal=True)
+    assert scene.undo_fog()
+    assert not known(scene, 60, 150)
+    scene.paint_circles([(150, 150)], 20, reveal=True)
+    scene.paint_circles([(250, 150)], 20, reveal=True)
+    scene.end_fog_step()
+    assert scene.undo_fog()
+    assert not known(scene, 150, 150) and not known(scene, 250, 150)
+    assert scene.redo_fog()
+    assert known(scene, 150, 150) and known(scene, 250, 150)
+
+
 def test_undo_finishes_open_stroke_first():
     scene = Scene(400, 300)
     scene.begin_fog_step()
@@ -160,7 +246,7 @@ def base(tmp_path):
     return tmp_path
 
 
-def test_auto_vision_saved_loaded_without_memory(base):
+def test_auto_vision_saved_loaded_without_memory(base, monkeypatch):
     scene = auto_scene()
     scene.set_auto_vision(True)
     assert scene.keeps_format3
@@ -168,9 +254,30 @@ def test_auto_vision_saved_loaded_without_memory(base):
     save_scene(scene, base / "karte.png", file, base)
     data = json.loads(file.read_text(encoding="utf-8"))
     assert data["format"] == 3 and data["auto_vision"] is True
+    # Laden setzt direkt, ohne set_auto_vision und ohne Ereignis (Prüfbefund zu :163)
+    events = []
+    original = Scene._remember
+    monkeypatch.setattr(Scene, "_remember", lambda s, e: (events.append(e), original(s, e)))
+
+    def forbidden(self, on):
+        raise AssertionError("Laden darf set_auto_vision nicht aufrufen")
+
+    monkeypatch.setattr(Scene, "set_auto_vision", forbidden)
     loaded = load_scene(file, base).scene
     assert loaded.auto_vision and not loaded.players_released
     assert loaded.fog.all_covered  # Laden schreibt kein Gedächtnis
+    assert EVENT_SWITCH_ON not in events
+
+
+def test_format2_ignores_auto_vision(base):
+    scene = Scene(400, 300)  # ohne Wände und Spielerfigur: Format 2
+    file = base / "s2" / "scene.json"
+    save_scene(scene, base / "karte.png", file, base)
+    data = json.loads(file.read_text(encoding="utf-8"))
+    assert data["format"] == 2
+    data["auto_vision"] = True
+    file.write_text(json.dumps(data), encoding="utf-8")
+    assert not load_scene(file, base).scene.auto_vision
 
 
 def test_auto_vision_off_not_written_and_wrong_type_rejected(base):
@@ -256,13 +363,119 @@ def test_close_is_immediate(app):
     assert not app.scene.walls["t"].open
 
 
-def test_menu_open_is_delayed_too(app):
+def test_menu_acts_immediately(app):
+    """Entscheidung Emil im Chat (2026-11-23, M2 zu 25b): Das Menü wartet nicht mehr."""
     win = app.dm_window
     menu = win.context_menu(300, 175, None)
+    assert menu.actions()[0].text() == "Tür öffnen"
     menu.actions()[0].trigger()
+    assert app.scene.walls["t"].open and known(app.scene, 345, 175)
+
+
+def test_menu_during_wait_opens_not_cancels(app):
+    win = app.dm_window
+    win.toggle_door("t")  # wartet
+    win.context_menu(300, 175, None).actions()[0].trigger()  # "Tür öffnen"
+    assert app.scene.walls["t"].open
+    assert "bleibt zu" not in win.statusBar().currentMessage()
+    wait_for_door()
+    assert app.scene.walls["t"].open  # kein zweites Umschalten aus dem Timer
+
+
+def test_menu_open_then_close_during_wait_stays_closed(app):
+    """Das Menü verwirft die wartende Tür, sonst öffnet der Timer sie später wieder."""
+    win = app.dm_window
+    win.toggle_door("t")  # wartet
+    win.context_menu(300, 175, None).actions()[0].trigger()  # "Tür öffnen"
+    win.context_menu(300, 175, None).actions()[0].trigger()  # "Tür schließen"
     assert not app.scene.walls["t"].open
     wait_for_door()
+    assert not app.scene.walls["t"].open
+
+
+def test_menu_label_wins_if_door_opened_meanwhile(app):
+    win = app.dm_window
+    menu = win.context_menu(300, 175, None)  # zeigt "Tür öffnen"
+    win.toggle_door("t")
+    wait_for_door()  # Tür geht im Hintergrund auf
     assert app.scene.walls["t"].open
+    menu.actions()[0].trigger()
+    assert app.scene.walls["t"].open  # "Tür öffnen" schließt nicht
+
+
+def test_double_click_on_open_door_closes_without_reopening(app):
+    """M1 zu 25b: Erster Klick schließt, der Doppelklick danach öffnet nicht wieder."""
+    app.scene.toggle_door("t")
+    win = app.dm_window
+    viewport = win.view.viewport()
+    QTest.mouseClick(viewport, LEFT, NO, vp(win, 300, 175))
+    assert not app.scene.walls["t"].open
+    mask = app.scene.fog.mask_copy()
+    QTest.mouseDClick(viewport, LEFT, NO, vp(win, 300, 175))
+    QTest.mouseRelease(viewport, LEFT, NO, vp(win, 300, 175))
+    wait_for_door()
+    assert not app.scene.walls["t"].open
+    assert (app.scene.fog.mask_copy() == mask).all()  # Gedächtnis unverändert
+
+
+def test_three_fast_clicks_keep_door_closed(app):
+    """N3 zu 25b: Der dritte Klick kommt als normales Drücken und wird geschluckt."""
+    win = app.dm_window
+    viewport = win.view.viewport()
+    QTest.mouseClick(viewport, LEFT, NO, vp(win, 300, 175))
+    QTest.mouseDClick(viewport, LEFT, NO, vp(win, 300, 175))
+    QTest.mouseRelease(viewport, LEFT, NO, vp(win, 300, 175))
+    QTest.mouseClick(viewport, LEFT, NO, vp(win, 300, 175))
+    wait_for_door()
+    assert not app.scene.walls["t"].open and not known(app.scene, 345, 175)
+
+
+def test_click_after_block_time_works_again(app):
+    app.scene.toggle_door("t")
+    win = app.dm_window
+    win.toggle_door("t")  # schließt, Sperre beginnt
+    wait_for_door()
+    win.toggle_door("t")  # nach der Doppelklick-Zeit: normales Öffnen
+    wait_for_door()
+    assert app.scene.walls["t"].open
+
+
+def test_other_door_opens_pending_one_immediately(app):
+    """M3 zu 25b: Ein Klick auf eine andere Tür ist kein Doppelklick auf die erste."""
+    app.scene.set_walls(TWO_DOORS)
+    win = app.dm_window
+    win.toggle_door("t")
+    win.toggle_door("u")
+    assert app.scene.walls["t"].open and not app.scene.walls["u"].open
+    wait_for_door()
+    assert app.scene.walls["u"].open
+
+
+def test_pending_door_turned_into_wall(app):
+    """N2 zu 25b: kein Fehler im Timer, die Wand bleibt Wand."""
+    win = app.dm_window
+    win.toggle_door("t")
+    app.scene.remove_wall("t")
+    win._door_timer.stop()
+    win._open_pending_door()  # wie der Timer, Fehler käme hier direkt
+    assert not app.scene.walls["t"].is_door
+
+
+def test_wall_tool_discards_pending_door(app):
+    win = app.dm_window
+    win.toggle_door("t")
+    win.action_walls_select.trigger()
+    assert win._pending_door is None
+    win.stop_wall_tool()
+    wait_for_door()
+    assert not app.scene.walls["t"].open
+
+
+def test_autosave_writes_auto_vision(app):
+    app.scene.reveal_circle(50, 50, 10)  # Änderung seit dem letzten Autosave
+    app.autosave_tick()
+    file = autosave_file(app.scenes_dir, app.scene_name)
+    assert json.loads(file.read_text(encoding="utf-8"))["auto_vision"] is True
 
 
 def test_door_click_finishes_glide_first(app):
@@ -287,7 +500,6 @@ def test_scene_switch_discards_pending_door(app, tmp_path):
 
 
 def test_switch_on_in_format2_asks(app, format3_answer, auto_vision_off_answer):
-    scene = Scene(400, 300)
     win = app.dm_window
     app.scene.set_auto_vision(False)
     app.scene.keeps_format3 = False
@@ -297,7 +509,6 @@ def test_switch_on_in_format2_asks(app, format3_answer, auto_vision_off_answer):
     format3_answer["format3"] = True
     win.action_auto_vision.trigger()
     assert app.scene.auto_vision and app.scene.keeps_format3
-    assert np.asarray(scene.fog.mask_copy()).size  # Szene unberührt
 
 
 def test_whole_stroke_is_one_step():

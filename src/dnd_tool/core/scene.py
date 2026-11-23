@@ -273,7 +273,7 @@ class Scene:
         # Schritte als (geänderte Punkte, Werte danach), bitweise gepackt (25b)
         self._fog_undo: list[tuple[bytes, bytes]] = []
         self._fog_redo: list[tuple[bytes, bytes]] = []
-        self._fog_step: list | None = None  # offener Schritt: [geändert, Maske danach]
+        self._fog_step: list | None = None  # offen: [geändert, Maske danach, Maske davor]
         self._stroke_open = False
         # Wände und Türen (W1, W2): DM-Daten, nie im Snapshot. Version für den
         # Fingerabdruck der Sicht und das Neuzeichnen (N2, E-065)
@@ -912,7 +912,9 @@ class Scene:
         after = self.fog.mask_copy()
         diff = before != after
         if self._fog_step is None:
-            self._fog_step = [diff, after]
+            # Maske vom Schrittbeginn merken: Punkte, die im Strich hin und zurück gehen,
+            # fallen beim Abschluss weg (Prüfbefund H1 zu 25b)
+            self._fog_step = [diff, after, before]
         else:
             self._fog_step[0] |= diff
             self._fog_step[1] = after
@@ -922,8 +924,12 @@ class Scene:
         """Offenen Schritt in den Verlauf legen (höchstens FOG_UNDO_STEPS)."""
         if self._fog_step is None:
             return
-        changed, after = self._fog_step
+        changed, after, start = self._fog_step
         self._fog_step = None
+        # Nur Punkte, die der Schritt selbst geändert hat und die am Ende anders sind als
+        # am Anfang. Schnittmenge statt nur start != after: Gedächtnis mitten im Strich
+        # gehört nicht zum Schritt (H1 und N1 zu 25b).
+        changed &= start != after
         if not changed.any():
             return
         self._fog_undo.append((self._pack(changed), self._pack(after & changed)))
@@ -960,8 +966,9 @@ class Scene:
         return (self._pack(unchanged), self._pack(new & unchanged))
 
     def undo_fog(self) -> bool:
+        # Ein offener Strich bleibt offen: Der Rest des Zugs wird ein Schritt, nicht
+        # ein Schritt pro Mausbewegung (Prüfbefund N4 zu 25b)
         self._finish_fog_step()
-        self._stroke_open = False
         while self._fog_undo:
             counter = self._revert(self._fog_undo.pop())
             if counter is not None:
@@ -971,8 +978,7 @@ class Scene:
         return False
 
     def redo_fog(self) -> bool:
-        self._finish_fog_step()
-        self._stroke_open = False
+        self._finish_fog_step()  # offener Strich bleibt offen (N4 zu 25b)
         while self._fog_redo:
             counter = self._revert(self._fog_redo.pop())
             if counter is not None:
