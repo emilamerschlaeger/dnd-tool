@@ -1614,3 +1614,54 @@ Alternative: Zwei Stufen (sichtbar oder unbekannt, ohne "erkundet"). Einfacher, 
 - Sabotage-Gegenprobe 5 von 5, der Differenztest findet drei davon ohne Kenntnis der Regel im Kern
 - Wartet auf Emil: Commit
 - Freigabe Emil im Chat (2026-11-23): Praxischeck (Spielerfigur auf ganz Schwarz sichtbar, Monster nicht) in Ordnung, Commit freigegeben
+
+## Aktueller Stand (2026-11-23, Einheit 25b: Fog-Rückgängig, verzögerte Tür, Schalter speichern)
+- Plan freigegeben von Emil im Chat (2026-11-23), auch die Folge: Strg+Z nimmt einen Strich auch dort zurück, wo das Gedächtnis den Bereich danach ebenfalls sah (unverändert seit dem Strich). Prüfung erst nach dem Bau
+- `core/scene.py`: Verlauf speichert pro Schritt geänderte Punkte und Werte danach (bitweise gepackt), ein Strich ist ein Schritt. Rückgängig und Wiederholen setzen nur Punkte zurück, die seitdem unverändert sind, und legen einen Gegenschritt nur mit diesen Punkten an. Neuer Schritt leert Wiederholen. Einschalten der Sicht hält die Szene in Format 3
+- `ui_dm/window.py`: Tür öffnet erst nach der Doppelklick-Zeit des Systems (Statuszeile "Tür öffnet …"), ein zweiter Klick davor bricht ab ("Tür bleibt zu."), Schließen sofort, Gleiten endet zuerst, wartende Tür gehört zur Szene und wird beim Wechsel verworfen. Doppelklick-Ereignis zählt für die Tür wie ein Drücken. Format-3-Frage beim Einschalten der Sicht in einer Szene im Format 2
+- `storage/scene_file.py`: Feld `auto_vision` (optional, nur wenn an), beim Laden direkt gesetzt, ohne Ereignis
+- Damit geschlossen: bekannte Lücken aus 25a (Strg+Z nahm Gedächtnis seit dem Strich zurück, Doppelklick auf Tür schrieb Gedächtnis, Schalter nicht gespeichert)
+- Tests: `tests/test_unit25b.py` (19), drei Tür-Tests bewusst angepasst (Öffnen wartet). Ein eigener Test war zu schwach (fast immer wahr), durch einen unterscheidenden ersetzt. Ein Doppelklick-Test erzeugte zuerst drei Klicks, `QTest.mouseDClick` schickt nur das Doppelklick-Ereignis, Folge wie unter Windows nachgebildet. Gesamt 1025 grün
+- Sabotage-Gegenprobe: zuerst 9 von 12 (ein Fehler im Skript), zwei Tests ergänzt, danach 11 von 12. Die zwölfte trifft eine doppelte Sicherung (wartende Tür wird beim Szenenwechsel schon vorher verworfen)
+- Wartet auf Emil: Praxischeck, Commit, kurze Prüfung in frischer Sitzung
+
+## Übergabe an neue Sitzung (2026-11-23)
+Anlass: Kontextgrenze, Wunsch Emil. Diese Sitzung arbeitet hier weiter.
+
+Stand:
+- Phase 2 läuft vor Session 1 weiter (E-076). Spielstand für den Tisch ist der Tag `phase2-vor-session1`, neuere Stände gibt erst die große Testsession am Beamer im Januar frei. Session-1-Szene im Spielstand vorbereiten und als Kopie sichern
+- Fertig und committet: Einheiten 20 bis 24, 22b, 25a, F8, E-078 (ersetzt), E-080, E-081, Nacharbeiten nach Prüfung F8/E-081 (letzter Commit `59ad92d`)
+- **Nicht committet: Einheit 25b** (Fog-Rückgängig nur für unveränderte Punkte, verzögerte Tür, Schalter Automatische Sicht speichern). Geändert: `core/scene.py`, `storage/scene_file.py`, `ui_dm/window.py`, `tests/test_doors.py`, neu `tests/test_unit25b.py`, dieser Log. 1025 Tests grün, Sabotage 11 von 12 (die zwölfte trifft eine doppelte Sicherung)
+- Offen bei Emil zu 25b: Praxischeck Punkte 1 bis 7 (im Chat gestellt, siehe unten), Freigabe Commit "Einheit 25b: Fog-Rückgängig, verzögerte Tür, Schalter speichern", danach kurze Prüfung in frischer Sitzung (Prompt unten)
+- Danach: 25c (Überblendung nur der Karte, schnellere Kachelberechnung, Abnahme 200 ms vom Ablegen bis zum Bild). Hinweis: Leistungstest Sicht "alle Figuren" liegt bei 227 bis 248 ms (Grenze 250), kann unter Last anschlagen
+- Offene Vorschläge (Status Vorschlag im Entscheidungslog): E-066 (Gedächtnis auf aktuelle Sicht reduzieren), E-079 (glatte Schnittkanten an Tokens, Quality of Life)
+- Merkposten: Winkel-Sweep vor W5 (E-074), bei einer Tür nur betroffene Figuren neu rechnen, Angebot einer Deny-Regel für den OneDrive-Pfad in den Claude-Code-Einstellungen (nie angenommen)
+- M2 im Januar: Vollbild am Beamer, Windows-Skalierung 125 und 150 Prozent, Touchpad, Profil Beamer einstellen, danach `einstellungen/anzeige.json` committen, Lesbarkeit, stufige Kanten (E-079) am Beamer ansehen
+- `einstellungen/` und `szenen/` bleiben uncommittet (Absprache)
+
+Praxischeck 25b (so an Emil gestellt):
+1. Sicht aus, Pinsel deckt außerhalb der Räume auf, Sicht ein, Strg+Z: nur der Pinselstrich verschwindet, der Raum bleibt erkundet
+2. Langer Strich in einem Zug, Strg+Z: ganzer Strich auf einmal weg
+3. Klick auf die braune Tür: "Tür öffnet …", nach etwa einer halben Sekunde offen
+4. Doppelklick auf die geschlossene Tür: bleibt zu, "Tür bleibt zu.", dahinter nichts erkundet
+5. Klick auf die offene Tür: schließt sofort
+6. Sicht ein, speichern, neu laden: Knopf Automatische Sicht wieder an, Szene gesperrt bis Szene zeigen
+7. Neue Szene ohne Wände, Sicht einschalten: Format-3-Frage
+
+Prüfprompt 25b (nach dem Commit an Emil geben):
+Lies CLAUDE.md, Bearbeitungslog.md (Abschnitt "Einheit 25b: Fog-Rückgängig, verzögerte Tür, Schalter speichern" und den Plan 25b davor), Entscheidungslog.md (E-042, E-046, E-063 bis E-067, E-076, E-080, E-081), Features und Integrationen.md (Nachträge zu Phase 2, besonders F7 und die verzögerte Tür), dazu src/dnd_tool/core/scene.py (Fog-Verlauf: begin_fog_step bis redo_fog, _remember, set_auto_vision), src/dnd_tool/ui_dm/window.py (toggle_door, _open_pending_door, mouseDoubleClickEvent, _auto_vision_toggled), src/dnd_tool/storage/scene_file.py (auto_vision) und tests/test_unit25b.py, tests/test_doors.py. Einordnung: kurze Prüfung nach dem Bau. 25b ersetzt das Fog-Rückgängig durch Schritte mit geänderten Punkten (zurückgesetzt wird nur, was seitdem unverändert ist), verzögert das Öffnen einer Tür um die Doppelklick-Zeit (zweiter Klick bricht ab, Schließen sofort) und speichert den Schalter als optionales Feld in Format 3. Entscheidungen gesetzt. Prüfpunkte: 1 Fog-Verlauf (Aufdecken durch Rückgängig/Wiederholen, Gedächtnis während eines Strichs, offene Striche, Alles aufdecken/zudecken, Laden, 20 Schritte, Gegenschritte). 2 Verzögerte Tür (echte Folge Drücken, Loslassen, Doppelklick, Loslassen; drei schnelle Klicks; zweite Tür in der Wartezeit; Kontextmenü; Szenen- und Kartenwechsel; Sicht aus in der Wartezeit; Tür in der Wartezeit gelöscht). 3 Gedächtnis nur beim tatsächlichen Öffnen und nur bei Sicht an und freigegeben. 4 Schalter speichern (Laden ohne Ereignis, Format 3, Spielstand ignoriert das Feld, falsche Typen, automatische Sicherung). 5 Welcher Test fehlt? Aussagen mit [Sicher], [Wahrscheinlich], [Vermutung], Codebezüge mit Datei und Zeile. Ändere nichts. Liste Befunde nach Schwere.
+
+Arbeitsweise, die sich bewährt hat (zusätzlich zu CLAUDE.md und Gedächtnis):
+- Jede Antwort beginnt mit "Emil,", der erste Satz nennt die unbequeme Lücke oder Folge, Behauptungen mit [Sicher]/[Wahrscheinlich]/[Vermutung]
+- Pläne: Ziel, betroffene Module, Tests, größtes Risiko, Alternative, dann nummerierte Fragen "Zur Entscheidung" bzw. "Zur Freigabe"
+- Prüfergebnisse aus frischer Sitzung als Tabelle bewerten (Nr., trifft zu?, Vorschlag), dann nummerierte Entscheidungen
+- Praxischecks immer vollständig und nummeriert im Chat, Emil liest keine Dokumente
+- Nach jedem Bau: ganze Testsuite, Sabotage-Gegenprobe (Skript im Scratchpad, jede Sabotage muss einen Test rot machen, unerkannte begründen oder Test ergänzen), Bearbeitungslog, git status und Diff zeigen, Commit erst nach Freigabe
+- Commit-Nachrichten per Datei ohne BOM (Bash printf, git commit -F), Doku-Texte per Skriptdatei, nie Backticks in python -c unter Bash
+- Vor dem Schreiben von Planungsdateien prüfen, ob Obsidian läuft
+- Bestehende Tests nur bewusst und begründet ändern, wenn eine Entscheidung die Regel ändert
+
+## Aktueller Stand (2026-11-23, Einheit 25b: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-23): Praxischeck 25b Punkte 1 bis 7 in Ordnung, Commit freigegeben
+- Testsuite vor dem Commit: 1025 grün, 1 übersprungen
+- Wartet auf Emil: kurze Prüfung in frischer Sitzung (Prüfprompt 25b aus der Übergabe)

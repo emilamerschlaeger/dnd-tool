@@ -270,9 +270,10 @@ class Scene:
         self.revision = 0
         self.saved_revision = 0
         # Fog-Verlauf (F7): Masken vor jedem Schritt. Nicht gespeichert, gilt pro Szene.
-        self._fog_undo: list[np.ndarray] = []
-        self._fog_redo: list[np.ndarray] = []
-        self._fog_pending: np.ndarray | None = None
+        # Schritte als (geänderte Punkte, Werte danach), bitweise gepackt (25b)
+        self._fog_undo: list[tuple[bytes, bytes]] = []
+        self._fog_redo: list[tuple[bytes, bytes]] = []
+        self._fog_step: list | None = None  # offener Schritt: [geändert, Maske danach]
         self._stroke_open = False
         # Wände und Türen (W1, W2): DM-Daten, nie im Snapshot. Version für den
         # Fingerabdruck der Sicht und das Neuzeichnen (N2, E-065)
@@ -323,7 +324,9 @@ class Scene:
         if self.auto_vision == on:
             return
         self.auto_vision = on
-        if not on:
+        if on:
+            self.keeps_format3 = True  # der Schalter wird in Format 3 gespeichert (25b, E-063)
+        else:
             self.players_released = False
         self.revision += 1
         self._notify(EVENT_SWITCH_ON if on else None)
@@ -873,63 +876,110 @@ class Scene:
 
     # --- Fog-Verlauf (F7) ---
 
+    # Ein Schritt im Verlauf (25b, E-065, E-067): welche Punkte er geändert hat und welchen
+    # Wert sie danach hatten, bitweise gepackt. Zurückgesetzt wird nur, was seitdem
+    # unverändert ist: Gedächtnis seit dem Strich bleibt erhalten.
+
     def begin_fog_step(self) -> None:
-        """Beginn eines Fog-Schritts (z. B. Pinselstrich). Der Stand davor wird erst
-        gesichert, wenn sich im Schritt wirklich etwas ändert."""
-        self._fog_pending = self.fog.mask_copy()
+        """Beginn eines Fog-Schritts (z. B. Pinselstrich): alle Tupfer bis
+        ``end_fog_step`` sind ein Schritt."""
+        self._finish_fog_step()
         self._stroke_open = True
 
     def end_fog_step(self) -> None:
-        self._fog_pending = None
+        self._finish_fog_step()
         self._stroke_open = False
 
     def clear_fog_history(self) -> None:
         """Verlauf leeren, z. B. nach dem Laden: Der geladene Stand ist der Anfang."""
         self._fog_undo.clear()
         self._fog_redo.clear()
-        self._fog_pending = None
+        self._fog_step = None
         self._stroke_open = False
 
-    def _record_fog_step(self, before: np.ndarray) -> None:
-        self._fog_undo.append(before)
+    def _pack(self, mask: np.ndarray) -> bytes:
+        return np.packbits(mask, axis=None).tobytes()
+
+    def _unpack(self, data: bytes) -> np.ndarray:
+        bits = np.unpackbits(np.frombuffer(data, dtype=np.uint8), count=self.fog.size)
+        return bits.reshape(self.fog.mask_height, self.fog.mask_width).astype(bool)
+
+    def _apply_fog(self, change) -> bool:
+        """Führt eine Fog-Änderung aus und sammelt die geänderten Punkte im offenen Schritt."""
+        before = self.fog.mask_copy()
+        if not change():
+            return False
+        after = self.fog.mask_copy()
+        diff = before != after
+        if self._fog_step is None:
+            self._fog_step = [diff, after]
+        else:
+            self._fog_step[0] |= diff
+            self._fog_step[1] = after
+        return True
+
+    def _finish_fog_step(self) -> None:
+        """Offenen Schritt in den Verlauf legen (höchstens FOG_UNDO_STEPS)."""
+        if self._fog_step is None:
+            return
+        changed, after = self._fog_step
+        self._fog_step = None
+        if not changed.any():
+            return
+        self._fog_undo.append((self._pack(changed), self._pack(after & changed)))
         del self._fog_undo[:-FOG_UNDO_STEPS]
         self._fog_redo.clear()
 
     def _fog_change(self, change) -> None:
-        """Führt eine Fog-Änderung aus und legt sie im Verlauf ab."""
-        before = self._fog_pending if self._fog_pending is not None else self.fog.mask_copy()
-        if change():
-            self._fog_pending = None  # ein Strich = ein Schritt
-            self._record_fog_step(before)
+        """Eine Fog-Änderung als eigener Schritt, oder als Teil des offenen Strichs."""
+        if self._apply_fog(change):
+            if not self._stroke_open:
+                self._finish_fog_step()
             self._changed()
 
     @property
     def can_undo_fog(self) -> bool:
-        return bool(self._fog_undo)
+        return bool(self._fog_undo) or self._fog_step is not None
 
     @property
     def can_redo_fog(self) -> bool:
         return bool(self._fog_redo)
 
+    def _revert(self, entry: tuple[bytes, bytes]) -> tuple[bytes, bytes] | None:
+        """Setzt die Punkte des Schritts zurück, die noch den Wert danach haben. Rückgabe:
+        der Gegenschritt (für Wiederholen bzw. Rückgängig), oder None ohne Änderung."""
+        changed = self._unpack(entry[0])
+        after = self._unpack(entry[1])
+        current = self.fog.mask_copy()
+        unchanged = changed & (current == after)
+        if not unchanged.any():
+            return None
+        new = current.copy()
+        new[unchanged] = ~after[unchanged]
+        self.fog.set_mask(new)
+        return (self._pack(unchanged), self._pack(new & unchanged))
+
     def undo_fog(self) -> bool:
-        if not self._fog_undo:
-            return False
-        self._fog_redo.append(self.fog.mask_copy())
-        self.fog.set_mask(self._fog_undo.pop())
-        self._fog_pending = None
+        self._finish_fog_step()
         self._stroke_open = False
-        self._changed()
-        return True
+        while self._fog_undo:
+            counter = self._revert(self._fog_undo.pop())
+            if counter is not None:
+                self._fog_redo.append(counter)
+                self._changed()
+                return True
+        return False
 
     def redo_fog(self) -> bool:
-        if not self._fog_redo:
-            return False
-        self._fog_undo.append(self.fog.mask_copy())
-        self.fog.set_mask(self._fog_redo.pop())
-        self._fog_pending = None
+        self._finish_fog_step()
         self._stroke_open = False
-        self._changed()
-        return True
+        while self._fog_redo:
+            counter = self._revert(self._fog_redo.pop())
+            if counter is not None:
+                self._fog_undo.append(counter)
+                self._changed()
+                return True
+        return False
 
     # --- Fog ---
 
@@ -947,10 +997,6 @@ class Scene:
     def paint_circles(self, points: list[tuple[float, float]], radius: float, reveal: bool) -> None:
         """Fog-Pinsel: mehrere Tupfer als eine Änderung (F1). Innerhalb eines mit
         ``begin_fog_step`` begonnenen Strichs entsteht nur ein Schritt im Verlauf."""
-        if self._fog_pending is None and self._stroke_open:
-            if self.fog.paint_circles(points, radius, reveal):
-                self._changed()
-            return
         self._fog_change(lambda: self.fog.paint_circles(points, radius, reveal))
 
     def cover_circle(self, x: float, y: float, radius: float) -> None:

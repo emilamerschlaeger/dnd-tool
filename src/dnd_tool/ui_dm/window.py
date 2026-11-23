@@ -8,7 +8,7 @@ from enum import Enum
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -289,6 +289,16 @@ class DmView(CameraView):
             if event.button() == Qt.MouseButton.LeftButton:
                 self.tool.double_click(*self._tool_args(event))
             return
+        # Qt meldet den zweiten Klick als Doppelklick, nicht als Drücken (N-D zu E-067).
+        # Für die Tür zählt er wie ein Drücken: Das Loslassen danach ist der zweite Klick.
+        self._door_press = None
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and self.on_door_click is not None
+        ):
+            pos = event.position().toPoint()
+            self._door_press = (pos, self._token_at(pos))
         super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
@@ -673,6 +683,11 @@ class DmWindow(QMainWindow):
         self.action_doors.toggled.connect(lambda on: self._wall_toggled(DOOR_PLACE, on))
         # Tür-Klick im normalen Modus (W3) und Meldungen der Werkzeuge
         self.view.on_door_click = self.door_clicked
+        # Verzögertes Öffnen (25b): (Szene, Tür) und ein Einmal-Timer
+        self._pending_door: tuple | None = None
+        self._door_timer = QTimer(self)
+        self._door_timer.setSingleShot(True)
+        self._door_timer.timeout.connect(self._open_pending_door)
         self.view.on_tool_message = lambda text: self.statusBar().showMessage(text, 5000)
         for action in (
             self.action_save,
@@ -946,6 +961,7 @@ class DmWindow(QMainWindow):
         if self.view.tool is not None:
             self.stop_wall_tool()
         self.renderer.end_motion()
+        self._cancel_pending_door()  # wartende Tür gehört zur alten Szene (E-067)
         self.renderer = renderer
         self.view.setScene(renderer.scene)
         renderer.set_vision_preview(self.action_vision.isChecked())
@@ -1214,8 +1230,40 @@ class DmWindow(QMainWindow):
         return True
 
     def toggle_door(self, door_id: str) -> None:
-        is_open = self.renderer.model.toggle_door(door_id)
-        self.statusBar().showMessage("Tür geöffnet." if is_open else "Tür geschlossen.", 3000)
+        """Tür umschalten (W3, 25b, E-067 M-B). Schließen wirkt sofort. Öffnen erst nach
+        der Doppelklick-Zeit des Systems, ein zweiter Klick davor bricht ab: So schreibt ein
+        versehentlicher Doppelklick weder Sicht noch Gedächtnis."""
+        model = self.renderer.model
+        self.renderer.finish_glide()  # ein laufendes Gleiten endet zuerst
+        pending = self._pending_door
+        if pending is not None and pending == (model, door_id):
+            self._cancel_pending_door()
+            self.statusBar().showMessage("Tür bleibt zu.", 3000)
+            return
+        self._cancel_pending_door()
+        if model.walls[door_id].open:
+            model.toggle_door(door_id)
+            self.statusBar().showMessage("Tür geschlossen.", 3000)
+            return
+        self._pending_door = (model, door_id)
+        self._door_timer.start(max(1, QApplication.doubleClickInterval()))
+        self.statusBar().showMessage("Tür öffnet …", 3000)
+
+    def _open_pending_door(self) -> None:
+        pending, self._pending_door = self._pending_door, None
+        if pending is None:
+            return
+        model, door_id = pending
+        # Nur für genau diese Szene (Timer gehört zur Szene, E-067)
+        if model is not self.renderer.model or door_id not in model.walls:
+            return
+        if not model.walls[door_id].open:
+            model.toggle_door(door_id)
+            self.statusBar().showMessage("Tür geöffnet.", 3000)
+
+    def _cancel_pending_door(self) -> None:
+        self._door_timer.stop()
+        self._pending_door = None
 
     def _door_near(self, x: float, y: float) -> str | None:
         return self.renderer.door_at(x, y, DOOR_HIT_PX / max(self.view.zoom(), 1e-6))
@@ -1233,6 +1281,9 @@ class DmWindow(QMainWindow):
         model = self.renderer.model
         if not on and not self.ask_auto_vision_off():
             self.refresh_actions()  # Knopf zurück auf an
+            return
+        if on and not model.keeps_format3 and not self.ask_format3():
+            self.refresh_actions()  # Knopf zurück auf aus (Format-3-Frage, E-065)
             return
         model.set_auto_vision(on)
         self.refresh_actions()

@@ -234,13 +234,21 @@ def test_t_starts_door_tool_and_ctrl_z_undoes_door(door_app):
     assert win.mode() == NORMAL
 
 
+def wait_for_door():
+    """Seit 25b öffnet eine Tür erst nach der Doppelklick-Zeit des Systems."""
+    QTest.qWait(QApplication.doubleClickInterval() + 100)
+
+
 def test_click_toggles_door_in_normal_mode(door_app):
     win = door_app.dm_window
     viewport = win.view.viewport()
     QTest.mouseClick(viewport, LEFT, NO, vp(win, 125, 103))  # 3 px daneben
+    assert not door_app.scene.walls[door_app.door_id].open  # wartet noch (25b)
+    assert "öffnet" in win.statusBar().currentMessage()
+    wait_for_door()
     assert door_app.scene.walls[door_app.door_id].open
     assert "geöffnet" in win.statusBar().currentMessage()
-    QTest.mouseClick(viewport, LEFT, NO, vp(win, 125, 100))  # zweiter Klick schließt
+    QTest.mouseClick(viewport, LEFT, NO, vp(win, 125, 100))  # zweiter Klick schließt sofort
     assert not door_app.scene.walls[door_app.door_id].open
 
 
@@ -265,6 +273,7 @@ def test_small_jitter_still_counts_as_click(door_app):
     viewport = win.view.viewport()
     QTest.mousePress(viewport, LEFT, NO, vp(win, 125, 100))
     QTest.mouseRelease(viewport, LEFT, NO, vp(win, 127, 101))  # 3 px Mausweg
+    wait_for_door()
     assert door_app.scene.walls[door_app.door_id].open
 
 
@@ -277,6 +286,7 @@ def test_token_on_door_has_priority_and_menu_toggles(door_app):
     first = menu.actions()[0]
     assert first.text() == "Tür öffnen"
     first.trigger()
+    wait_for_door()
     assert door_app.scene.walls[door_app.door_id].open
     assert win.context_menu(125, 100, "red").actions()[0].text() == "Tür schließen"
     assert "Tür" not in win.context_menu(250, 250, None).actions()[0].text()

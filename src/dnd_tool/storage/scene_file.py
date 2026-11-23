@@ -74,6 +74,7 @@ SCENE_SAVED = {
     "walls",  # Format 3
     "_next_wall_number",  # Format 3
     "keeps_format3",  # als Formatversion 3 gespeichert
+    "auto_vision",  # Format 3, optional (25b, E-076): nur wenn an
 }
 SCENE_NOT_SAVED = {
     "_listeners",
@@ -83,7 +84,7 @@ SCENE_NOT_SAVED = {
     "images",  # Bilddaten liegen als eigene Dateien vor, gespeichert wird der Verweis
     "_fog_undo",  # Fog-Verlauf (F7) gilt nur bis zum Schließen
     "_fog_redo",
-    "_fog_pending",
+    "_fog_step",
     "_stroke_open",
     "walls_version",  # Zähler nur für Neuzeichnen und Sicht
     "_wall_undo",  # Wand-Verlauf (W1b) gilt nur bis zum Schließen
@@ -92,7 +93,6 @@ SCENE_NOT_SAVED = {
     "_vision_key",
     "vision",
     "moving",  # laufende Bewegung des DM
-    "auto_vision",  # Schalter Automatische Sicht: gespeichert erst ab 25b (E-076)
     "_seen",  # Zwischenspeicher der Token-Regel (E-081)
     "_levels_key",  # Zwischenspeicher der Spielerstufen
     "_levels",
@@ -209,6 +209,8 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
     if scene.keeps_format3:
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number
+        if scene.auto_vision:  # optionales Feld: der Spielstand ignoriert es (E-076)
+            data["auto_vision"] = True
     return data
 
 
@@ -434,6 +436,12 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
             ) from error
         warnings.extend(f"Wandliste bereinigt: {problem}" for problem in problems)
         scene.keeps_format3 = True
+        auto_vision = data.get("auto_vision", False)
+        if not isinstance(auto_vision, bool):
+            raise ValueError("Falscher Typ: auto_vision")
+        # Direkt setzen, kein Ereignis: Laden schreibt kein Gedächtnis (E-067). Die Szene
+        # ist nach dem Laden ohnehin gesperrt (E-042).
+        scene.auto_vision = auto_vision
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
