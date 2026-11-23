@@ -1740,3 +1740,20 @@ Alternative: Überblendung nur, wenn im ganzen Bild kein Punkt dunkler wird (wö
 ## Aktueller Stand (2026-11-23, Nachtrag 25c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-23): Praxischeck Nachtrag Punkte 1 bis 4 in Ordnung (auch Monster sofort weg im dunkler werdenden Raum), Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Wartet auf Emil: gemeinsame kurze Prüfung 25c und Nachtrag in frischer Sitzung
+
+
+## Aktueller Stand (2026-11-23, Nacharbeiten nach Prüfung 25c)
+- Prüfung nach dem Bau in frischer Sitzung: Planbefunde H1 bis M8 gelöst. Mittel M1 (Lecktests nur am fertigen Bild), M2 (Beamer-Auflösung ungemessen), gering N1 bis N9
+- Entscheidungen Emil im Chat (2026-11-23): 1 M1, N1, N3 bis N8 wie vorgeschlagen, 2 nach Sperre eine Fog-Fläche statt Bild pro Kachel (N9), 3 M2 erst messen (E-087)
+- M2 gemessen (Spielerfenster 1920 x 1080, Karte 4800 x 4000): ganze Karte 2,4 ms je Bild, 20 Felder 13,1 ms (höchstens 15), 12 Felder 12,3 ms (höchstens 75). Ursache: Bildzwischenspeicher 10 MB zu klein. Mit 64 MB höchstens 6,9 ms, mit 128 MB 0,9 bis 2,3 ms (höchstens 2,9). Gesetzt: 128 MB in `ui_player/window.py`
+- `ui_player/renderer.py`: `CoverFadeItem` (Z 5) statt Bild pro Kachel nach zugedeckt, weg bei Änderung des Kachelstands. Eine Startzeit pro Abgleich. Doku der Whitelist und Kommentar zum Überlappungsstreifen
+- `core/display.py`: `clamp_fade_ms` öffentlich, NaN und Unendlich ungültig (alle Zahlenfelder, Altlast). `ui_dm/display_dialog.py`: `FadeSpinBox` rastet auf wirksame Werte ein, Pfeil runter von 100 auf "aus"
+- Tests: Zoom-Lecktest während laufender Überblendung mit Zudecken (5 Zoomstufen, 2 Zeitpunkte), pixelgenau, mit echtem Spielerfenster. Fog-Fläche (Deckkraft 1 und 0,5, unter Tokens, Anzeige-Änderung), eine Startzeit, Überlappungsstreifen, `_dirty_tiles` mit Maßstab 2, 4, 8, NaN, Dialog, Bildzwischenspeicher. Abnahmetest misst Bilder der Überblendung mit fester Uhr. Bestandslisten um `CoverFadeItem` erweitert. Gesamt 1103 grün
+- Abnahme: Median 148 ms, höchstens 190 ms, Spielerfenster 70 ms, Bild der Überblendung 2,1 ms
+- Sabotage-Gegenprobe: zuerst 23 von 26 (zwei Skriptfehler nach dem Umbau, ein überflüssiger Zweig im Dialog, entfernt), danach 26 von 26
+- So gelassen: N2 (Folgeänderung in derselben Kachel springt, kein Leck)
+- Wartet auf Emil: Praxischeck, Commit
+
+## Aktueller Stand (2026-11-23, Nacharbeiten 25c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-23): Praxischeck Nacharbeiten 25c Punkte 1 bis 3 in Ordnung, Commit freigegeben
+- Danach offen: Vorschläge E-066, E-079, E-085. Merkposten: N7 aus 25b (Doppeltupfer im Pinselmodus), Winkel-Sweep vor W5, bei einer Tür nur betroffene Figuren neu rechnen, Sicht bei 1500 Stücken (120 ms). M2 im Januar: Überblendung und Bildzwischenspeicher am Beamer mit Windows-Skalierung prüfen

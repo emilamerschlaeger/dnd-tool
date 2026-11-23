@@ -535,14 +535,22 @@ def test_drop_to_image_acceptance(qapp, tmp_path):
                 totals.append((time.perf_counter() - start) * 1000)
                 players.append(sum(player_ms))
                 tiles.append(renderer.tiles_rendered - before)
-        # Ein Bild der laufenden Überblendung
+        # Bilder der laufenden Überblendung mit fester Uhr, unabhängig von der Wanduhr
+        # (Prüfbefund N7 nach 25c)
+        renderer.finish_fades()
+        renderer.clock = lambda: 0.0
+        a.scene.begin_move(["p3"])
+        a.scene.move_token("p3", 3250, 2850)
+        a.scene.end_move()
         assert renderer.fading
         frames = []
-        for _ in range(5):
+        for step in range(1, 6):
+            renderer.clock = lambda s=step: s * 0.03
             start = time.perf_counter()
             renderer._tick_fades()
             a.player_window.viewport().repaint()
             frames.append((time.perf_counter() - start) * 1000)
+        assert renderer.fading  # noch nicht zu Ende: gemessen wurde die Überblendung
         total, player = float(np.median(totals)), float(np.median(players))
         frame = float(np.median(frames))
         print(

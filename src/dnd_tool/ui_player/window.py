@@ -10,7 +10,15 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QKeyEvent, QResizeEvent, QScreen
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QGuiApplication,
+    QKeyEvent,
+    QPixmapCache,
+    QResizeEvent,
+    QScreen,
+)
 from PySide6.QtWidgets import QFrame, QGraphicsView
 
 from dnd_tool.ui_common.camera_view import CameraView
@@ -19,6 +27,11 @@ from dnd_tool.ui_player.renderer import PlayerRenderer, opaque_argb
 
 # Anteil des Bildschirms im Fenstermodus, statt fester Pixelmaße
 WINDOWED_FRACTION = 0.6
+# Zwischenspeicher für skalierte Kachelbilder (DeviceCoordinateCache). Der Standard von
+# 10 MB reicht bei 1920 x 1080 und Standard-Zoom nicht: Jedes Bild der Überblendung
+# skalierte die Kacheln neu, 13 ms und Spitzen bis 75 ms. Ab 128 MB etwa 1,5 ms
+# (Prüfbefund M2 nach 25c, gemessen 2026-11-23). Wird nur bei Bedarf belegt.
+PIXMAP_CACHE_KB = 128 * 1024
 
 
 def choose_player_screen(app: QGuiApplication) -> QScreen | None:
@@ -35,6 +48,8 @@ class PlayerWindow(CameraView):
 
     def __init__(self, renderer: PlayerRenderer) -> None:
         super().__init__(renderer.scene, "Spieler")
+        if QPixmapCache.cacheLimit() < PIXMAP_CACHE_KB:
+            QPixmapCache.setCacheLimit(PIXMAP_CACHE_KB)
         self.renderer = renderer
         self.setInteractive(False)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)

@@ -1435,6 +1435,7 @@ def test_preview_only_in_dm_scene(brush_app):
         assert type(item).__name__ in {
             "TokenClipLayer",  # F8: Zuschnitt-Ebene, zeichnet nichts
             "PlayerFadeItem",  # 25c: Überblendung, nur Bildpunkte der alten Stufe
+            "CoverFadeItem",  # 25c: Fog-Fläche, blendet nach "zugedeckt" aus
             "PlayerTileItem",
             "PlayerTokenItem",
             "PlayerTokenImageItem",

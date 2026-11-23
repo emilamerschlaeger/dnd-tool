@@ -41,6 +41,7 @@ from dnd_tool.core.display import (
     TOKEN_SCALE_RANGE,
     DisplayProfiles,
     DisplaySettings,
+    clamp_fade_ms,
 )
 
 PREVIEW_DELAY_MS = 150  # Bündelung der Neuberechnung (Plan Einheit 17)
@@ -52,6 +53,34 @@ def _slider(bounds: tuple[int, int]) -> QSlider:
     slider = QSlider(Qt.Orientation.Horizontal)
     slider.setRange(*bounds)
     return slider
+
+
+class FadeSpinBox(QSpinBox):
+    """Überblendung in ms: "aus" (0) oder 100 bis 1000 in 50er-Schritten. Zeigt immer den
+    wirksamen Wert (Prüfbefund N3 nach 25c): Pfeile springen zwischen "aus" und 100,
+    Eingaben rasten nach Abschluss ein."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setRange(0, FADE_MS_RANGE[1])
+        self.setSingleStep(FADE_MS_STEP)
+        self.setSuffix(" ms")
+        self.setSpecialValueText("aus")
+        self.setKeyboardTracking(False)  # erst nach Abschluss der Eingabe einrasten
+        self.valueChanged.connect(self._snap)
+
+    def stepBy(self, steps: int) -> None:  # noqa: N802 (Qt-Name)
+        # Pfeil runter von 100: sonst 50, das wieder auf 100 einrastet. Pfeil hoch aus "aus"
+        # ergibt 50 und rastet auf 100 ein, dafür reicht _snap.
+        if self.value() <= FADE_MS_RANGE[0] and steps < 0:
+            self.setValue(0)
+        else:
+            super().stepBy(steps)
+
+    def _snap(self, value: int) -> None:
+        snapped = clamp_fade_ms(value)
+        if snapped != value:
+            self.setValue(snapped)
 
 
 def _combo(labels: dict[str, str], keys) -> QComboBox:
@@ -94,11 +123,7 @@ class DisplayDialog(QDialog):
         self.token_scale = _slider(TOKEN_SCALE_RANGE)
         self.explored_dim = _slider(EXPLORED_DIM_RANGE)  # Abdunklung "erkundet" (F3)
         # Überblendung (25c): 0 = aus, angezeigt als "aus"
-        self.fade_ms = QSpinBox()
-        self.fade_ms.setRange(0, FADE_MS_RANGE[1])
-        self.fade_ms.setSingleStep(FADE_MS_STEP)
-        self.fade_ms.setSuffix(" ms")
-        self.fade_ms.setSpecialValueText("aus")
+        self.fade_ms = FadeSpinBox()
         self.whole_map = QCheckBox("Ganze Karte")
         self.cells = QSpinBox()
         self.cells.setRange(*DEFAULT_CELLS_RANGE)

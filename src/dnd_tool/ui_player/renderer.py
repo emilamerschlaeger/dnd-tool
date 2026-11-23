@@ -3,7 +3,9 @@
 Kennt das Modell nicht. Einzige Eingabe ist ``apply(snapshot)``.
 
 Whitelist der Szene: Kartenkacheln (mit eingerechnetem Grid und geschwärztem
-Fog), Token-Grafiken, Fog-Fläche. Keine Texte, keine Tooltips, keine Item-Daten.
+Fog), Token-Grafiken, Fog-Fläche, Zuschnitt-Ebene der Tokens (F8) und die
+Überblendung (25c): Bild der alten Stufe als Kind einer Kachel und eine Fläche in
+der Fog-Farbe nach "zugedeckt". Keine Texte, keine Tooltips, keine Item-Daten.
 
 Fog (F1, Einheit 7b1): Zugedeckte Stellen sind in den Kacheln selbst einfarbig in
 der Fog-Farbe (bis B3 immer Schwarz, E-054), nicht von einer Fläche überdeckt. Das
@@ -48,6 +50,7 @@ from dnd_tool.ui_common.images import TokenImageCache
 from dnd_tool.ui_player.display import PlayerDisplay
 
 Z_MAP = 0
+Z_COVER_FADE = 5  # Fog-Fläche der Überblendung nach "zugedeckt": über der Karte, unter Tokens
 Z_TOKENS = 10
 Z_FOG = 100
 # Spielerfiguren über den zugeschnittenen Tokens (F8) und über der deckenden Fog-Fläche,
@@ -266,12 +269,29 @@ class PlayerFadeItem(QGraphicsPixmapItem):
     nie. Blendet von deckend nach durchsichtig aus."""
 
     def __init__(self, parent: PlayerTileItem, pixmap: QPixmap) -> None:
+        # Kind der Kachel: Im Überlappungsstreifen liegt die später eingefügte Nachbarkachel
+        # (gleiches Z, Kacheln zeilenweise eingefügt) darüber, mit eigener Überblendung und
+        # identischem Inhalt. Geprüft im Test zum Überlappungsstreifen (N5 nach 25c).
         super().__init__(pixmap, parent)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self.setCacheMode(QGraphicsPixmapItem.CacheMode.DeviceCoordinateCache)
 
 
+class CoverFadeItem(QGraphicsRectItem):
+    """Fog-Fläche, die nach "zugedeckt" über der ganzen Karte ausblendet (Entscheidung M3,
+    Prüfbefund N9 nach 25c). Über allen Kacheln, unter allen Tokens. Zeigt nur die
+    Fog-Farbe, keine Daten."""
+
+    def __init__(self, rect: QRectF, rgb: str) -> None:
+        super().__init__(rect)
+        self.setZValue(Z_COVER_FADE)
+        self.setPen(Qt.PenStyle.NoPen)
+        self.setBrush(QBrush(QColor.fromRgba(opaque_argb(rgb))))
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+
+
+COVER_FADE = "zugedeckt"  # Schlüssel der Fog-Fläche unter den laufenden Überblendungen
 FADE_TICK_MS = 16  # Takt der Überblendung, die Deckkraft folgt der vergangenen Zeit
 
 
@@ -313,7 +333,8 @@ class PlayerRenderer:
         # Überblendung (25c): laufende Überblendungen pro Kachel mit Startzeit und Dauer.
         # Ein Taktgeber für alle (M7), Uhr für Tests austauschbar.
         self.clock = time.monotonic
-        self._fades: dict[tuple[int, int], tuple[PlayerFadeItem, float, float]] = {}
+        # Schlüssel: Kachel, oder COVER_FADE für die Fog-Fläche nach "zugedeckt"
+        self._fades: dict[object, tuple[QGraphicsItem, float, float]] = {}
         self._fade_timer = QTimer()
         self._fade_timer.setInterval(FADE_TICK_MS)
         self._fade_timer.timeout.connect(self._tick_fades)
@@ -395,21 +416,29 @@ class PlayerRenderer:
             self._set_covered(True)
             return
         scale = snapshot.fog.mask_scale
+        if self._display.tile_state != self._rendered_state:
+            self._clear_fade(COVER_FADE)  # Fog-Fläche in alter Farbe: weg (N3, N9)
         dirty = self._dirty_tiles(mask, snapshot.grid, scale)
         old = self._rendered_mask
+        fading_on = self._display.fade_ms > 0 and not self._disposed
+        now = self.clock()  # eine Startzeit für alle Kacheln eines Abgleichs (N1)
         if self._was_covered:
-            # Nach "zugedeckt" aus der Fog-Farbe einblenden: alte Stufe 0 überall (M3)
+            # Nach "zugedeckt" aus der Fog-Farbe einblenden (M3): alte Stufe ist überall 0.
+            # Eine Fläche in der Fog-Farbe über allen Kacheln statt eines Bilds pro Kachel,
+            # pixelgleich, ohne Speicher und Rechenzeit (Prüfbefund N9 nach 25c)
             dirty = list(self._tiles)
-            old = np.zeros_like(mask)
+            old = None
+            if fading_on:
+                self._start_cover_fade(now)
         elif old is not None and old.shape != mask.shape:
             old = None
-        fade = self._display.fade_ms > 0 and not self._disposed and old is not None
+        fade = fading_on and old is not None
         for key in dirty:
             # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung (M2)
             self._clear_fade(key)
             overlay = self._render_tile(key, mask, snapshot.grid, scale, old if fade else None)
             if overlay is not None:
-                self._start_fade(key, overlay)
+                self._start_fade(key, overlay, now)
         if dirty or self._rendered_mask is None:
             self._rendered_mask = mask.copy()
             self._rendered_grid = snapshot.grid
@@ -444,13 +473,22 @@ class PlayerRenderer:
     def fading(self) -> bool:
         return bool(self._fades)
 
-    def _start_fade(self, key: tuple[int, int], pixmap: QPixmap) -> None:
+    def _start_fade(self, key: tuple[int, int], pixmap: QPixmap, now: float) -> None:
         item = PlayerFadeItem(self._tiles[key], pixmap)
-        self._fades[key] = (item, self.clock(), self._display.fade_ms / 1000)
+        self._add_fade(key, item, now)
+
+    def _start_cover_fade(self, now: float) -> None:
+        self._clear_fade(COVER_FADE)
+        item = CoverFadeItem(QRectF(0, 0, self._width, self._height), self._display.fog_rgb)
+        self.scene.addItem(item)
+        self._add_fade(COVER_FADE, item, now)
+
+    def _add_fade(self, key, item, now: float) -> None:
+        self._fades[key] = (item, now, self._display.fade_ms / 1000)
         if not self._fade_timer.isActive():
             self._fade_timer.start()
 
-    def _clear_fade(self, key: tuple[int, int]) -> None:
+    def _clear_fade(self, key) -> None:
         entry = self._fades.pop(key, None)
         if entry is not None:
             item = entry[0]

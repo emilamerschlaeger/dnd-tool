@@ -95,6 +95,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-084 | 2026-11-23 | Nach Prüfung Plan 25c: Abnahme 200 ms vom Ablegen bis zum Bild und Teilgrenzen bei 1000 Wandstücken (wie E-074), 1500 nur berichtet. Gemessen auf dem echten Weg (Uhr vor dem letzten Verschieben, Überblendung an, Fenster gezeigt, nach dem Neuzeichnen). Überblendungsbild aus dem Grundbild und den alten Stufen, nie aus dem alten Kachelbild. Abgeräumt wird bei zugedeckt und nur in Kacheln mit geänderten Stufen oder Anzeige. Nach zugedeckt blendet die Karte aus der Fog-Farbe ein. Dauer `fade_ms` im Profil: 0 aus oder 100 bis 1000 in 50er-Schritten, nicht im Kachelstand | Prüfung des Plans 25c in frischer Sitzung (H1 bis H3, M1 bis M8), Entscheidung Emil im Chat | gültig, präzisiert E-074 und E-083 |
 | E-085 | 2026-11-23 | Optimierung (Vorschlag): Ein- und Ausblenden der Sicht breitet sich von der Spielerfigur radial aus, statt auf der ganzen Sicht gleichzeitig zu wirken | Praxischeck 25c, Wunsch Emil im Chat, als Optimierung notiert. Nicht gebaut | Vorschlag |
 | E-086 | 2026-11-23 | Nachtrag 25c: Auch Punkte von sichtbar zu erkundet blenden über, mit derselben Dauer (`fade_ms`). Das alte Bild ist die Karte wie eben gesehen, Tokens verschwinden sofort. Zu unbekannt (Pinsel, Rückgängig, Sperre) bleibt sofort | Praxischeck 25c, Wunsch Emil. Bis zu 400 ms bleibt ein nicht mehr gesehener Bereich hell, die Spieler haben ihn einen Augenblick vorher gesehen. Entscheidung Emil im Chat | gültig, präzisiert E-065, E-083 und E-084 |
+| E-087 | 2026-11-23 | Nacharbeiten 25c: Nach zugedeckt blendet eine einzige Fläche in der Fog-Farbe (zwischen Karte und Tokens) aus, statt eines Bilds pro Kachel. Eine Startzeit pro Abgleich. Bildzwischenspeicher von Qt (QPixmapCache) auf 128 MB, gesetzt vom Spielerfenster. NaN und Unendlich im Anzeige-Profil ungültig. Dialog zeigt nur wirksame Werte der Überblendung | Prüfung 25c nach dem Bau in frischer Sitzung (M1, M2, N1 bis N9). Messung: bei 1920 x 1080 und 20 Feldern 13 ms je Bild der Überblendung mit Spitzen bis 75 ms bei 10 MB, ab 128 MB etwa 1,5 ms. Entscheidung Emil im Chat | gültig, präzisiert E-083 und E-084 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -224,3 +225,5 @@ Umgesetzt (Claude, 2026-11-23): E-084 (Abnahme und Überblendung nach Prüfung 2
 Umgesetzt (Claude, 2026-11-23): E-085 (radiale Überblendung, Vorschlag) neu.
 
 Umgesetzt (Claude, 2026-11-23): E-086 (Überblendung auch zu erkundet) neu.
+
+Umgesetzt (Claude, 2026-11-23): E-087 (Nacharbeiten 25c) neu.

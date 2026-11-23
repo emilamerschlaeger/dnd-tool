@@ -9,6 +9,7 @@ Farben sind feste Schlüssel mit festen RGB-Werten, immer voll deckend (P4).
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, fields, replace
 from typing import Any
 
@@ -43,7 +44,7 @@ def _clamp(value: float, bounds: tuple[float, float]) -> float:
     return min(max(value, bounds[0]), bounds[1])
 
 
-def _clamp_fade(value: float) -> int:
+def clamp_fade_ms(value: float) -> int:
     """Auf 50er-Schritte runden. Unter 50 heißt aus (0), sonst 100 bis 1000 ms (M6 zu 25c)."""
     stepped = int(round(value / FADE_MS_STEP)) * FADE_MS_STEP
     if stepped <= 0:
@@ -79,7 +80,7 @@ class DisplaySettings:
             token_scale=int(_clamp(int(self.token_scale), TOKEN_SCALE_RANGE)),
             default_cells=cells,
             explored_dim=int(_clamp(int(self.explored_dim), EXPLORED_DIM_RANGE)),
-            fade_ms=_clamp_fade(self.fade_ms),
+            fade_ms=clamp_fade_ms(self.fade_ms),
         )
 
     @property
@@ -114,7 +115,12 @@ class DisplaySettings:
             elif isinstance(expected, str):
                 ok = isinstance(value, str)
             else:
-                ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+                # NaN und Unendlich gelten als ungültig (Prüfbefund N4 nach 25c)
+                ok = (
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and math.isfinite(value)
+                )
             if not ok:
                 problems.append(f"{f.name} ungültig")
                 continue

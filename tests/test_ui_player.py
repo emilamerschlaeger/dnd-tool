@@ -19,6 +19,7 @@ from dnd_tool.ui_common.camera_view import CameraView  # noqa: E402
 from dnd_tool.ui_player.renderer import (  # noqa: E402
     TILE_OVERLAP,
     TILE_SIZE,
+    CoverFadeItem,
     FogItem,
     PlayerFadeItem,
     PlayerRenderer,
@@ -130,10 +131,12 @@ def test_hidden_token_moved_then_shown(renderer, scene):
 
 def test_inventory_of_player_scene(renderer, scene):
     """Bestandsliste (H3): nur Karte, Tokens, Fog, Grid. Keine Texte, Tooltips, Item-Daten."""
-    scene.reveal_all()
+    scene.reveal_all()  # aus "zugedeckt": Fog-Fläche blendet aus
+    scene.cover_circle(100, 100, 30)
+    scene.reveal_circle(100, 100, 30)  # heller: Überblendungsbild an der Kachel
     scene.set_visibility("blue", True)
     # F8: Zuschnitt-Ebene, zeichnet nichts, trägt keine Daten. 25c (M8): Überblendung,
-    # nur Bildpunkte der alten Stufe, ohne Text und Tooltip
+    # nur Bildpunkte der alten Stufe bzw. Fog-Farbe, ohne Text und Tooltip
     allowed = (
         PlayerTileItem,
         PlayerTokenItem,
@@ -141,8 +144,10 @@ def test_inventory_of_player_scene(renderer, scene):
         FogItem,
         TokenClipLayer,
         PlayerFadeItem,
+        CoverFadeItem,
     )
-    assert renderer.fading  # aus "zugedeckt" blendet die Karte ein: Element ist dabei
+    kinds = {type(item) for item in renderer.scene.items()}
+    assert {PlayerFadeItem, CoverFadeItem} <= kinds  # beide Arten sind dabei
     for item in renderer.scene.items():
         assert type(item) in allowed, type(item)
         assert item.toolTip() == ""
@@ -430,8 +435,9 @@ def test_original_map_never_in_player_scene(magenta_case):
     from PySide6.QtWidgets import QGraphicsPixmapItem
 
     s, r = magenta_case
-    s.reveal_circle(300, 300, 80)
-    assert r.fading  # Überblendung läuft und wird mitgeprüft (25c)
+    s.reveal_circle(300, 300, 60)
+    s.reveal_circle(300, 300, 80)  # heller: Überblendungsbilder laufen und werden geprüft
+    assert any(isinstance(i, PlayerFadeItem) for i in r.scene.items())
     for item in r.scene.items():
         if isinstance(item, QGraphicsPixmapItem):
             assert type(item) in (PlayerTileItem, PlayerFadeItem)

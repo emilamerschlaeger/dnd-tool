@@ -31,6 +31,7 @@ from dnd_tool.ui_player.display import PlayerDisplay  # noqa: E402
 from dnd_tool.ui_player.renderer import (  # noqa: E402
     TILE_OVERLAP,
     TILE_SIZE,
+    CoverFadeItem,
     PlayerFadeItem,
     PlayerRenderer,
     mix_explored,
@@ -110,7 +111,7 @@ def final_image(pixmap, levels, dim=50) -> np.ndarray:
 
 
 def fade_items(r: PlayerRenderer) -> list:
-    return [i for i in r.scene.items() if isinstance(i, PlayerFadeItem)]
+    return [i for i in r.scene.items() if isinstance(i, (PlayerFadeItem, CoverFadeItem))]
 
 
 def random_levels(rng, blobs=False) -> np.ndarray:
@@ -167,16 +168,19 @@ def old_dirty_tiles(old, mask, scale):
     return sorted(dirty)
 
 
-def test_dirty_tiles_equal_old_loop(qapp):
+@pytest.mark.parametrize("scale", [2, 4, 8])
+def test_dirty_tiles_equal_old_loop(qapp, scale):
+    """Auch mit anderem Maßstab als MASK_SCALE (Prüfbefund N8 nach 25c)."""
     r = make_renderer(noise_pixmap())
     rng = np.random.default_rng(5)
-    step = TILE_SIZE // S
-    base = rng.integers(0, 3, (MH, MW)).astype(np.uint8)
+    step = TILE_SIZE // scale
+    mh, mw = math.ceil(H / scale), math.ceil(W / scale)
+    base = rng.integers(0, 3, (mh, mw)).astype(np.uint8)
     cases = []
     for _ in range(30):
         new = base.copy()
         for _ in range(int(rng.integers(1, 6))):
-            y, x = int(rng.integers(0, MH)), int(rng.integers(0, MW))
+            y, x = int(rng.integers(0, mh)), int(rng.integers(0, mw))
             new[y, x] = (new[y, x] + 1) % 3
         cases.append(new)
     # Streifen an den Kachelgrenzen, Ecke, letzte Teilkachel
@@ -185,7 +189,7 @@ def test_dirty_tiles_equal_old_loop(qapp):
         (step, 0),
         (step, step),
         (step + 1, step),
-        (MH - 1, MW - 1),
+        (mh - 1, mw - 1),
         (5, 2 * step),
     ]:
         new = base.copy()
@@ -195,7 +199,7 @@ def test_dirty_tiles_equal_old_loop(qapp):
         r._rendered_mask = base
         r._rendered_grid = None
         r._rendered_state = r.display.tile_state
-        assert r._dirty_tiles(new, None, S) == old_dirty_tiles(base, new, S)
+        assert r._dirty_tiles(new, None, scale) == old_dirty_tiles(base, new, scale)
 
 
 # --- Überblendung pro Punkt: Differenztest (H3, Leck) ---
@@ -354,11 +358,197 @@ def test_after_covered_fade_in_from_fog(qapp):
     r.apply(snap(levels))
     r.finish_fades()
     r.apply(snap(levels, all_covered=True))  # Sperre
+    clock = r.clock
     r.apply(snap(levels))  # Szene zeigen
+    # Eine Fog-Fläche statt eines Bilds pro Kachel (Prüfbefund N9 nach 25c)
+    kinds = [type(i) for i in fade_items(r)]
+    assert kinds == [CoverFadeItem]
     image = render(r)
     assert (image & 0xFFFFFF == opaque_argb(FOG) & 0xFFFFFF).all()  # erst ganz Fog-Farbe
+    clock.now = 0.2
+    r._tick_fades()
+    half = render(r)
+    final = final_image(pm, levels)
+    fog = opaque_argb(FOG)
+    for shift in (0, 8, 16):
+        a = (half >> shift) & 0xFF
+        lo = np.minimum((final >> shift) & 0xFF, (fog >> shift) & 0xFF)
+        hi = np.maximum((final >> shift) & 0xFF, (fog >> shift) & 0xFF)
+        assert ((a + 1 >= lo) & (a <= hi + 1)).all()
     r.finish_fades()
-    assert (render(r) == final_image(pm, levels)).all()
+    assert (render(r) == final).all()
+
+
+def test_cover_fade_below_tokens_and_cleared_by_display(qapp):
+    pm = noise_pixmap()
+    levels = np.full((MH, MW), 2, np.uint8)
+    r = make_renderer(pm)
+    monster = PlayerToken("orc", 400, 300, "#00ff00", 60)
+    r.apply(snap(levels, tokens=(monster,)))  # aus "zugedeckt"
+    assert r.fading
+    assert render(r)[300, 400] & 0xFFFFFF == 0x00FF00  # Token über der Fog-Fläche
+    r.set_display(replace(r.display, fade_ms=800))  # nur Dauer: bleibt
+    assert r.fading
+    r.set_display(replace(r.display, fog_rgb=FOG_COLORS["dunkelgrau"]))  # Farbe: weg
+    assert not r.fading and not fade_items(r)
+
+
+def test_one_start_time_per_apply(qapp):
+    """Prüfbefund N1 nach 25c: alle Kacheln eines Abgleichs starten gleichzeitig."""
+    ticks = iter(range(1000))
+    r = make_renderer(noise_pixmap())
+    r.clock = lambda: float(next(ticks))  # jede Abfrage eine neue Zeit
+    r.apply(snap(np.zeros((MH, MW), np.uint8)))
+    r.finish_fades()
+    r.apply(snap(np.full((MH, MW), 2, np.uint8)))
+    starts = {start for _, start, _ in r._fades.values()}
+    assert len(r._fades) == 6 and len(starts) == 1
+
+
+def test_overlap_strip_shows_old_until_fade_ends(qapp):
+    """Prüfbefund N5 nach 25c: Im Überlappungsstreifen (Kartenpixel 512 bis 515) liegt
+    die Nachbarkachel über der Überblendung der linken Kachel. Beide haben eine eigene
+    Überblendung, das Ergebnis ist dasselbe."""
+    pm = noise_pixmap()
+    old = np.zeros((MH, MW), np.uint8)
+    new = old.copy()
+    new[:, 127:129] = 2  # Kartenpixel 508 bis 515: über die Grenze bei 512
+    clock = Clock()
+    r = make_renderer(pm, clock=clock)
+    r.apply(snap(old))
+    r.finish_fades()
+    r.apply(snap(new))
+    assert {(0, 0), (1, 0)} <= set(r._fades)
+    ref_old, ref_new = final_image(pm, old), final_image(pm, new)
+    strip = np.s_[:, 508:516]
+    assert (render(r)[strip] == ref_old[strip]).all()
+    clock.now = 0.4
+    r._tick_fades()
+    assert (render(r)[strip] == ref_new[strip]).all()
+
+
+# --- Zudecken während laufender Überblendung (Prüfbefund M1 nach 25c) ---
+
+
+def magenta_case(clock):
+    pm = QPixmap(W, H)
+    pm.fill(QColor("#ff00ff"))
+    r = make_renderer(pm, clock=clock)
+    seen = np.full((MH, MW), 2, np.uint8)
+    r.apply(snap(seen))
+    r.finish_fades()
+    explored = seen.copy()
+    explored[:, : MW // 2] = 1  # links: sichtbar zu erkundet, blendet mit Kartenbild
+    r.apply(snap(explored))
+    clock.now = 0.1
+    r._tick_fades()
+    covered = explored.copy()
+    yy, xx = np.mgrid[0:MH, 0:MW]
+    hole = np.hypot(xx * S + S / 2 - 300, yy * S + S / 2 - 350) <= 120
+    covered[hole] = 0  # der DM deckt mitten in der Überblendung zu
+    r.apply(snap(covered))
+    return r, covered
+
+
+def magenta_hits(image: np.ndarray) -> np.ndarray:
+    red, green, blue = (image >> 16) & 0xFF, (image >> 8) & 0xFF, image & 0xFF
+    return (red > 40) & (blue > 40) & (green < red) & (green < blue)
+
+
+def render_zoom(r: PlayerRenderer, zoom: float) -> np.ndarray:
+    """Wie im Fenster: geglättet, verkleinert oder vergrößert."""
+    image = QImage(int(W * zoom), int(H * zoom), QImage.Format.Format_RGB32)
+    image.fill(QColor("black"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r.scene.render(painter, QRectF(image.rect()), QRectF(0, 0, W, H))
+    painter.end()
+    return (
+        np.frombuffer(image.constBits(), dtype=np.uint32)
+        .reshape(image.height(), image.bytesPerLine() // 4)[:, : image.width()]
+        .copy()
+    )
+
+
+@pytest.mark.parametrize("zoom", [0.13, 0.5, 1.0, 1.7, 3.0])
+@pytest.mark.parametrize("now", [0.1, 0.25])
+def test_cover_during_fade_shows_no_map_at_any_zoom(qapp, zoom, now):
+    clock = Clock()
+    r, covered = magenta_case(clock)
+    clock.now = now
+    r._tick_fades()
+    hits = magenta_hits(render_zoom(r, zoom))
+    ys, xs = np.nonzero(hits)
+    dist = np.hypot(xs / zoom - 300, ys / zoom - 350)
+    assert (dist > 120 - S - 4 - 2 / zoom - 2).all()  # im Loch nur Fog, bis auf den Saum
+    assert hits.any()  # der Rest zeigt die Karte noch (sonst prüft der Test nichts)
+
+
+def test_cover_during_fade_pixel_exact(qapp):
+    clock = Clock()
+    r, covered = magenta_case(clock)
+    image = render(r)
+    hole = pixel_levels(covered) == 0
+    assert (image[hole] & 0xFFFFFF == opaque_argb(FOG) & 0xFFFFFF).all()
+
+
+def test_cover_during_fade_in_real_window(qapp):
+    """Mit echtem Spielerfenster: Zwischenspeicher der Kacheln und Glättung."""
+    from dnd_tool.ui_player.window import PlayerWindow
+
+    clock = Clock()
+    pm = QPixmap(W, H)
+    pm.fill(QColor("#ff00ff"))
+    r = make_renderer(pm, clock=clock)
+    window = PlayerWindow(r)
+    try:
+        window.resize(W // 2, H // 2)
+        window.show()
+        window.show_region(0, 0, W, H)
+        seen = np.full((MH, MW), 2, np.uint8)
+        r.apply(snap(seen))
+        r.finish_fades()
+        QApplication.processEvents()
+        explored = seen.copy()
+        explored[:, : MW // 2] = 1
+        r.apply(snap(explored))
+        before = grab(window)
+        assert magenta_hits(before[:, : W // 4 - 10]).any()  # links noch Kartenbild
+        covered = explored.copy()
+        covered[:, : MW // 2] = 0  # ganze linke Hälfte zugedeckt
+        r.apply(snap(covered))
+        for now in (0.0, 0.2):
+            clock.now = now
+            r._tick_fades()
+            image = grab(window)
+            assert not magenta_hits(image[:, : W // 4 - 4]).any()
+    finally:
+        window.close()
+
+
+def test_player_window_raises_pixmap_cache(qapp):
+    """Prüfbefund M2 nach 25c: Bei 1920 x 1080 und Standard-Zoom reichten 10 MB nicht."""
+    from PySide6.QtGui import QPixmapCache
+
+    from dnd_tool.ui_player.window import PIXMAP_CACHE_KB, PlayerWindow
+
+    window = PlayerWindow(make_renderer(noise_pixmap()))
+    try:
+        assert PIXMAP_CACHE_KB >= 128 * 1024
+        assert QPixmapCache.cacheLimit() >= PIXMAP_CACHE_KB
+    finally:
+        window.close()
+
+
+def grab(window) -> np.ndarray:
+    QApplication.processEvents()
+    image = window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+    return (
+        np.frombuffer(image.constBits(), dtype=np.uint32)
+        .reshape(image.height(), image.bytesPerLine() // 4)[:, : image.width()]
+        .copy()
+    )
 
 
 def test_same_levels_keep_fade_changed_tile_rebuilds(qapp):
@@ -491,6 +681,18 @@ def test_profile_fade_value():
     assert settings.fade_ms == 400 and "fade_ms ungültig" in problems
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("field", ["fade_ms", "explored_dim", "brightness", "grid_width"])
+def test_profile_rejects_non_finite(field, bad):
+    """Prüfbefund N4 nach 25c: NaN und Unendlich (JSON erlaubt sie in Python) gelten als
+    ungültig und ergeben den Standard, statt beim Laden abzubrechen."""
+    data = DisplaySettings().to_dict()
+    data[field] = bad
+    settings, problems = DisplaySettings.from_dict(data)
+    assert getattr(settings, field) == getattr(DisplaySettings(), field)
+    assert f"{field} ungültig" in problems
+
+
 def test_dialog_round_trip(qapp):
     profiles = DisplayProfiles().with_profile("Monitor", DisplaySettings(fade_ms=0))
     dialog = DisplayDialog(None, profiles, lambda p: None)
@@ -498,6 +700,24 @@ def test_dialog_round_trip(qapp):
     dialog.fade_ms.setValue(250)
     assert dialog.read().fade_ms == 250
     assert dialog.profiles.current.fade_ms == 250
+
+
+def test_dialog_shows_effective_value(qapp):
+    """Prüfbefund N3 nach 25c: Der Dialog zeigt nie einen Wert, der anders wirkt."""
+    dialog = DisplayDialog(None, DisplayProfiles(), lambda p: None)
+    spin = dialog.fade_ms
+    spin.setValue(0)
+    spin.stepBy(1)
+    assert spin.value() == 100  # aus, Pfeil hoch: 100
+    spin.stepBy(1)
+    assert spin.value() == 150
+    spin.setValue(100)
+    spin.stepBy(-1)
+    assert spin.value() == 0 and spin.text() == "aus"
+    for typed, shown in [(70, 100), (30, 100), (20, 0), (333, 350), (1000, 1000)]:
+        spin.setValue(typed)
+        assert spin.value() == shown, typed
+        assert dialog.read().fade_ms == shown
 
 
 def test_app_passes_fade_without_rerender(qapp, tmp_path):
