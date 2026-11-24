@@ -431,3 +431,10 @@ Anlass: Einheit 27b, Entscheidungen Emil im Chat.
 - Akzeptanz: Nach Vergessen und "Szene zeigen" sehen die Spieler nur die letzte Sicht hell und keine Tokens im vergessenen Bereich. Sieht keine Figur etwas, ist alles zugedeckt.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-24)
+
+## Nachtrag (Claude, 2026-11-24): Glatte Schnittkanten an Tokens (E-079, E-089)
+Anlass: Einheit 27c, Entscheidungen Emil im Chat.
+- F8 (Änderung): Tokens außer Spielerfiguren werden am Rand des Gesehenen mit glatter Kante abgeschnitten statt in 4-px-Stufen. Die Kante liegt immer mindestens etwa einen halben Block innerhalb des Gesehenen: Ein Token zeigt am Rand eher etwas zu wenig als zu viel. Ein gesehener Fleck von nur einem Block zeigt kein Token.
+- Akzeptanz: Kein Pixel eines Tokens liegt außerhalb der Stufe 2. Ein Monster mitten im Gesehenen ist ganz zu sehen. Spielerfiguren sind nie zugeschnitten (E-080).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-24)

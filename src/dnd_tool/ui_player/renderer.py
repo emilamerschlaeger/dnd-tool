@@ -24,7 +24,7 @@ import time
 from functools import lru_cache
 
 import numpy as np
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QBitmap,
     QBrush,
@@ -34,6 +34,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QPolygonF,
     QRegion,
     QTransform,
 )
@@ -214,8 +215,8 @@ class TokenClipLayer(QGraphicsItem):
         pass
 
 
-def seen_region(levels: np.ndarray, scale: int) -> QPainterPath:
-    """Bereich der Stufe 2 als Pfad in Kartenpixeln (F8)."""
+def blocky_region(levels: np.ndarray, scale: int) -> QPainterPath:
+    """Bereich der Stufe 2 als Treppe aus Maskenblöcken, in Kartenpixeln (F8, bis 27c)."""
     seen = levels == 2
     if not seen.any():
         return QPainterPath()
@@ -230,6 +231,178 @@ def seen_region(levels: np.ndarray, scale: int) -> QPainterPath:
     path = QPainterPath()
     path.addRegion(region)
     return QTransform.fromScale(scale, scale).map(path)
+
+
+# Glatte Schnittkante (E-079, Einheit 27c): erst um einen Block nach innen verkleinern
+# (alle 8 Nachbarn, sonst berührt ein behaltener Block das Ungesehene an einer Ecke),
+# dann Ecken mit fester Schnittweite abschneiden. Jede Abweichung von der verkleinerten
+# Treppe bleibt unter einem Block, die Kante liegt damit immer im Gesehenen.
+CLIP_CUTS = (0.5, 0.25)  # Schnittweite je Durchgang in Blöcken (Abweichung zusammen < 1)
+
+
+def erode_blocks(seen: np.ndarray) -> np.ndarray:
+    """Nur Blöcke, deren 8 Nachbarn ebenfalls gesehen sind. Außerhalb der Karte zählt
+    als ungesehen."""
+    h, w = seen.shape
+    padded = np.zeros((h + 2, w + 2), dtype=bool)
+    padded[1:-1, 1:-1] = seen
+    out = seen.copy()
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            out &= padded[dy : dy + h, dx : dx + w]
+    return out
+
+
+def outline_loops(inside: np.ndarray) -> list[np.ndarray]:
+    """Umrisse als geschlossene Linienzüge auf dem Blockraster (Ecken in Blockkoordinaten,
+    x nach rechts, y nach unten), nur an Richtungswechseln. Das Innere liegt rechts der
+    Laufrichtung. Löcher sind eigene Linienzüge."""
+    h, w = inside.shape
+    padded = np.zeros((h + 2, w + 2), dtype=bool)
+    padded[1:-1, 1:-1] = inside
+    core = padded[1:-1, 1:-1]
+    # Randkanten je Richtung: (Startecke x, y), Richtung 0 rechts, 1 runter, 2 links, 3 hoch
+    starts, dirs = [], []
+    rows, cols = np.nonzero(core & ~padded[:-2, 1:-1])  # oben offen: nach rechts
+    starts.append(np.stack([cols, rows], 1))
+    dirs.append(np.zeros(len(rows), dtype=np.int8))
+    rows, cols = np.nonzero(core & ~padded[1:-1, 2:])  # rechts offen: nach unten
+    starts.append(np.stack([cols + 1, rows], 1))
+    dirs.append(np.ones(len(rows), dtype=np.int8))
+    rows, cols = np.nonzero(core & ~padded[2:, 1:-1])  # unten offen: nach links
+    starts.append(np.stack([cols + 1, rows + 1], 1))
+    dirs.append(np.full(len(rows), 2, dtype=np.int8))
+    rows, cols = np.nonzero(core & ~padded[1:-1, :-2])  # links offen: nach oben
+    starts.append(np.stack([cols, rows + 1], 1))
+    dirs.append(np.full(len(rows), 3, dtype=np.int8))
+    start = np.concatenate(starts)
+    direction = np.concatenate(dirs)
+    if len(start) == 0:
+        return []
+    step = np.array([(1, 0), (0, 1), (-1, 0), (0, -1)])
+    width = w + 2
+    keys = (start[:, 1] * width + start[:, 0]).tolist()
+    outgoing: dict[int, list[int]] = {}
+    for index, key in enumerate(keys):
+        outgoing.setdefault(key, []).append(index)
+    used = np.zeros(len(start), dtype=bool)
+    dir_list = direction.tolist()
+    loops = []
+    for first in range(len(start)):
+        if used[first]:
+            continue
+        points = []
+        index = first
+        while not used[index]:
+            used[index] = True
+            d = dir_list[index]
+            x, y = start[index]
+            nx, ny = x + step[d][0], y + step[d][1]
+            options = [i for i in outgoing[ny * width + nx] if not used[i]]
+            if not options:
+                # Zurück am Start: die Startecke nur, wenn sich dort die Richtung ändert
+                if dir_list[first] != d:
+                    points.append((nx, ny))
+                break
+            if len(options) > 1:
+                # Berührung über eine Ecke: rechts abbiegen, getrennte Umrisse (Inneres rechts)
+                options.sort(key=lambda i, d=d: (dir_list[i] - d) % 4 != 1)
+            nxt = options[0]
+            if dir_list[nxt] != d:
+                points.append((nx, ny))  # Ecke nur bei Richtungswechsel
+            index = nxt
+        if len(points) >= 3:
+            loops.append(np.array(points, dtype=np.float64))
+    return loops
+
+
+def cut_corners(loop: np.ndarray, cut: float) -> np.ndarray:
+    """Jede Ecke durch zwei Punkte im Abstand ``cut`` (höchstens halbe Kantenlänge)
+    ersetzen. Die neue Kante weicht höchstens ``cut`` von der alten Ecke ab."""
+    nxt = np.roll(loop, -1, axis=0)
+    edge = nxt - loop
+    length = np.hypot(edge[:, 0], edge[:, 1])[:, None]
+    unit = edge / np.maximum(length, 1e-12)
+    dist = np.minimum(cut, length / 2)
+    after_start = loop + unit * dist  # Punkt nach dem Anfang jeder Kante
+    before_end = nxt - unit * dist  # Punkt vor dem Ende jeder Kante
+    out = np.empty((2 * len(loop), 2))
+    out[0::2] = after_start
+    out[1::2] = before_end
+    return out
+
+
+def token_box(x: float, y: float, diameter: float) -> tuple[float, float, float, float]:
+    """Fläche, auf die ein Token zeichnen kann (Kreis samt Rand), in Kartenpixeln."""
+    half = diameter / 2 + diameter * 0.03 + 1  # Rand ist 3 % breit, zur Hälfte außen
+    return (x - half, y - half, x + half, y + half)
+
+
+def seen_region(
+    levels: np.ndarray,
+    scale: int,
+    boxes: tuple[tuple[float, float, float, float], ...] | None = None,
+) -> QPainterPath:
+    """Bereich der Stufe 2 als Pfad in Kartenpixeln mit glatter Kante, ganz innerhalb der
+    Treppe (F8, E-079, Einheit 27c). Mit ``boxes`` nur in diesen Fenstern (Token-Flächen),
+    außerhalb leer. Jedes Fenster bekommt zwei Blöcke Rand, damit das Verkleinern an der
+    Fenstergrenze die Token-Fläche nicht berührt."""
+    seen = levels == 2
+    h, w = seen.shape
+    if boxes is None:
+        parts = [((0, 0, w, h), [(0, 0, w, h)])]
+    else:
+        rects = []
+        for x0, y0, x1, y1 in boxes:
+            c0, r0 = max(int(x0 // scale) - 2, 0), max(int(y0 // scale) - 2, 0)
+            c1, r1 = min(int(x1 // scale) + 3, w), min(int(y1 // scale) + 3, h)
+            if c0 < c1 and r0 < r1:
+                rects.append((c0, r0, c1, r1))
+        parts = _window_groups(rects)
+    path = QPainterPath()
+    path.setFillRule(Qt.FillRule.OddEvenFill)
+    for (c0, r0, c1, r1), members in parts:
+        # Nur der Ausschnitt einer Gruppe sich berührender Fenster: Gruppen haben keine
+        # gemeinsamen Blöcke, ihre Umrisse überlagern sich nie (Zeit, 27c)
+        window = np.zeros((r1 - r0, c1 - c0), dtype=bool)
+        for a0, b0, a1, b1 in members:
+            window[b0 - r0 : b1 - r0, a0 - c0 : a1 - c0] = True
+        inside = erode_blocks(seen[r0:r1, c0:c1] & window)
+        if not inside.any():
+            continue
+        for loop in outline_loops(inside):
+            for cut in CLIP_CUTS:
+                loop = cut_corners(loop, cut)
+            loop = (loop + (c0, r0)) * scale  # Blockkoordinaten in Kartenpixel
+            path.addPolygon(QPolygonF([QPointF(x, y) for x, y in loop.tolist()]))
+            path.closeSubpath()
+    return path
+
+
+def _window_groups(rects: list[tuple[int, int, int, int]]) -> list[tuple[tuple, list]]:
+    """Fenster, die sich überlappen oder berühren, zu Gruppen mit gemeinsamem Ausschnitt."""
+    groups: list[tuple[list[int], list]] = []
+    for rect in rects:
+        box = list(rect)
+        members = [rect]
+        merged = True
+        while merged:
+            merged = False
+            for group in groups:
+                gb = group[0]
+                if box[0] <= gb[2] and gb[0] <= box[2] and box[1] <= gb[3] and gb[1] <= box[3]:
+                    groups.remove(group)
+                    box = [
+                        min(box[0], gb[0]),
+                        min(box[1], gb[1]),
+                        max(box[2], gb[2]),
+                        max(box[3], gb[3]),
+                    ]
+                    members += group[1]
+                    merged = True
+                    break
+        groups.append((box, members))
+    return [(tuple(box), members) for box, members in groups]
 
 
 class FogItem(QGraphicsRectItem):
@@ -322,7 +495,7 @@ class PlayerRenderer:
         # F8: Tokens außer Spielerfiguren nur im aktuell gesehenen Bereich
         self.clip_layer = TokenClipLayer()
         self.scene.addItem(self.clip_layer)
-        self._clip_levels: bytes | None = None
+        self._clip_key: tuple | None = None  # (Stufen, Token-Flächen) des Zuschnitts
         self.images = TokenImageCache()  # nur Bilder aus Snapshots (E-048)
         # Stand, mit dem die Kacheln zuletzt berechnet wurden (nicht nur die Version, M2)
         self._rendered_mask: np.ndarray | None = None
@@ -523,19 +696,25 @@ class PlayerRenderer:
         self._clear_fades()
 
     def _update_clip(self, snapshot: PlayerSnapshot) -> None:
-        """Zuschnitt der Token-Ebene auf Stufe 2, nur neu bei geänderten Stufen (F8).
-        Ohne Stufen: leerer Bereich, nichts zu sehen. Ganz zugedeckt heißt alle Stufen 0,
-        also ebenfalls leer."""
+        """Zuschnitt der Token-Ebene auf Stufe 2 (F8) mit glatter Kante (27c), nur neu bei
+        geänderten Stufen oder Token-Flächen. Gerechnet nur in Fenstern um die Tokens,
+        außerhalb bleibt der Bereich leer, dort liegt nichts in der Ebene (Zeit, 27c).
+        Ohne Stufen: leerer Bereich. Ganz zugedeckt heißt alle Stufen 0, also leer."""
         fog = snapshot.fog
         levels = fog.levels
-        if levels == self._clip_levels:
+        scale = self._display.token_scale / 100
+        boxes = tuple(
+            token_box(t.x, t.y, t.diameter * scale) for t in snapshot.tokens if not t.player
+        )
+        key = (levels, boxes)
+        if key == self._clip_key:
             return
-        self._clip_levels = levels
-        if not levels or len(levels) != fog.mask_width * fog.mask_height:
+        self._clip_key = key
+        if not levels or not boxes or len(levels) != fog.mask_width * fog.mask_height:
             self.clip_layer.set_region(QPainterPath())
             return
         array = np.frombuffer(levels, dtype=np.uint8).reshape(fog.mask_height, fog.mask_width)
-        self.clip_layer.set_region(seen_region(array, fog.mask_scale))
+        self.clip_layer.set_region(seen_region(array, fog.mask_scale, boxes))
 
     def _dirty_tiles(
         self, mask: np.ndarray, grid: PlayerGrid | None, scale: int

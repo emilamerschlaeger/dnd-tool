@@ -1849,3 +1849,37 @@ Feature: Nachtrag zu F3 in Features und Integrationen (Haken Emil).
 ## Aktueller Stand (2026-11-24, Einheit 27b: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-24): Praxischeck 27b Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Nächster Schritt: Plan 27c (E-079 glatte Schnittkanten an Tokens, Glättung nur nach innen)
+
+
+## Aktueller Stand (2026-11-24, Plan Einheit 27c: glatte Schnittkanten an Tokens, E-079)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: F8, E-079, E-080, E-081, E-089 (Glättung nur nach innen), Prüfung nach dem Bau.
+
+Lage [Sicher]: Die Zuschnitt-Ebene der Tokens (F8) nimmt den Bereich der Stufe 2 als Treppe aus 4-px-Blöcken (`seen_region` in `ui_player/renderer.py`). Am Fog-Rand sind Monster deshalb stufig abgeschnitten. Spielerfiguren sind nicht betroffen (nie zugeschnitten, E-080).
+
+Ziel: Glatte Schnittkante, die nie über den gesehenen Bereich hinausragt. Ein Token zeigt am Rand eher etwas zu wenig als zu viel.
+
+Vorgehen (nur `ui_player/renderer.py`, nur die Zuschnitt-Ebene, Karte und Überblendung unverändert):
+1. Gesehenen Bereich um einen Block (4 Kartenpixel) nach innen verkleinern (numpy, 4er-Nachbarschaft)
+2. Umrisse dieses Bereichs als geschlossene Linienzüge auf dem Blockraster bestimmen (Randkanten verketten, Löcher eingeschlossen)
+3. Ecken abschneiden mit fester Schnittweite (höchstens ein halber Block je Ecke, zwei Durchgänge). Jede abgeschnittene Ecke weicht höchstens etwa 1,5 Kartenpixel von der Treppe ab, nach außen wie nach innen
+4. Weil die Abweichung kleiner ist als die Verkleinerung aus Schritt 1, liegt die glatte Kante immer im gesehenen Bereich [Sicher, wird im Test nachgerechnet]
+
+Tests: Differenztest aus F8 (jedes abweichende Pixel liegt im Gesehenen) läuft unverändert weiter. Neu: glatter Bereich liegt bei Zufallsmasken vollständig im Treppenbereich (pixelgenau bei 4-facher Auflösung gerastert), Löcher und Inseln, einzelner Block (verschwindet nach dem Verkleinern), Kartenrand. Ein Monster in der Mitte eines großen gesehenen Bereichs ist unverändert ganz zu sehen. Bewusst geändert: `test_seen_region_matches_levels` (Bereich ist jetzt eine Teilmenge der Stufe 2, nicht mehr gleich). Zeit: Zuschnitt bei 4800 x 4000 mit 300 Flecken höchstens 15 ms (heute 2 ms). Sabotage-Gegenprobe.
+
+Größtes Risiko: Ein Fehler im Umriss (Löcher, Richtung der Linienzüge, Inseln) lässt den Zuschnitt außerhalb des Gesehenen etwas zeigen. Gegenmaßnahmen: Verkleinerung vor dem Glätten, Teilmengen-Test mit Zufallsmasken, Differenztest, Prüfung nach dem Bau.
+Zweites Risiko: Rechenzeit bei vielen kleinen Flecken (Pinsel). Gegenmaßnahme: Messung, Linienzüge in numpy.
+Alternative: Schnittkante bei voller Pixelauflösung über weichgezeichnete Maske. Schärfer als 4 px, aber immer noch stufig und deutlich teurer (Bereich mit 16-mal mehr Zeilen).
+Feature: Nachtrag zu F8 in Features und Integrationen (Haken Emil).
+
+## Aktueller Stand (2026-11-24, Einheit 27c: glatte Schnittkanten an Tokens)
+- Freigabe Emil im Chat (2026-11-24): Plan 27c mit 4 px Verkleinerung. 2 px als mögliche Optimierung notieren (E-090, Vorschlag)
+- `ui_player/renderer.py`: `seen_region` verkleinert die Stufe 2 um einen Block (8 Nachbarn), bestimmt die Umrisse als Linienzüge (`outline_loops`) und schneidet Ecken mit fester Weite ab (`cut_corners`, 0,5 und 0,25 Block). Alte Treppe als `blocky_region` erhalten
+- Abweichung vom Plan (zur Freigabe): Über die ganze Karte dauerte der Zuschnitt 107 bis 111 ms (Grenze 15 ms), bei jedem Pinselschritt spürbar. Deshalb nur in Fenstern um die Tokens, die keine Spielerfiguren sind (`token_box`, zwei Blöcke Rand, sich berührende Fenster als Gruppe). Außerhalb ist der Zuschnitt leer, dort liegt nichts in der Ebene. Folge: Der Zuschnitt wird auch neu gerechnet, wenn sich ein Token bewegt oder die Token-Größe im Profil ändert. 14 Tokens: 8,5 ms
+- Beim Bau gefunden und behoben: `outline_loops` setzte beim Schließen eines Linienzugs statt der Startecke den Anfang der letzten Kante ein (schräge Kante, an einer Innenecke möglicherweise nach außen). Test `test_corners_are_smooth` fand es
+- Tests: neu `tests/test_unit27c.py` (25): Teilmenge der Stufe 2 bei Zufallsmasken (vierfache Auflösung), Löcher, Inseln, einzelner Block, Kartenrand, Eckberührung, glatte Ecke, Fenster gleich ganze Karte in der Token-Fläche, Token-Fläche umfasst das gezeichnete Token, Monster im Offenen ganz, Bewegung und Token-Größe erneuern den Zuschnitt. Bewusst geändert in `tests/test_token_clip.py`: Bereich gleich Stufe 2 wird Teilmenge (`test_seen_region_inside_levels`), Differenztest mit zusammenhängenden Flächen ergänzt (Einzelblöcke verschwinden), Zeittest mit Grenze 15 ms für 14 Token-Fenster. Gesamt 1149 grün
+- Sabotage-Gegenprobe: 7 von 9. Unerkannt: Verkleinern mit 4 statt 8 Nachbarn (nachgerechnet wahrscheinlich ebenfalls dicht, 8 ist die beweisbare Variante, in E-090 notiert) und Abbiegerichtung bei Eckberührung (beide Richtungen ergeben gültige Umrisse)
+- Wartet auf Emil: Freigabe der Abweichung, Praxischeck, Nachtrag in Features, Commit, Prüfung nach dem Bau (E-089)
+
+## Aktueller Stand (2026-11-24, Einheit 27c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-24): Abweichung freigegeben (Zuschnitt nur in Token-Fenstern, E-091), Praxischeck 27c Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Wartet auf Emil: Prüfung nach dem Bau in frischer Sitzung (E-089)

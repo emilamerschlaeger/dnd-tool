@@ -54,17 +54,19 @@ def color_at(image, x, y):
     return QColor(image.pixel(x, y)).name()
 
 
-def test_seen_region_matches_levels(qapp):
-    levels = np.zeros((10, 20), dtype=np.uint8)
-    levels[2:5, 3:9] = 2
-    levels[6:8, 10:12] = 1  # erkundet gehört nicht dazu
+def test_seen_region_inside_levels(qapp):
+    """Seit 27c (E-079) eine glatte Teilmenge der Stufe 2, einen Block nach innen versetzt
+    (bewusst geändert, vorher gleich der Stufe 2)."""
+    levels = np.zeros((12, 20), dtype=np.uint8)
+    levels[2:9, 3:15] = 2  # 7 x 12 Blöcke
+    levels[9:11, 3:15] = 1  # erkundet gehört nicht dazu
     path = seen_region(levels, 4)
-    assert path.contains(QPointF(3 * 4 + 1, 2 * 4 + 1)) and path.contains(
-        QPointF(8 * 4 + 3, 4 * 4 + 3)
-    )
-    assert not path.contains(QPointF(9 * 4 + 1, 2 * 4 + 1))  # rechts daneben
-    assert not path.contains(QPointF(10 * 4 + 1, 6 * 4 + 1))  # erkundet
-    assert not path.contains(QPointF(3 * 4 + 1, 5 * 4 + 1))  # darunter
+    assert path.contains(QPointF(9 * 4, 5.5 * 4))  # Mitte
+    assert path.contains(QPointF(4 * 4 + 1, 5 * 4))  # einen Block hinter der linken Kante
+    assert not path.contains(QPointF(3 * 4 + 1, 5 * 4))  # im Randblock: weggenommen
+    assert not path.contains(QPointF(15 * 4 + 1, 5 * 4))  # rechts daneben
+    assert not path.contains(QPointF(9 * 4, 10 * 4))  # erkundet
+    assert not path.contains(QPointF(4 * 4 + 0.5, 3 * 4 + 0.5))  # Ecke abgerundet
     assert seen_region(np.zeros((4, 4), dtype=np.uint8), 4).isEmpty()
 
 
@@ -316,6 +318,11 @@ def test_differential_monsters_only_change_seen_pixels(qapp, seed):
     changed = 0
     for step in range(3):
         levels = rng.choice([0, 1, 2], size=shape, p=[0.4, 0.3, 0.3]).astype(np.uint8)
+        # Zusammenhängende Flächen dazu: Einzelblöcke verschwinden seit 27c beim
+        # Verkleinern, ohne Flächen wäre kein Monster mehr zu sehen (bewusst ergänzt)
+        coarse = rng.choice([0, 2], size=(shape[0] // 8 + 1, shape[1] // 8 + 1))
+        blocks = np.repeat(np.repeat(coarse, 8, axis=0), 8, axis=1)[: shape[0], : shape[1]]
+        levels = np.maximum(levels, blocks).astype(np.uint8)
         full.apply(hand_snapshot(levels, players + monsters, width, height))
         bare.apply(hand_snapshot(levels, players, width, height))
         changed += assert_only_in_seen(
@@ -365,5 +372,21 @@ def test_clip_region_time_on_large_map(qapp):
     start = time.perf_counter()
     path = seen_region(levels, 4)
     elapsed = (time.perf_counter() - start) * 1000
-    print(f"Zuschnitt-Region 4800 x 4000 mit 300 Flecken: {elapsed:.0f} ms")
+    # 27c: Im Spielerfenster nur in Fenstern um die Tokens, Grenze 15 ms bei 14 Tokens
+    boxes = []
+    for _ in range(14):
+        x, y = float(rng.uniform(0, 4800)), float(rng.uniform(0, 4000))
+        half = float(rng.choice([100, 200, 300])) / 2 * 1.06 + 1
+        boxes.append((x - half, y - half, x + half, y + half))
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        seen_region(levels, 4, tuple(boxes))
+        times.append((time.perf_counter() - start) * 1000)
+    windows = sorted(times)[2]
+    print(
+        f"Zuschnitt-Region 4800 x 4000 mit 300 Flecken: ganze Karte {elapsed:.0f} ms, "
+        f"14 Token-Fenster {windows:.1f} ms"
+    )
     assert not path.isEmpty() and elapsed < 1000
+    assert windows < 15
