@@ -1812,3 +1812,40 @@ Status: Vorschlag Claude, wartet auf Freigabe Emil.
 - Testsuite ohne Last (Spiel beendet, CPU 3 bis 7 %): 1109 grün, 1 übersprungen. Sicht 1000 Stücke: Vorbereitung 227 ms, alle Figuren 207 ms, eine 53 ms. Abnahme Median 137 ms, höchstens 148 ms
 - Hinweis für Leistungstests: Unter Last (Spiel, Aufnahme) reißt "alle Figuren" die Grenze 250 ms schon auf dem Stand vor 27a
 - Nächster Schritt: Plan 27b (E-066 Gedächtnis auf aktuelle Sicht reduzieren)
+
+
+## Aktueller Stand (2026-11-24, Plan Einheit 27b: Erkundetes vergessen, E-066)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: E-062 bis E-067, E-066, E-089, F3, F4, F7.
+
+Lage [Sicher]: Das Gedächtnis ist die Fog-Maske "bekannt". Bei ausgeschalteter Sicht sehen die Spieler nach "Szene zeigen" alles Bekannte hell, auch Tokens darin (Hinweis in der Abfrage, E-065 M3). Heute hilft nur der Pinsel.
+
+Ziel: Die Abfrage beim Ausschalten der Sicht bietet drei Wahlen: "Ausschalten", "Ausschalten und Erkundetes vergessen", "Abbrechen" (Standard). Vergessen setzt die Fog-Maske auf die aktuelle Sicht der Spielerfiguren (Vereinigung wie F4, versteckte Figuren tragen nichts bei). Alles andere wird zugedeckt, auch mit dem Pinsel Aufgedecktes. Ein Fog-Schritt, Strg+Z stellt es wieder her. Danach wie heute: Sicht aus, Spielerbild gesperrt bis "Szene zeigen".
+
+Kern (`core/scene.py`, ohne Qt):
+- `forget_explored()`: nur bei eingeschalteter Sicht. Neue Maske = aktuelle Sicht (leer, wenn keine Figur etwas sieht). Über `_fog_change`, also ein Schritt im Fog-Verlauf. Rückgabe: geändert oder nicht. Reihenfolge im Fenster: erst vergessen (Sicht noch an), dann ausschalten
+- Kein neues Ereignis für das Gedächtnis, keine neue Formatversion. Die Fog-Maske wird wie bisher gespeichert
+
+DM-Fenster (`ui_dm/window.py`):
+- Abfrage mit drei Knöpfen, Rückgabe "aus", "vergessen" oder nichts. Text ergänzt: "Erkundetes vergessen deckt alles zu, was die Spielerfiguren gerade nicht sehen, auch mit dem Pinsel Aufgedecktes. Strg+Z stellt es wieder her."
+- Statuszeile nach dem Vergessen, mit Hinweis, falls keine Figur etwas sieht (alles zugedeckt)
+- Test-Hilfe in `tests/conftest.py` auf die drei Antworten umstellen (bewusst)
+
+Tests: Vergessen behält genau die aktuelle Sicht, deckt Erkundetes und Pinsel-Aufgedecktes zu. Versteckte Figur trägt nichts bei. Keine Figur: alles zu. Strg+Z stellt den Stand vor dem Vergessen her, Strg+Y vergisst wieder. Sicht danach aus und Bild gesperrt. Abbrechen ändert nichts. "Ausschalten" ohne Vergessen wie bisher. Spielerbild nach "Szene zeigen" zeigt nur die vorherige Sicht hell, keine Tokens im Vergessenen. Speichern und Laden behalten den reduzierten Stand. Sabotage-Gegenprobe.
+
+Größtes Risiko: Der DM wählt aus Versehen "vergessen" und verliert sorgfältig Aufgedecktes. Gegenmaßnahme: Strg+Z (bei ausgeschalteter Sicht ändert nichts das Gedächtnis, der Schritt bleibt voll umkehrbar), Abbrechen als Standard, klarer Text.
+Alternative: eigener Befehl "Erkundetes vergessen" jederzeit (in E-089 verworfen).
+Feature: Nachtrag zu F3 in Features und Integrationen (Haken Emil).
+
+## Aktueller Stand (2026-11-24, Einheit 27b: Erkundetes vergessen)
+- Freigabe Emil im Chat (2026-11-24): Plan 27b, Knöpfe "Ausschalten", "Ausschalten und vergessen", "Abbrechen"
+- `core/scene.py`: `forget_explored()` setzt die Fog-Maske auf die aktuelle Sicht (nur bei Sicht an), über den Fog-Verlauf (ein Schritt, Strg+Z und Strg+Y)
+- `ui_dm/window.py`: Abfrage mit drei Knöpfen (Abbrechen ist Standard und Esc), Zusatzsatz im Text, erst vergessen, dann ausschalten. Statuszeile mit eigener Meldung, wenn keine Figur etwas sah (alles zugedeckt)
+- `tests/conftest.py` bewusst angepasst: Test-Hilfe kennt drei Antworten und hält die echte Abfrage für den Knopftest
+- Tests: `tests/test_unit27b.py` (15): genau die aktuelle Sicht bleibt, Erkundetes und Pinsel-Aufgedecktes zu, versteckte Figur trägt nichts bei, keine Figur alles zu, nur bei Sicht an, Strg+Z und Strg+Y, zweites Vergessen kein Schritt, Speichern und Laden, Fenster (vergessen, Szene zeigen ohne Monster im Vergessenen, Abbrechen, nur ausschalten, Meldung), echte Abfrage mit drei Knöpfen. Gesamt 1124 grün (CPU ohne Last)
+- Sabotage-Gegenprobe: 8 von 8 (zwei Textstellen erst nach Eindeutigmachen im Skript)
+- Einschränkung zu Strg+Z [Sicher]: Wird nach dem Vergessen an derselben Stelle mit dem Pinsel gemalt, holt Strg+Z dort nichts zurück (Regel aus 25b)
+- Wartet auf Emil: Praxischeck, Nachtrag in Features, Commit
+
+## Aktueller Stand (2026-11-24, Einheit 27b: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-24): Praxischeck 27b Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Nächster Schritt: Plan 27c (E-079 glatte Schnittkanten an Tokens, Glättung nur nach innen)

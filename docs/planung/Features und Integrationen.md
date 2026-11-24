@@ -423,3 +423,11 @@ Anlass: Praxischeck 25c, Wunsch und Entscheidung Emil im Chat. Ändert den Nacht
 - Akzeptanz: Kein Punkt, der zu unbekannt wird oder gleich bleibt, zeigt während der Überblendung etwas anderes als das neue Bild. Ein Monster im eben noch gesehenen, jetzt erkundeten Bereich ist sofort weg.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-23)
+
+## Nachtrag (Claude, 2026-11-24): Erkundetes vergessen (E-066, E-089)
+Anlass: Einheit 27b, Entscheidungen Emil im Chat.
+- F3 (Ergänzung): Die Abfrage beim Ausschalten der automatischen Sicht bietet "Ausschalten", "Ausschalten und vergessen" und "Abbrechen" (Standard). Vergessen lässt nur aufgedeckt, was die für Spieler sichtbaren Spielerfiguren gerade sehen. Alles andere wird zugedeckt, auch mit dem Pinsel Aufgedecktes. Danach ist die Sicht aus und das Spielerbild gesperrt bis "Szene zeigen".
+- F7 (Ergänzung): Vergessen ist ein Fog-Schritt. Strg+Z stellt den Stand davor wieder her, soweit die Punkte seitdem unverändert sind.
+- Akzeptanz: Nach Vergessen und "Szene zeigen" sehen die Spieler nur die letzte Sicht hell und keine Tokens im vergessenen Bereich. Sieht keine Figur etwas, ist alles zugedeckt.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-24)

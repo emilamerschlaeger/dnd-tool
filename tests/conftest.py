@@ -32,14 +32,20 @@ def isolated_backup_target(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def auto_vision_off_answer(monkeypatch):
-    """Frage beim Ausschalten der automatischen Sicht (25a) ohne Dialog. Standard "Ja"."""
-    from dnd_tool.ui_dm.window import DmWindow
+    """Frage beim Ausschalten der automatischen Sicht (25a) ohne Dialog. Standard "nur
+    ausschalten". ``answers["off"]``: True (nur aus), False (Abbrechen) oder "vergessen"
+    (27b, E-066)."""
+    from dnd_tool.ui_dm.window import OFF_FORGET, OFF_ONLY, DmWindow
 
-    answers = {"off": True, "asked": 0}
+    # "real": die echte Abfrage, für Tests der Knöpfe selbst
+    answers = {"off": True, "asked": 0, "real": DmWindow.ask_auto_vision_off}
 
     def ask(self):
         answers["asked"] += 1
-        return answers["off"]
+        off = answers["off"]
+        if off == OFF_FORGET:
+            return OFF_FORGET
+        return OFF_ONLY if off else None
 
     monkeypatch.setattr(DmWindow, "ask_auto_vision_off", ask)
     return answers

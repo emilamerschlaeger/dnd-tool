@@ -331,6 +331,21 @@ class Scene:
         self.revision += 1
         self._notify(EVENT_SWITCH_ON if on else None)
 
+    def forget_explored(self) -> bool:
+        """Gedächtnis auf die aktuelle Sicht reduzieren (E-066, Einheit 27b): Aufgedeckt
+        bleibt nur, was die Spielerfiguren gerade sehen, alles andere wird zugedeckt, auch
+        mit dem Pinsel Aufgedecktes. Nur bei eingeschalteter Sicht. Ein Fog-Schritt, Strg+Z
+        stellt den Stand wieder her. Rückgabe: True bei echter Änderung."""
+        if not self.auto_vision:
+            return False
+        mask = getattr(self.vision, "mask", None)
+        target = np.zeros_like(self.fog.mask_copy())
+        if mask is not None and mask.shape == target.shape:
+            target |= mask  # keine Figur sieht etwas: alles zu
+        before = self.fog.version
+        self._fog_change(lambda: self.fog.set_mask(target))
+        return self.fog.version != before
+
     def _remember(self, event: str) -> None:
         """Aktuelle Sicht ins Gedächtnis (die Fog-Maske "bekannt", E-063). Nur bei Sicht
         an und freigegebener Szene (E-067). Neues Gedächtnis ist eine Inhaltsänderung,

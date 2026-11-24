@@ -75,7 +75,20 @@ AUTO_VISION_OFF = "Automatische Sicht aus: Spielerbild gesperrt bis Szene zeigen
 AUTO_VISION_OFF_QUESTION = (
     "Das Spielerbild wird gesperrt, bis du Szene zeigen klickst. Nach Szene zeigen sehen "
     "die Spieler alles Erkundete hell, auch Tokens darin. Vorher mit dem Pinsel aufräumen. "
-    "Ausschalten?"
+    "Ausschalten?\n\n"
+    "Erkundetes vergessen deckt alles zu, was die Spielerfiguren gerade nicht sehen, auch "
+    "mit dem Pinsel Aufgedecktes. Strg+Z stellt es wieder her."
+)
+# Antworten der Abfrage beim Ausschalten (E-066, 27b)
+OFF_ONLY = "aus"
+OFF_FORGET = "vergessen"
+AUTO_VISION_FORGET = (
+    "Automatische Sicht aus, Erkundetes vergessen: nur die letzte Sicht bleibt aufgedeckt. "
+    "Spielerbild gesperrt bis Szene zeigen. Strg+Z stellt das Erkundete wieder her."
+)
+AUTO_VISION_FORGOT = (
+    "Automatische Sicht aus, Erkundetes vergessen: Keine Spielerfigur sah etwas, alles ist "
+    "zugedeckt. Strg+Z stellt das Erkundete wieder her."
 )
 # Bis zu so vielen Wandstücken hält die Sicht ihre Zeitgrenzen (E-074)
 WALL_LIMIT = 1000
@@ -1316,27 +1329,44 @@ class DmWindow(QMainWindow):
 
     def _auto_vision_toggled(self, on: bool) -> None:
         model = self.renderer.model
-        if not on and not self.ask_auto_vision_off():
-            self.refresh_actions()  # Knopf zurück auf an
-            return
+        message = AUTO_VISION_ON
+        if not on:
+            answer = self.ask_auto_vision_off()
+            if answer not in (OFF_ONLY, OFF_FORGET):
+                self.refresh_actions()  # Knopf zurück auf an
+                return
+            message = AUTO_VISION_OFF
+            if answer == OFF_FORGET:
+                # Erst vergessen (Sicht noch an), dann ausschalten (E-066, 27b)
+                model.forget_explored()
+                message = AUTO_VISION_FORGOT if model.fog.all_covered else AUTO_VISION_FORGET
         if on and not model.keeps_format3 and not self.ask_format3():
             self.refresh_actions()  # Knopf zurück auf aus (Format-3-Frage, E-065)
             return
         model.set_auto_vision(on)
         self.refresh_actions()
-        self.statusBar().showMessage(AUTO_VISION_ON if on else AUTO_VISION_OFF, 8000)
+        self.statusBar().showMessage(message, 8000)
 
-    def ask_auto_vision_off(self) -> bool:
-        """Ausschalten sperrt das Spielerbild (E-064). Hinweis aus E-065 (M3), ohne das
-        Gedächtnis zu verkleinern (E-066 ist nur Vorschlag). Standard ist Abbrechen."""
-        answer = QMessageBox.question(
-            self,
-            "Automatische Sicht ausschalten",
-            AUTO_VISION_OFF_QUESTION,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
-        )
-        return answer == QMessageBox.StandardButton.Yes
+    def ask_auto_vision_off(self) -> str | None:
+        """Ausschalten sperrt das Spielerbild (E-064), Hinweis aus E-065 (M3). Drei Wahlen
+        (E-066, 27b): nur ausschalten, ausschalten und Erkundetes vergessen, Abbrechen
+        (Standard). Rückgabe OFF_ONLY, OFF_FORGET oder None."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Automatische Sicht ausschalten")
+        box.setText(AUTO_VISION_OFF_QUESTION)
+        off = box.addButton("Ausschalten", QMessageBox.ButtonRole.AcceptRole)
+        forget = box.addButton("Ausschalten und vergessen", QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is off:
+            return OFF_ONLY
+        if clicked is forget:
+            return OFF_FORGET
+        return None
 
     def set_player_figure(self, token_id: str, on: bool) -> bool:
         """Spielerfigur markieren (F2b). In einer Szene im Format 2 vorher fragen (E-065)."""
