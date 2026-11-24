@@ -1757,3 +1757,58 @@ Alternative: Überblendung nur, wenn im ganzen Bild kein Punkt dunkler wird (wö
 ## Aktueller Stand (2026-11-23, Nacharbeiten 25c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-23): Praxischeck Nacharbeiten 25c Punkte 1 bis 3 in Ordnung, Commit freigegeben
 - Danach offen: Vorschläge E-066, E-079, E-085. Merkposten: N7 aus 25b (Doppeltupfer im Pinselmodus), Winkel-Sweep vor W5, bei einer Tür nur betroffene Figuren neu rechnen, Sicht bei 1500 Stücken (120 ms). M2 im Januar: Überblendung und Bildzwischenspeicher am Beamer mit Windows-Skalierung prüfen
+
+## Aktueller Stand (2026-11-23, Plan Einheit 26: Abnahme Phase 2, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil im Chat. Grundlage: Implementierungsroadmap (Phase 2, M4, Phasenregeln 1, 2, 4), E-061, E-074, E-076, Features W1 bis W3, F2 bis F4, F7.
+
+Lage: Alle Features von Phase 2 (W1, W2, W3, F2, F3, F4) sind gebaut, geprüft und committet. Offen ist nur die Abnahme laut Roadmap: "Dungeon-Abschnitt der Session-1-Karte in unter 45 Minuten eingezeichnet, Sicht und Gedächtnis korrekt an Ecken und Türen". Zieltermin M4 war Mitte März, die Abnahme jetzt zieht ihn vor. Phase 3 darf erst nach dieser Abnahme beginnen (Regel 1).
+
+Ziel: Phase 2 abnehmen wie M1b (Einheit 18): Checkliste im Chat, Ergebnis pro Nummer, Folgearbeiten als eigene Schritte.
+
+Teil Claude (vor der Checkliste):
+- Automatischer Dauertest mit Sicht (wie Einheit 9a): große Karte, 1000 Wandstücke, Türen, 4 Spielerfiguren, viele Ablege- und Türvorgänge, Pinsel, Rückgängig, Speichern und Laden. Geprüft: keine Ausnahme, Speicherwachstum nach dem Einschwingen, kein DM-Datum im Snapshot
+- Messung Tür bis Spielerbild (alle Figuren werden neu gerechnet, Merkposten): nur berichten, ohne Grenze in den Features
+- Checkliste als Kopie der Cragmaw-Szene unter neuem Namen, Emils Szenen bleiben unberührt
+
+Teil Emil (Checkliste im Chat, etwa 60 bis 90 Minuten, Fenstermodus):
+- A Wände: Stoppuhr, Dungeon-Abschnitt von Cragmaw Hideout einzeichnen, unter 45 Minuten
+- B Sicht und Gedächtnis an Ecken, T-Stößen, Türen, Figur auf der Wand
+- C Spielablauf mit Sicht: Ablegen, Türen, Pinsel, Rückgängig, Sperre, Speichern und Laden, Überblendung
+- D Informationsschutz: nichts von Wänden, Türen, Notizen, versteckten Tokens, Monstern hinter Türen bei den Spielern
+
+Nach der Abnahme: Haken Phase 2 in der Roadmap, Git-Tag als Rückfallstand. Spielstand für den Tisch bleibt `phase2-vor-session1` bis zur Testsession im Januar (E-076).
+
+Größtes Risiko: Die Stoppuhr zeigt über 45 Minuten, dann braucht W1 Nacharbeit vor Session 1. Gegenmaßnahme: Zeit und Stolperstellen notieren, Nacharbeit als eigene Einheit.
+Alternative: Abnahme bis M4 (Mitte März) liegen lassen und vorher Merkposten abarbeiten (Tür nur betroffene Figuren, Winkel-Sweep). Dann bliebe Phase 3 bis März blockiert.
+
+## Aktueller Stand (2026-11-24, Reihenfolge vor der Abnahme Phase 2)
+- Entscheidung Emil im Chat (2026-11-24): Vor der Abnahme von Phase 2 kommen erst die Merkposten (Doppeltupfer im Pinselmodus, Tür nur betroffene Figuren, Winkel-Sweep) und E-066, E-079, E-085 (E-088). Plan Einheit 26 zurückgestellt
+- Wartet auf Emil: Reihenfolge der Einheiten und Festlegungen zu E-066, E-079, E-085 (Vorschlag im Chat)
+
+## Aktueller Stand (2026-11-24, Festlegungen und Plan Einheit 27a)
+- Entscheidungen Emil im Chat (2026-11-24), alle wie vorgeschlagen: Reihenfolge 27a bis 27f mit Winkel-Sweep vor der Tür-Optimierung, Festlegungen zu E-066, E-079, E-085, Deny-Regel OneDrive gestrichen (E-089)
+
+### Plan 27a (F1): Doppeltupfer im Pinselmodus (N7 aus 25b)
+Status: Vorschlag Claude, wartet auf Freigabe Emil.
+- Lage [Sicher]: Qt meldet den zweiten Klick eines schnellen Doppelklicks als Doppelklick-Ereignis, nicht als Drücken. `DmView.mouseDoubleClickEvent` kennt den Pinsel nicht, der zweite Tupfer malt nichts
+- Ziel: Im Pinselmodus wirkt das Doppelklick-Ereignis wie ein Drücken: neuer Strich mit eigenem Fog-Schritt, Umschalt deckt zu, Strg sperrt die Achse
+- Modul: nur `ui_dm/window.py` (`DmView.mouseDoubleClickEvent`)
+- Tests: echte Folge (Drücken, Loslassen, Doppelklick, Loslassen) an zwei Stellen eines Feldes und an zwei getrennten Stellen: beide Tupfer gemalt, zwei Fog-Schritte (zweimal Strg+Z), mit Umschalt zugedeckt, rechte Taste malt nicht, außerhalb des Pinselmodus unverändert (Tür-Tests bleiben grün). Sabotage-Gegenprobe
+- Größtes Risiko: Ein Doppelklick ergibt jetzt zwei Fog-Schritte, Strg+Z nimmt nur den zweiten Tupfer zurück
+- Alternative: beide Tupfer als ein Schritt. Widerspricht "ein Strich ist ein Schritt" (25b) und braucht eine Zeitregel
+- Nebenbefund zur Entscheidung: Beim Kalibrieren (Ecken wählen) geht der zweite Klick eines Doppelklicks ebenfalls verloren [Wahrscheinlich]. Nicht in 27a
+
+## Aktueller Stand (2026-11-24, Einheit 27a: Doppeltupfer und Ecken wählen)
+- Freigabe Emil im Chat (2026-11-24): Plan 27a mit zwei Fog-Schritten pro Doppeltupfer, Nebenbefund beim Kalibrieren gleich mit beheben
+- `ui_dm/window.py`: Im Pinselmodus und beim Ecken wählen behandelt `mouseDoubleClickEvent` den zweiten Klick wie ein Drücken. Wand-Werkzeug und Türen unverändert
+- Abweichung vom Plan, günstig: Ein zweiter Tupfer an derselben Stelle ändert keinen Punkt und legt keinen Schritt an (25b), dort genügt ein Strg+Z. Nur ein zweiter Tupfer mit neuen Punkten ist ein eigener Schritt
+- Tests: `tests/test_unit27a.py` (6): zwei Stellen, gleiche Stelle, überlappend, Umschalt deckt zu, rechte Taste malt nicht, Doppelklick wählt beide Ecken. Ein eigener Test erwartete zuerst zwei Schritte an derselben Stelle (falsch nach 25b), korrigiert
+- Sabotage-Gegenprobe: 4 von 4, eine erst nach Aufnahme der Wand-Editor-Tests (Doppelklick schließt die Polylinie)
+- Testsuite: 1108 grün, 1 rot (`test_performance_1000_pieces`, alle Figuren 291 bis 311 ms, Grenze 250). Ursache Last: Während der Messung liefen ein Spiel und eine Bildschirmaufnahme, CPU 79 %. Der Stand vor 27a (HEAD im eigenen Worktree) liegt unter derselben Last bei 354 ms. 27a berührt die Sicht nicht. Wiederholung ohne Last vor dem Commit
+- Wartet auf Emil: Praxischeck, Testlauf ohne Last, Commit
+
+## Aktueller Stand (2026-11-24, Einheit 27a: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-24): Praxischeck 27a Punkte 1 bis 4 in Ordnung, Commit freigegeben nach Lauf ohne Last
+- Testsuite ohne Last (Spiel beendet, CPU 3 bis 7 %): 1109 grün, 1 übersprungen. Sicht 1000 Stücke: Vorbereitung 227 ms, alle Figuren 207 ms, eine 53 ms. Abnahme Median 137 ms, höchstens 148 ms
+- Hinweis für Leistungstests: Unter Last (Spiel, Aufnahme) reißt "alle Figuren" die Grenze 250 ms schon auf dem Stand vor 27a
+- Nächster Schritt: Plan 27b (E-066 Gedächtnis auf aktuelle Sicht reduzieren)

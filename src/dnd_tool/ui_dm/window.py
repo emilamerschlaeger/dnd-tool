@@ -286,6 +286,12 @@ class DmView(CameraView):
         return False
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt-Name)
+        # Qt meldet den zweiten Klick eines schnellen Doppelklicks als Doppelklick, nicht als
+        # Drücken. Pinsel und Ecken wählen behandeln ihn wie ein Drücken: zweiter Tupfer mit
+        # eigenem Fog-Schritt, zweite Ecke (Einheit 27a, N7 aus 25b)
+        if self._on_stroke is not None or self._on_pick is not None:
+            self.mousePressEvent(event)
+            return
         if self.tool is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.tool.double_click(*self._tool_args(event))
