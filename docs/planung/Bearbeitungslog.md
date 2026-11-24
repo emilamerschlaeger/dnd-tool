@@ -1883,3 +1883,16 @@ Feature: Nachtrag zu F8 in Features und Integrationen (Haken Emil).
 ## Aktueller Stand (2026-11-24, Einheit 27c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-24): Abweichung freigegeben (Zuschnitt nur in Token-Fenstern, E-091), Praxischeck 27c Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Wartet auf Emil: Prüfung nach dem Bau in frischer Sitzung (E-089)
+
+## Aktueller Stand (2026-11-24, Nacharbeiten nach Prüfung 27a bis 27c)
+- Prüfung nach dem Bau in frischer Sitzung: kein Leck, Beweis 27c bestätigt. Mittel M1 (Zeit des Zuschnitts ungemessen), M2 (Differenztest mit 1 px Spielraum, ohne Kantenglättung). Gering N1 bis N6. Fehlende Tests
+- Entscheidungen Emil im Chat (2026-11-24): M2 und alle fehlenden Tests, M1 erst messen und nur über 15 ms optimieren, N1, N2, N3, N6 beheben, N4 im Log festhalten, N5 so lassen
+- M1 gemessen: Ziehen eines Tokens mit 600 px bei 150 % über stark bemaltem Rand, 14 Tokens: 19,1 ms je Bild. Optimiert: `outline_loops` bestimmt die Nachfolger der Randkanten mit numpy, Python läuft nur noch über Ganzzahlen. Danach 10,7 ms
+- `ui_dm/window.py`: N1 `DmView.end_stroke()` beendet einen offenen Pinselstrich vor der Abfrage beim Ausschalten. N2 zweite Rasterecke näher als 4 Bildschirmpixel an der ersten wird ignoriert, mit Hinweis. N3 Meldung "vergessen" nur bei echter Änderung
+- `ui_player/renderer.py`: N6 `blocky_region` entfernt
+- N4 festgehalten (zu E-090): Mit 2 px Verkleinerung oder 4 Nachbarn läge der Abstand zum Ungesehenen an manchen Ecken unter etwa 1,4 px. E-090 braucht deshalb den Differenztest mit Kantenglättung (jetzt vorhanden) als Voraussetzung
+- Tests: neu `tests/test_review27.py` (33): Umrisse ohne Eckenschnitt genau gleich verkleinertem Bereich, Differenztest mit Kantenglättung bei Zoom 1, 1,7 und 3 (ganze Pixelfläche plus ein Bildpixel in Stufe 2), Zeit beim Ziehen (Grenze 15 ms), Wechsel Monster und Spielerfigur über sechs Abgleiche, 27b mit echten Tasten Esc und Enter, ohne Spielerfigur, gesperrte Szene, Spielerbild in Pixeln, automatische Sicherung, Vergessen bei gedrücktem Pinsel, Meldung nur bei Änderung, 27a Doppelklick an einer Stelle beim Kalibrieren. Bewusst geändert: Differenztest in `test_token_clip.py` ohne 1-px-Spielraum, jetzt mindestens 1 px innerhalb der Stufe 2. Eigener Testfehler: Prüfpunkt lag auf einer Grid-Linie, verschoben. Gesamt 1182 grün
+- Sabotage-Gegenprobe: 7 von 8. Unerkannt: Abbiegen nach links bei Eckberührung (ebenfalls richtig, jede Kante behält genau einen Nachfolger)
+- Wartet auf Emil: Praxischeck, Commit
+- Freigabe Emil im Chat (2026-11-24): Praxischeck Nacharbeiten Punkte 1 bis 4 in Ordnung, Commit freigegeben
+- Rückmeldung Emil (Bildschirmfoto, stark gezoomt): Zwischen Token-Kante und Fog liegt ein heller Streifen Karte, das wirkt unnatürlich. Gewünscht: Das Token kommt direkt aus dem Fog. Ursache und Wege siehe nächster Abschnitt

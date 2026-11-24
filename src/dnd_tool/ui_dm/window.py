@@ -79,6 +79,11 @@ AUTO_VISION_OFF_QUESTION = (
     "Erkundetes vergessen deckt alles zu, was die Spielerfiguren gerade nicht sehen, auch "
     "mit dem Pinsel Aufgedecktes. Strg+Z stellt es wieder her."
 )
+# Zweite Rasterecke näher als so viele Bildschirmpixel an der ersten: ignorieren (27a, N2)
+CORNER_MIN_PX = 4
+CORNER_TOO_CLOSE = (
+    "Grid: Zweite Ecke liegt auf der ersten. Klicke eine Rasterecke unten rechts. Esc bricht ab."
+)
 # Antworten der Abfrage beim Ausschalten (E-066, 27b)
 OFF_ONLY = "aus"
 OFF_FORGET = "vergessen"
@@ -230,6 +235,13 @@ class DmView(CameraView):
         self.setDragMode(CameraView.DragMode.NoDrag)
         self.setMouseTracking(True)
         self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+
+    def end_stroke(self) -> None:
+        """Offenen Pinselstrich beenden, als wäre die Maustaste losgelassen (27b, N1)."""
+        if self._on_stroke is not None and self._stroking:
+            self._stroking = False
+            if self._on_stroke_end is not None:
+                self._on_stroke_end()
 
     def stop_brushing(self) -> None:
         self._on_stroke = None
@@ -1331,14 +1343,17 @@ class DmWindow(QMainWindow):
         model = self.renderer.model
         message = AUTO_VISION_ON
         if not on:
+            # Ein offener Pinselstrich endet vor der Abfrage: Der Dialog schluckt sonst das
+            # Loslassen, und das Vergessen landet im Strich (Prüfbefund N1 zu 27b)
+            self.view.end_stroke()
             answer = self.ask_auto_vision_off()
             if answer not in (OFF_ONLY, OFF_FORGET):
                 self.refresh_actions()  # Knopf zurück auf an
                 return
             message = AUTO_VISION_OFF
-            if answer == OFF_FORGET:
-                # Erst vergessen (Sicht noch an), dann ausschalten (E-066, 27b)
-                model.forget_explored()
+            # Erst vergessen (Sicht noch an), dann ausschalten (E-066, 27b). Meldung nur bei
+            # echter Änderung (Prüfbefund N3)
+            if answer == OFF_FORGET and model.forget_explored():
                 message = AUTO_VISION_FORGOT if model.fog.all_covered else AUTO_VISION_FORGET
         if on and not model.keeps_format3 and not self.ask_format3():
             self.refresh_actions()  # Knopf zurück auf aus (Format-3-Frage, E-065)
@@ -1446,6 +1461,13 @@ class DmWindow(QMainWindow):
         self.statusBar().showMessage("Grid-Kalibrierung abgebrochen.", 5000)
 
     def _on_corner(self, x: float, y: float) -> None:
+        if self._corners:
+            fx, fy = self._corners[0]
+            near = CORNER_MIN_PX / max(self.view.zoom(), 1e-6)
+            if math.hypot(x - fx, y - fy) < near:
+                # Doppelklick an einer Stelle: zweite Ecke ignorieren (Prüfbefund N2 zu 27a)
+                self.statusBar().showMessage(CORNER_TOO_CLOSE)
+                return
         self._corners.append((x, y))
         if self.view.zoom() < PRECISE_ZOOM:
             self._imprecise = True

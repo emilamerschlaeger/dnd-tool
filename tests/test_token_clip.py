@@ -268,19 +268,28 @@ def render_size(renderer, width, height):
     return image
 
 
+def shrink_px(mask: np.ndarray, px: int) -> np.ndarray:
+    """Nur Pixel, deren Umgebung von ``px`` Pixeln (alle 8 Richtungen) ganz in der Maske
+    liegt. Außerhalb des Bildes zählt als nicht in der Maske."""
+    out = mask.copy()
+    h, w = mask.shape
+    padded = np.zeros((h + 2 * px, w + 2 * px), dtype=bool)
+    padded[px:-px, px:-px] = mask
+    for dy in range(2 * px + 1):
+        for dx in range(2 * px + 1):
+            out &= padded[dy : dy + h, dx : dx + w]
+    return out
+
+
 def assert_only_in_seen(with_monsters, without, levels, width, height):
-    """Jedes Pixel, das die Monster verändern, liegt in einem Stufe-2-Block oder direkt an
-    seiner Kante (ein Pixel Glättung, N4)."""
+    """Jedes Pixel, das die Monster verändern, liegt mindestens 1 px innerhalb der Stufe 2.
+    Seit 27c (Prüfbefund M2 nach 27c) ohne den früheren 1-px-Spielraum nach außen: Die
+    glatte Kante liegt etwa einen halben Block (2 px) innerhalb."""
     a = np.frombuffer(with_monsters.constBits(), dtype=np.uint32).reshape(height, -1)[:, :width]
     b = np.frombuffer(without.constBits(), dtype=np.uint32).reshape(height, -1)[:, :width]
     diff = a != b
     seen = np.repeat(np.repeat(levels == 2, 4, axis=0), 4, axis=1)[:height, :width]
-    near = seen.copy()  # ein Pixel Rand
-    near[1:, :] |= seen[:-1, :]
-    near[:-1, :] |= seen[1:, :]
-    near[:, 1:] |= seen[:, :-1]
-    near[:, :-1] |= seen[:, 1:]
-    leaks = diff & ~near
+    leaks = diff & ~shrink_px(seen, 1)
     assert not leaks.any(), (
         f"{int(leaks.sum())} Pixel außerhalb der Sicht, zum Beispiel {np.argwhere(leaks)[:3]}"
     )

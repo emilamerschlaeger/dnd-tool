@@ -26,7 +26,6 @@ from functools import lru_cache
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
-    QBitmap,
     QBrush,
     QColor,
     QImage,
@@ -35,8 +34,6 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QPolygonF,
-    QRegion,
-    QTransform,
 )
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -215,24 +212,6 @@ class TokenClipLayer(QGraphicsItem):
         pass
 
 
-def blocky_region(levels: np.ndarray, scale: int) -> QPainterPath:
-    """Bereich der Stufe 2 als Treppe aus Maskenblöcken, in Kartenpixeln (F8, bis 27c)."""
-    seen = levels == 2
-    if not seen.any():
-        return QPainterPath()
-    h, w = seen.shape
-    # 1 Bit pro Punkt: gesetzte Bits sind der gesehene Bereich
-    packed = np.packbits(seen, axis=1)  # höchstes Bit zuerst, wie Format_Mono
-    data = packed.tobytes()  # lokal halten, solange QImage den Puffer liest
-    image = QImage(data, w, h, packed.shape[1], QImage.Format.Format_Mono).copy()
-    # QBitmap: schwarz (color1) gehört zur Region. Bit 1 = gesehen = schwarz
-    image.setColorTable([0xFFFFFFFF, 0xFF000000])
-    region = QRegion(QBitmap.fromImage(image))
-    path = QPainterPath()
-    path.addRegion(region)
-    return QTransform.fromScale(scale, scale).map(path)
-
-
 # Glatte Schnittkante (E-079, Einheit 27c): erst um einen Block nach innen verkleinern
 # (alle 8 Nachbarn, sonst berührt ein behaltener Block das Ungesehene an einer Ecke),
 # dann Ecken mit fester Schnittweite abschneiden. Jede Abweichung von der verkleinerten
@@ -276,43 +255,46 @@ def outline_loops(inside: np.ndarray) -> list[np.ndarray]:
     starts.append(np.stack([cols, rows + 1], 1))
     dirs.append(np.full(len(rows), 3, dtype=np.int8))
     start = np.concatenate(starts)
-    direction = np.concatenate(dirs)
-    if len(start) == 0:
+    direction = np.concatenate(dirs).astype(np.int64)
+    count = len(start)
+    if count == 0:
         return []
     step = np.array([(1, 0), (0, 1), (-1, 0), (0, -1)])
+    end = start + step[direction]
     width = w + 2
-    keys = (start[:, 1] * width + start[:, 0]).tolist()
-    outgoing: dict[int, list[int]] = {}
-    for index, key in enumerate(keys):
-        outgoing.setdefault(key, []).append(index)
-    used = np.zeros(len(start), dtype=bool)
-    dir_list = direction.tolist()
+    start_key = start[:, 1] * width + start[:, 0]
+    end_key = end[:, 1] * width + end[:, 0]
+    # Nachfolger jeder Kante mit numpy (Zeit, Prüfbefund M1 nach 27c): die Kante, die an
+    # ihrem Ende beginnt. Bei Berührung über eine Ecke beginnen dort zwei: rechts abbiegen
+    # (Richtung + 1), so bleiben die Umrisse getrennt und jede Kante hat genau einen
+    # Nachfolger und einen Vorgänger.
+    order = np.argsort(start_key, kind="stable")
+    sorted_keys = start_key[order]
+    first = np.searchsorted(sorted_keys, end_key, side="left")
+    many = np.searchsorted(sorted_keys, end_key, side="right") - first
+    succ = order[first]
+    pinch = np.nonzero(many > 1)[0]
+    if len(pinch):
+        other = order[first[pinch] + 1]
+        right = (direction[pinch] + 1) % 4
+        succ[pinch] = np.where(direction[other] == right, other, succ[pinch])
+    corner = direction[succ] != direction  # Ecke am Ende der Kante
+    succ_list = succ.tolist()
+    visited = bytearray(count)
     loops = []
-    for first in range(len(start)):
-        if used[first]:
+    for first_edge in range(count):
+        if visited[first_edge]:
             continue
-        points = []
-        index = first
-        while not used[index]:
-            used[index] = True
-            d = dir_list[index]
-            x, y = start[index]
-            nx, ny = x + step[d][0], y + step[d][1]
-            options = [i for i in outgoing[ny * width + nx] if not used[i]]
-            if not options:
-                # Zurück am Start: die Startecke nur, wenn sich dort die Richtung ändert
-                if dir_list[first] != d:
-                    points.append((nx, ny))
-                break
-            if len(options) > 1:
-                # Berührung über eine Ecke: rechts abbiegen, getrennte Umrisse (Inneres rechts)
-                options.sort(key=lambda i, d=d: (dir_list[i] - d) % 4 != 1)
-            nxt = options[0]
-            if dir_list[nxt] != d:
-                points.append((nx, ny))  # Ecke nur bei Richtungswechsel
-            index = nxt
+        cycle = []
+        index = first_edge
+        while not visited[index]:
+            visited[index] = 1
+            cycle.append(index)
+            index = succ_list[index]
+        cycle_arr = np.array(cycle)
+        points = end[cycle_arr[corner[cycle_arr]]]
         if len(points) >= 3:
-            loops.append(np.array(points, dtype=np.float64))
+            loops.append(points.astype(np.float64))
     return loops
 
 
