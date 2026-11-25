@@ -2129,3 +2129,53 @@ Folgen:
 - Freigabe Emil im Chat (2026-11-25): Praxischeck 27e Punkte 1 bis 5 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Entscheidung Emil im Chat (2026-11-25): 27f entfällt (E-097). Reserve der Teilgrenze Spielerfenster als allgemeiner Merkposten für Optimierung (E-098)
 - Reihenfolge vor der Abnahme Phase 2 (E-089): 27a bis 27c, 28a und 27e erledigt, 27f entfällt, 28b Merkposten bis nach dem Beamer-Test. Nächster Schritt: Prüfung nach dem Bau zu 27e und 28a in frischer Sitzung, danach Abnahme Phase 2
+
+
+## Aktueller Stand (2026-11-25, Prüfung nach dem Bau 27e und 28a, Plan Nacharbeiten)
+Prüfung nach dem Bau in frischer Sitzung: M1 bis M3, N1 bis N6. 27e-Befunde der Planprüfung gelöst, Filter lässt nach Analyse keine treffende Wand weg, 27f entfällt trägt. 28a Kurve gegen E-093 geometrisch gleich der Token-Linie, Whitelist unverändert.
+
+Eigene Fehler: Zwei im Plan 28 zugesagte Tests fehlten in 28a ohne Meldung als Abweichung, die unabhängige Referenz der Kurve in vierfacher Auflösung (M1) und der Gurt c2 kleiner gleich c1 (N4, `test_fog_exact_and_guard` prüft nur die Fog-Farbe). Dadurch blieb die Sabotage "zwei Eckenschnitte" (0,7 px) unerkannt. Features-Nachtrag 27e nennt 2,5 ms je Figur, das gilt nur für das Sichtpolygon (N3).
+
+Plan Nacharbeiten (F2, F8, E-093, E-096):
+- M1: Referenz in eigener Rechnung, je Zelle der vier Blockmitten gedeckt, wenn der L1-Abstand zur konvexen Hülle der gesehenen Mitten höchstens 0,5 Block ist, Eckberührung getrennt. Vergleich mit `block_cover` (Karte) und `smooth_region` (Token-Zuschnitt) in vierfacher Auflösung, erlaubt nur der Saum aus Rampe bzw. Raster. Dazu: Einzelblock Raute mit Fläche 0,5 Block², gerade Kante auf der Blockgrenze, Eckberührung getrennt, Flächen einfacher Formen
+- N4: Gurt direkt an `_edge_cover` mit absichtlich widersprüchlichen Eingaben (c2 nie über c1, nichts außerhalb der Stufen)
+- N1: je ein Test in `test_vision.py` und `test_player_sight.py`, der mindestens einen verglichenen Aufruf des Prüfschalters verlangt
+- N3: Korrektur-Nachtrag in Features mit eigenem Haken. N6: Kommentar zu ARC_PAD
+- M3: volle Testläufe je mit eigener Ausgabedatei mit Uhrzeit, keine Codeänderung
+- M2, N2, N5: nichts tun
+- Sabotage: zwei Eckenschnitte, Schnittweite anders, Ecke der Karte verschoben, Eckberührung verbunden, Gurt ohne Minimum, Gurt ohne Stufen
+Größtes Risiko: Die Referenz findet eine echte Abweichung der Kurve. Dann Stopp und Rückfrage vor jeder Änderung am Renderer. Ein Leck ist es nicht, der Gurt hält.
+Alternative: nur die geometrischen Einzeltests ohne Referenz.
+- Freigabe Emil im Chat (2026-11-25): Nacharbeiten mit Referenz, Entscheidungen 2 bis 7 ja
+
+
+## Aktueller Stand (2026-11-25, Nacharbeiten nach Prüfung 27e und 28a gebaut)
+Umgesetzt (Claude, 2026-11-25):
+- M1: `tests/test_unit28a.py` mit unabhängiger Referenz (`reference_margin`: L1-Abstand zur konvexen Hülle der gesehenen Blockmitten je Zelle höchstens 0,5 Block, Eckberührung getrennt, Kartenrand wie Randblock). Vergleich gegen `block_cover` im Kartenmaßstab und in vierfacher Auflösung und gegen `smooth_region` (Token-Zuschnitt, ohne Kantenglättung gerastert) in vierfacher Auflösung, je 4 Zufallsmuster roh und verkleinert. Saum 0,75 Pixel (Rampe bzw. Raster 0,5 Pixel euklidisch, im L1-Abstand höchstens 0,71). Dazu Einzelblock als Raute mit Fläche 0,5 Block², gerade Kante auf der Blockgrenze, Eckberührung getrennt mit Fläche
+- N4: `test_guard_keeps_visible_below_explored_and_inside_levels` direkt an `_edge_cover` mit widersprüchlichen Eingaben
+- N1: `test_vision_filter_check_is_active` in `test_vision.py` und `test_player_sight.py`
+- N6: Kommentar zu `ARC_PAD` (Rundung um 1e-15)
+- N3: Korrektur-Nachtrag in Features (Haken Emil)
+- M3: volle Testläufe mit eigener Ausgabedatei mit Uhrzeit
+- Renderer unverändert. Die Referenz stimmt mit Karte und Token-Zuschnitt überein, keine Abweichung der Kurve gefunden. Bestehende Tests nicht geändert, nur neue angehängt (Importzeile in `test_unit28a.py` erweitert)
+
+Testliste des Plans: alle umgesetzt.
+
+Eigener Fehler beim Bau: Erst mit 1 Pixel Saum gebaut. Die Referenz fing damit nur 2 von 6 Kurven-Sabotagen, die anderen fing nur der Flächentest. Ursache: Pixelmitten liegen auf Vielfachen von 1/16 Block, Abweichungen von 0,1 Block fielen in den Saum. Saum auf 0,75 Pixel nach der Rechnung oben.
+
+Sabotage-Gegenprobe (Skripte im Scratchpad):
+- Zwei Eckenschnitte (0,5 und 0,25 sowie 0,5 und 0,5), Schnittweite 0,4: rot durch die Referenz des Token-Zuschnitts
+- Ecke der Karte um 0,05 Block verschoben: rot durch die Referenz der Karte (vierfache Auflösung) und die Flächentests
+- Gerade Kante um 0,05 Block verschoben: rot nur durch den Flächentest der Eckberührung. Im Saum der Referenz (0,8 Pixel bei vierfacher Auflösung), begründet
+- Eckberührung verbunden: rot (Referenz, dazu der bestehende Sattel-Test)
+- Gurt ohne Minimum, Gurt ohne Stufen: rot durch den neuen Gurt-Test
+- N1: `party.py` ruft über das Modul statt über den importierten Namen auf, der Prüfschalter greift ins Leere: genau die beiden Zählertests rot
+- Gegenprobe ohne Attribut in `party`: alle 148 Tests der beiden Dateien scheitern laut an `monkeypatch.setattr`
+
+Tests: ganze Suite 1494 grün, 1 übersprungen, Exit-Code 0, Last 1 Prozent. ruff sauber. Praxischeck entfällt: nur Tests und ein Kommentar geändert.
+- Wartet auf Emil: Nachtrag in Features, Commit. Danach Abnahme Phase 2 (Plan 26 zurückgestellt, E-088)
+
+
+## Aktueller Stand (2026-11-25, Nacharbeiten nach Prüfung 27e und 28a: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-25): Korrektur-Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Nächster Schritt: Plan der Abnahme Phase 2 neu aufsetzen (Plan 26 zurückgestellt, seither 27a bis 28a und 27e)

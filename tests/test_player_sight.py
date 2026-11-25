@@ -658,3 +658,12 @@ def test_field_edge_exactly():
         scene.fog.set_mask(revealed)
         scene.reveal_circle(-100, -100, 1)  # Benachrichtigung ohne Änderung im Feld
         assert ("orc" in ids(project(scene))) is expected, column
+
+
+def test_vision_filter_check_is_active(vision_filter_check):
+    """Der Prüfschalter (27e) vergleicht hier wirklich (Prüfung nach dem Bau, N1)."""
+    from dnd_tool.vision.party import Figure, VisionCache
+
+    cache = VisionCache(400, 300)
+    cache.compute([Wall("w", 100, 50, 300, 50, "wall", False)], [Figure("f", 200, 150, 40, True)])
+    assert vision_filter_check["checked"] > 0

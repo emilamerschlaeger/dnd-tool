@@ -454,3 +454,10 @@ Anlass: Einheit 27e, Merkposten vor W5, Entscheidung Emil im Chat (E-096). Ände
 - Merkposten vor W5 (Änderung): nur teilweise erledigt. Die Grenze von 1000 Stücken und die Warnung bleiben. Nächster Engpass ist die Vorbereitung nach einer Formänderung der Wände (1000 Stücke etwa 210 ms bei Grenze 300, 5000 Stücke etwa 3,8 s, wächst quadratisch).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+
+## Nachtrag (Claude, 2026-11-25): Korrektur Messwert Winkelfilter
+Anlass: Prüfung nach dem Bau zu 27e und 28a (N3). Ergänzt den Nachtrag "Winkelfilter der Strahlprüfung", der freigegebene Text bleibt.
+- F2 (Korrektur): "Sicht je Figur etwa 2,5 ms" gilt nur für das Sichtpolygon. Eine ganze Figur mit Standort und Maske braucht etwa 10 bis 11 ms, alle 4 Figuren etwa 37 bis 42 ms (vorher 189 bis 228 ms).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)

@@ -12,7 +12,13 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from dnd_tool.core.player_snapshot import PlayerFog, PlayerSnapshot, PlayerToken  # noqa: E402
 from dnd_tool.ui_player.display import PlayerDisplay  # noqa: E402
-from dnd_tool.ui_player.renderer import PlayerRenderer, Reduced, edge_blocks  # noqa: E402
+from dnd_tool.ui_player.renderer import (  # noqa: E402
+    PlayerRenderer,
+    Reduced,
+    block_cover,
+    edge_blocks,
+    smooth_region,
+)
 
 S = 4
 W, H = 1100, 700  # 3 x 2 Kacheln, letzte Kacheln angeschnitten
@@ -308,3 +314,164 @@ def _flat(levels):
     red.pad2 = np.pad(levels == 2, 1, mode="edge")
     red.e2 = levels == 2
     return red
+
+
+# --- Unabhängige Referenz der Kurve (Prüfung nach dem Bau, M1; Plan 28, Tests) ---
+
+
+def reference_margin(e: np.ndarray, ys: np.ndarray, xs: np.ndarray) -> np.ndarray:
+    """Eigene Rechnung, nicht der Renderer-Code: Ein Punkt (in Blockkoordinaten, Block
+    (r, c) ist [r, r+1] x [c, c+1]) ist gedeckt, wenn sein L1-Abstand zur konvexen Hülle
+    der gesehenen Blockmitten seiner Zelle höchstens 0,5 Block ist. Eckberührung (nur zwei
+    diagonale Mitten): die beiden Mitten getrennt. Außerhalb der Karte zählt der Randblock.
+    Rückgabe: 0,5 minus Abstand (positiv innen)."""
+    pad = np.pad(e, 1, mode="edge")
+    cy = np.floor(ys - 0.5).astype(np.int64)
+    cx = np.floor(xs - 0.5).astype(np.int64)
+    v, u = ys - (cy + 0.5), xs - (cx + 0.5)  # Lage in der Zelle, 0 bis 1
+    tl, tr = pad[cy + 1, cx + 1], pad[cy + 1, cx + 2]
+    bl, br = pad[cy + 2, cx + 1], pad[cy + 2, cx + 2]
+    d = {"tl": u + v, "tr": (1 - u) + v, "bl": u + (1 - v), "br": (1 - u) + (1 - v)}
+    count = tl.astype(int) + tr + bl + br
+    inf = np.full(ys.shape, np.inf)
+    one = np.select([tl, tr, bl, br], [d["tl"], d["tr"], d["bl"], d["br"]], inf)
+    # drei Mitten: Dreieck = Zelle jenseits der Gegendiagonale der fehlenden Ecke
+    missing = np.select([~tl, ~tr, ~bl, ~br], [d["tl"], d["tr"], d["bl"], d["br"]], inf)
+    three = np.maximum(0.0, 1.0 - missing)
+    two = np.select(
+        [tl & tr, bl & br, tl & bl, tr & br, tl & br, tr & bl],
+        [v, 1 - v, u, 1 - u, np.minimum(d["tl"], d["br"]), np.minimum(d["tr"], d["bl"])],
+        inf,
+    )
+    dist = np.select([count == 0, count == 1, count == 2, count == 3], [inf, one, two, three], 0.0)
+    return 0.5 - dist
+
+
+def map_cover(e: np.ndarray, scale: int):
+    """Deckung der Karte für alle Blöcke als Bild (h * scale, w * scale), 0 bis 255."""
+    h, w = e.shape
+    by, bx = np.mgrid[0:h, 0:w]
+    cover = block_cover(np.pad(e, 1, mode="edge"), by.ravel(), bx.ravel(), scale)
+    return cover.reshape(h, w, scale, scale).transpose(0, 2, 1, 3).reshape(h * scale, w * scale)
+
+
+def token_cover(e: np.ndarray, scale: int):
+    """Token-Zuschnitt (smooth_region) ohne Kantenglättung gerastert, 0 oder 255."""
+    h, w = e.shape
+    image = QImage(w * scale, h * scale, QImage.Format.Format_Grayscale8)
+    image.fill(0)
+    painter = QPainter(image)
+    painter.fillPath(smooth_region(e, scale), QColor(255, 255, 255))
+    painter.end()
+    arr = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), -1)
+    return arr[:, : image.width()].copy()
+
+
+def pixel_margin(e: np.ndarray, scale: int) -> np.ndarray:
+    h, w = e.shape
+    yy, xx = np.mgrid[0 : h * scale, 0 : w * scale]
+    return reference_margin(e, (yy + 0.5) / scale, (xx + 0.5) / scale)
+
+
+def assert_matches_reference(cover: np.ndarray, margin: np.ndarray, scale: int) -> None:
+    """Innen ganz gedeckt, außen gar nicht. Dazwischen nur der Saum: Rampe der Karte bzw.
+    Raster des Pfads je 0,5 Pixel euklidisch, im L1-Abstand höchstens 0,71 Pixel. Mit 1
+    Pixel Saum rutschten Sabotagen von 0,1 Block durch das Pixelgitter."""
+    seam = 0.75 / scale
+    inside, outside = margin > seam, margin < -seam
+    assert inside.any() and outside.any()
+    assert (cover[inside] == 255).all(), np.argwhere(inside & (cover != 255))[:5].tolist()
+    assert (cover[outside] == 0).all(), np.argwhere(outside & (cover != 0))[:5].tolist()
+
+
+def random_reduced(seed: int, shape=(24, 30)) -> list[np.ndarray]:
+    """Zufällige Blockmuster: roh (auch einzelne Blöcke und Eckberührungen) und wie im
+    Renderer verkleinert."""
+    rng = np.random.default_rng(seed)
+    raw = rng.random(shape) < 0.45
+    coarse = np.repeat(np.repeat(rng.random((shape[0] // 3, shape[1] // 3)) < 0.5, 3, 0), 3, 1)
+    return [raw, Reduced(coarse.astype(np.uint8) * 2).e2]
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("scale", [S, 4 * S])  # Kartenmaßstab und vierfache Auflösung
+def test_map_curve_matches_reference(seed, scale):
+    for e in random_reduced(seed):
+        assert_matches_reference(map_cover(e, scale), pixel_margin(e, scale), scale)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_token_clip_matches_reference(qapp, seed):
+    """Vierfache Auflösung: 0,7 px Abweichung im Kartenmaßstab sind hier fast 3 Pixel."""
+    scale = 4 * S
+    for e in random_reduced(seed):
+        assert_matches_reference(token_cover(e, scale), pixel_margin(e, scale), scale)
+
+
+def area(cover: np.ndarray, scale: int) -> float:
+    return float(cover.astype(np.float64).sum() / 255 / scale / scale)
+
+
+def test_single_block_is_diamond_with_half_area(qapp):
+    e = np.zeros((5, 5), bool)
+    e[2, 2] = True
+    scale = 4 * S
+    for cover in (map_cover(e, scale), token_cover(e, scale)):
+        assert abs(area(cover, scale) - 0.5) < 0.02
+        block = cover[2 * scale : 3 * scale, 2 * scale : 3 * scale]
+        assert block[scale // 2, scale // 2] == 255  # Mitte gedeckt
+        assert block[0, 0] == 0 and block[-1, -1] == 0  # Ecken frei
+        assert area(cover, scale) == area(block, scale)  # nichts außerhalb des Blocks
+
+
+def test_straight_edge_lies_on_block_border(qapp):
+    e = np.zeros((6, 8), bool)
+    e[:, :3] = True
+    scale = 4 * S
+    for cover in (map_cover(e, scale), token_cover(e, scale)):
+        assert (cover[:, : 3 * scale - 1] == 255).all()
+        assert (cover[:, 3 * scale + 1 :] == 0).all()
+        assert abs(area(cover, scale) - 3 * 6) < 0.02 * 6
+
+
+def test_corner_touch_stays_separate(qapp):
+    e = np.zeros((6, 6), bool)
+    e[1:3, 1:3] = True
+    e[3:5, 3:5] = True  # berühren sich nur in der Ecke (3, 3)
+    scale = 4 * S
+    for cover in (map_cover(e, scale), token_cover(e, scale)):
+        corner = cover[3 * scale - 2 : 3 * scale + 2, 3 * scale - 2 : 3 * scale + 2]
+        assert (corner == 0).all()
+        # je Quadrat 2 x 2 Blöcke mit vier abgeschnittenen Ecken zu je 1/8 Block²
+        assert abs(area(cover, scale) - 2 * (4 - 4 * 0.125)) < 0.05
+
+
+# --- Gurt (Prüfung nach dem Bau, N4; Plan 28: c2 nie über c1) ---
+
+
+class _Pads:
+    """Absichtlich widersprüchliche verkleinerte Stufen für den Gurt."""
+
+    def __init__(self, pad1, pad2):
+        self.pad1, self.pad2 = pad1, pad2
+
+
+def test_guard_keeps_visible_below_explored_and_inside_levels():
+    rng = np.random.default_rng(11)
+    mask = rng.integers(0, 3, (20, 20)).astype(np.uint8)
+    by, bx = (a.ravel() for a in np.mgrid[0:20, 0:20])
+    full = np.ones((22, 22), bool)
+    # Kante würde alles zeigen: c1 und c2 nur in den Stufen des Blocks
+    c1, c2 = PlayerRenderer._edge_cover(mask, _Pads(full, full), by, bx, S)
+    level = mask[by, bx][:, None, None]
+    assert (c1[np.broadcast_to(level == 0, c1.shape)] == 0).all()
+    assert (c2[np.broadcast_to(level < 2, c2.shape)] == 0).all()
+    assert (c1[np.broadcast_to(level >= 1, c1.shape)] == 255).all()
+    # sichtbar ohne erkundet (Widerspruch): c2 nie über c1
+    c1, c2 = PlayerRenderer._edge_cover(mask, _Pads(~full, full), by, bx, S)
+    assert (c1 == 0).all() and (c2 == 0).all()
+    # gemischt: überall c2 <= c1
+    pad1 = rng.random((22, 22)) < 0.5
+    pad2 = rng.random((22, 22)) < 0.5
+    c1, c2 = PlayerRenderer._edge_cover(mask, _Pads(pad1, pad2), by, bx, S)
+    assert (c2 <= c1).all()

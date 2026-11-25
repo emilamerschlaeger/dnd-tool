@@ -582,3 +582,9 @@ def test_map_edge_is_no_wall_for_standort():
     placement = cache.locate(0.3, 150, 50)
     assert placement.status == SEES
     assert (placement.part[:, 1] * S + S / 2 < 6).all()  # kleiner Teil links der Wand
+
+
+def test_vision_filter_check_is_active(vision_filter_check):
+    """Der Prüfschalter (27e) vergleicht hier wirklich (Prüfung nach dem Bau, N1)."""
+    sight([W("w", 100, 50, 300, 50)], (200, 150))
+    assert vision_filter_check["checked"] > 0

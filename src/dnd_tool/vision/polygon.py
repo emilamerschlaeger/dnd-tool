@@ -22,7 +22,7 @@ SIDE_ANGLE = 1e-5
 RAY_CHUNK = 512
 # Winkelfilter (27e, E-096): Strahlen je Gruppe, Polster und Schwellen
 GROUP_SIZE = 128
-ARC_PAD = 1e-6  # rad, weit über der Rundung von arctan2 und mod (etwa 1e-12)
+ARC_PAD = 1e-6  # rad, weit über der Rundung von arctan2 und mod (um 1e-15)
 NEAR_ORIGIN = 1e-3  # px: so nahe Strecken sind immer Kandidat
 WIDE_ARC = np.pi - 1e-3  # rad: so weite Bögen sind immer Kandidat
 
