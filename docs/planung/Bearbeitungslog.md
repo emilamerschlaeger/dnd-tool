@@ -2179,3 +2179,48 @@ Tests: ganze Suite 1494 grün, 1 übersprungen, Exit-Code 0, Last 1 Prozent. ruf
 ## Aktueller Stand (2026-11-25, Nacharbeiten nach Prüfung 27e und 28a: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-25): Korrektur-Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Nächster Schritt: Plan der Abnahme Phase 2 neu aufsetzen (Plan 26 zurückgestellt, seither 27a bis 28a und 27e)
+
+
+## Aktueller Stand (2026-11-25, Plan Abnahme Phase 2 neu: Laptop und Beamer, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil im Chat. Ersetzt Plan Einheit 26 (2026-11-23, zurückgestellt, E-088). Grundlage: Roadmap Phase 2 (W1, W2, W3, F2, F3, F4) und M2, Phasenregeln 1 und 4, E-057, E-076, E-089, E-095, E-097, E-098, Features F1, F8 mit Nachträgen.
+
+Lage [Sicher]: Alle Features von Phase 2 und die Einheiten 27a bis 27c, 28a und 27e sind gebaut, geprüft und committet. 27f entfällt (E-097), 28b ist Merkposten bis nach dem Beamer-Test. Abnahme laut Roadmap: Dungeon-Abschnitt der Session-1-Karte in unter 45 Minuten eingezeichnet, Sicht und Gedächtnis korrekt an Ecken und Türen. Am Beamer offen: Abnahme 200 ms neu messen (E-095), Reserve Spielerfenster (E-098), Lesbarkeit von Fog-Kante, Erkundet und Überblendung. Beamer-Auflösung unbekannt (Q-04).
+
+Ziel: Phase 2 in zwei Teilen abnehmen. Teil A jetzt am Laptop im Fenstermodus, Teil B im Januar am Beamer als Ergänzung der Beamer-Abnahme M2 (wie E-057 für M1b).
+
+Teil A, Laptop (jetzt):
+- Claude vorher: Dauertest mit Sicht als Skript im Scratchpad, kein Code im Repo (große Karte, 1000 Wandstücke, Türen, 4 Spielerfiguren, viele Ablege- und Türvorgänge, Pinsel, Rückgängig, Erkundetes vergessen, Speichern und Laden; geprüft: keine Ausnahme, Speicher nach dem Einschwingen, kein DM-Datum im Snapshot). Abnahmemessung zusätzlich mit Spielerfenster 1920 x 1080 statt 1280 x 800, nur berichtet. Über 200 ms: Stopp und Rückfrage
+- Emil, Checkliste im Chat (etwa 60 bis 90 Minuten): Szene "LMoP 1-02 Cragmaw Hideout 28x19" laden und sofort unter neuem Namen speichern, die Szene von Emil bleibt unberührt
+  - A Wände (W1, W2): Stoppuhr, Dungeon-Abschnitt einzeichnen, unter 45 Minuten, Stolperstellen notieren
+  - B Sicht (F2, W3): Ecken, T-Stöße, Türen, Figur auf oder an der Wand, Wandecke genau waagrecht links der Figur (Naht 27e)
+  - C Gedächtnis und Fog (F3, F1): erkundet, Erkundetes vergessen (27b), Pinsel mit Doppeltupfer (27a), Rückgängig, Sperre
+  - D Darstellung (F3, F4, F8): glatte Fog-Kante, Token-Kante an derselben Linie (27c, 28a), Überblendung, Halbe-Felder-Regel für Monster
+  - E Ablauf: Ablegen, Türen, Speichern und Laden, Tempo spürbar
+  - F Informationsschutz: keine Wände, Türen, Notizen, versteckten Tokens, Monster hinter Türen bei den Spielern
+- Ergebnis je Nummer im Chat, Folgearbeiten als eigene Einheiten
+
+Teil B, Beamer (M2, Januar), Ergänzung der Roadmap M2:
+- B1 Abnahmetest am Laptop mit Beamer im Vollbild (Median unter 200 ms), Teilgrenze Spielerfenster, Reserve für 28b (E-098)
+- B2 Lesbarkeit aus 3 bis 4 Metern: Fog-Kante, erkundet gegen unbekannt, Überblendung, Profil "Beamer"
+- B3 Überblendung und Bildzwischenspeicher ruckelfrei im Vollbild, Windows-Skalierung 125 und 150 Prozent mit Sicht
+- Danach: Testsession am Beamer gibt den neuen Spielstand frei (E-076), neuer Git-Tag
+
+Nach Teil A: je nach Entscheidung Haken "Phase 2 abgenommen" oder erst nach Teil B. Git-Tag als Rückfallstand. Spielstand für den Tisch bleibt `phase2-vor-session1` bis zur Testsession (E-076).
+
+Größtes Risiko: Im Vollbild am Beamer (größeres Spielerfenster) reißt die Abnahme 200 ms, erst im Januar entdeckt. Gegenmaßnahme: Messung bei 1920 x 1080 jetzt in Teil A.
+Zweites Risiko: Stoppuhr über 45 Minuten, dann Nacharbeit an W1 vor Session 1.
+Alternative: ganze Abnahme in einem Durchgang im Januar am Beamer. Weniger Aufwand, aber Phase 3 bliebe bis dahin gesperrt und Fehler aus Teil A kämen spät.
+
+
+## Aktueller Stand (2026-11-25, Abnahme Phase 2: Entscheidungen und Vorarbeit Teil A)
+- Entscheidungen Emil im Chat (2026-11-25): Haken "Phase 2 abgenommen" nach Teil A, Teil B als Ergänzung von M2 (wie E-057). Dauertest als Skript im Scratchpad. Messung bei 1920 x 1080 nur berichten, über 200 ms Stopp. Keine Prüfung des Plans in frischer Sitzung. Teil B als Nachtrag in die Roadmap (Haken Emil). Teil A am 2026-11-26 (E-099)
+
+Vorarbeit Claude (Skripte im Scratchpad, kein Code im Repo), Last 1 Prozent:
+- Dauertest mit Sicht: 5000 Aktionen in 2,6 min, keine Ausnahme. Aufbau graue Karte 4800 x 4000, 1000 Wandstücke mit 20 Türen, 4 Spielerfiguren, 10 Monster mit Notizen, einige versteckt. Aktionen: Figur ablegen 1800 (langsamste 312 ms), Monster ablegen 744, Tür 738 (langsamste 134 ms), Pinsel 393, Fog rückgängig 256, Sichtbarkeit 237, Sicht aus mit Erkundetes vergessen und an 99, Speichern 41, Laden 45 (langsamste 588 ms), Autosave 647. Alle 200 Aktionen geprüft: Kennwort SECRET (Notizen, Wand- und Tür-IDs) nie im Spieler-Snapshot, versteckte Tokens nie im Snapshot und nie im Spielerfenster. Speicher nach Einschwingen 821 MB, am Ende 839 MB, Wachstum +18 MB (Grenze 50). Gegenprobe: Kennwort in einem sichtbaren Token macht die Prüfung rot
+- Abnahme Ablegen bis Spielerbild, je 3 Läufe: Spielerfenster 1280 x 800 Median 144 bis 148 ms (Spielerfenster 115 bis 118 ms), 1920 x 1080 Median 147 bis 155 ms (Spielerfenster 115 bis 121 ms). Die Fenstergröße wirkt kaum [Wahrscheinlich: Kacheln werden in Kartenpixeln gerechnet]. Unter 200 ms, kein Stopp
+- Wartet auf Emil: Checkliste Teil A am 2026-11-26, Nachtrag in der Roadmap
+
+
+## Aktueller Stand (2026-11-25, Abnahme Phase 2: Nachtrag Roadmap und Commit)
+- Freigabe Emil im Chat (2026-11-25): Nachtrag in der Roadmap stimmt (Haken gesetzt), Planungsdateien als eigener Commit
+- Nächster Schritt: Checkliste Teil A am 2026-11-26 vollständig im Chat

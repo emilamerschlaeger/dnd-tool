@@ -107,6 +107,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-096 | 2026-11-25 | Plan 27e nach Prüfung: Winkelbereich der Strecken in drei Kopien (−2π, 0, +2π) wegen Nebenstrahlen über ±π, Vergleiche geschlossen. Gruppengröße als Parameter (128), Auswahl als reine Funktion mit Test je Paar aus Strahl und Strecke, Bitgleichheit auch mit Gruppengröße 1 und 2. Immer Kandidat: Abstand zur Strecke unter 1e-3 px oder Bogen über π − 1e-3. Polster 1e-6 + EPS / min(r_a, r_b). Leere Gruppe ohne Aufruf. Prüfschalter in den Sichttests außer Zeittests. Grenze 1000 Stücke bleibt, Merkposten vor W5 nur teilweise erledigt. Messung mit Abnahmetest und Türklick bis zum Bild, danach Entscheidung zu 27f. Keine zweite Prüfung des Plans, Prüfung nach dem Bau zusammen mit 28a | Prüfung des Plans 27e (H1, H2, M1 bis M4, N1 bis N4), Vorschläge Claude, Entscheidung Emil im Chat | gültig, präzisiert E-074 und E-089 |
 | E-097 | 2026-11-25 | Einheit 27f (bei einer Tür nur betroffene Figuren neu rechnen) entfällt. Nach 27e kostet die Sicht aller Figuren beim Türklick etwa 10 von 92 ms | Messung 27e (Türklick bis Spielerbild 258 -> 92 ms), Vorschlag Claude, Entscheidung Emil im Chat | gültig, ändert E-088 und E-089 |
 | E-098 | 2026-11-25 | Optimierung (Merkposten): Spielerfenster beim Ablegen entlasten. Die Teilgrenze von 125 ms hat nach 27e nur 5 bis 8 ms Reserve (117 bis 120 ms, vor 27e einmal 128 ms ohne Last), 28b würde dort zusätzlich kosten. Vor 28b und bei der Messung am Beamer im Januar berücksichtigen | Messung 27e, Entscheidung Emil im Chat: als allgemeiner Merkposten für Optimierung. Nicht geplant | Merkposten |
+| E-099 | 2026-11-25 | Abnahme Phase 2 in zwei Teilen: Teil A am Laptop im Fenstermodus (Checkliste A bis F: Wände unter 45 Minuten, Sicht, Gedächtnis und Fog, Darstellung, Ablauf, Informationsschutz, dazu Dauertest und Messung von Claude). Nach Teil A Haken "Phase 2 abgenommen", Phase 3 darf starten. Teil B am Beamer als Ergänzung von M2 (Abnahme 200 ms im Vollbild, Teilgrenze Spielerfenster, Lesbarkeit von Fog-Kante, erkundet und Überblendung, Windows-Skalierung mit Sicht). Ersetzt Plan Einheit 26 | Plan Abnahme Phase 2 neu, Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-057 und E-088 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -256,3 +257,5 @@ Umgesetzt (Claude, 2026-11-24): E-095 (28a ohne Hilfsfäden, Grenzen) neu.
 Umgesetzt (Claude, 2026-11-25): E-096 (Plan 27e nach Prüfung) neu.
 
 Umgesetzt (Claude, 2026-11-25): E-097 (27f entfällt) und E-098 (Spielerfenster entlasten, Merkposten) neu.
+
+Umgesetzt (Claude, 2026-11-25): E-099 (Abnahme Phase 2 in zwei Teilen) neu.

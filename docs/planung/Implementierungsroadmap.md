@@ -121,3 +121,10 @@ Anlass: Emil kann drei Prüfpunkte erst im Januar prüfen (E-057). Ergänzt M1b 
 Umgesetzt (Claude, 2026-11-17): M1b nach der Checkliste Einheit 18 abgenommen (Haken nach Freigabe im Chat). Hardware-Prüfpunkte in M2 (E-057). E-059.
 
 Umgesetzt (Claude, 2026-11-18): Phase 2 vor der Beamer-Abnahme gestartet (Phasenregel 4, E-061). Git-Tag `m1b` als Rückfallstand für Session 1.
+
+## Nachtrag (Claude, 2026-11-25): Abnahme Phase 2 in zwei Teilen
+Anlass: Plan Abnahme Phase 2, Entscheidung Emil im Chat (E-099). Ergänzt Phase 2 und M2.
+- Phase 2 (Ergänzung): Die Abnahme läuft in zwei Teilen. Teil A am Laptop im Fenstermodus mit Checkliste: Wände des Dungeon-Abschnitts unter 45 Minuten, Sicht an Ecken und Türen, Gedächtnis und Fog, Darstellung, Ablauf, Informationsschutz. Nach Teil A ist Phase 2 abgenommen, Phase 3 darf starten.
+- M2 (Ergänzung): Teil B der Abnahme Phase 2 am Beamer. Ablegen bis Spielerbild im Vollbild unter 200 ms, Teilgrenze Spielerfenster, Lesbarkeit von Fog-Kante, erkundet und Überblendung aus 3 bis 4 Metern, Überblendung ruckelfrei im Vollbild, Windows-Skalierung 125 % und 150 % mit Sicht. Danach gibt die Testsession am Beamer den neuen Spielstand frei (E-076).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
