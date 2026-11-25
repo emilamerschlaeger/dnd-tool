@@ -112,6 +112,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-101 | 2026-11-25 | Einheit 28c: Punktartefakte aus sehr schmalen, echten Sichtkeilen (nach der Verkleinerung um einen Block bleiben schräge Ketten einzelner Blöcke, gezeichnet als Rauten) werden nicht gezeigt. Dünne Reste nach der Verkleinerung fallen weg, für Karte und Token-Zuschnitt gleich. Kein Leck (Diagnose auf allen Feldmitten der Szene Abnahme Phase 2) | Abnahme Teil A, Befund Emil, Möglichkeit 1 von 4, Vorschlag Claude, Entscheidung Emil im Chat | angenommen, Plan folgt |
 | E-102 | 2026-11-25 | Türen setzen mit Wahl: Tür beginnt frei irgendwo auf der Wand (wie heute) oder verläuft von Wandecke zu Wandecke und rastet dort ein | Abnahme Teil A, Wunsch Emil im Chat (W3). Nicht gebaut | Optimierung (Merkposten), Klärung offen |
 | E-103 | 2026-11-25 | 28c nach Prüfung: Bei flachen, schmalen Sichtkeilen bleiben kleine Flecken aus vollen 2 x 2-Quadraten (echte Sicht, kein Leck). Sie werden hingenommen, die Akzeptanz von E-101 wird eingeschränkt (Korrektur-Nachtrag in Features). Nacharbeit: Tests mit Überblendung, an Kachelgrenzen, mit breitem Spalt und Masken aus 1 Zeile oder 1 Spalte, Randstreifen in Reduced ohne np.pad. Flackern schmaler Streifen ohne Überblendung wird am Beamer geprüft (Teil B) | Prüfung nach dem Bau 28c (H1, M1, M2, N1, N3), Vorschläge Claude, Entscheidung Emil im Chat | gültig, präzisiert E-101 |
+| E-104 | 2026-11-25 | Einheit 29 (E-098): Spielerfenster entlasten in zwei Teilen. 29a Kleinoptimierungen in `_mix_tile`, bitgleich, ohne Prüfung des Plans. 29b Teil-Update: Grundbild je Kachel zwischenspeichern, beim Ablegen nur geänderte Blöcke samt Kantenumgebung neu mischen. Erst Probe im Scratchpad, Stopp-Punkt, Prüfung des Plans in frischer Sitzung. Speicher etwa 4 Byte je Kartenpixel erlaubt. Teilgrenze anheben abgelehnt | Messung: nur 11 bis 17 Prozent der Blöcke in neu gezeichneten Kacheln ändern sich beim Ablegen. Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-098 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -267,3 +268,5 @@ Umgesetzt (Claude, 2026-11-25): E-099 (Abnahme Phase 2 in zwei Teilen) neu.
 Umgesetzt (Claude, 2026-11-25): E-100 (Phase 2 abgenommen), E-101 (28c Punktartefakte) und E-102 (Türen von Ecke zu Ecke) neu.
 
 Umgesetzt (Claude, 2026-11-25): E-103 (28c nach Prüfung, Flecken hingenommen) neu.
+
+Umgesetzt (Claude, 2026-11-25): E-104 (Einheit 29 in zwei Teilen) neu.

@@ -2316,3 +2316,40 @@ Tests: erster voller Lauf 1 rot (Teilgrenze Spielerfenster 131 ms, im Hintergrun
 ## Aktueller Stand (2026-11-25, Nacharbeiten 28c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-25): Praxischeck flache Blicke Punkte 1 bis 4 in Ordnung, Flecken stören nicht, Korrektur-Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Offen: Merkposten E-098 (Spielerfenster entlasten, empfindlich gegen Hintergrundlast), E-102 (Türen von Ecke zu Ecke), 28b, E-090, E-094. Teil B der Abnahme am Beamer in M2 mit B4 (Flackern schmaler Streifen). Start Phase 3 nur nach Haken Emil
+
+
+## Aktueller Stand (2026-11-25, Plan Einheit 29: Spielerfenster entlasten, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil. Entscheidung Emil im Chat (2026-11-25): E-098 vor Phase 3 und den anderen Merkposten. Grundlage: F2 (Abnahme 200 ms), F3, F8, E-093, E-095, E-098.
+
+Lage, gemessen im Aufbau des Abnahmetests (Skripte im Scratchpad, Last 3 Prozent):
+- Spielerfenster je Ablegen 114 bis 134 ms, Median 121 (Teilgrenze 125). Davon `_mix_tile` etwa 103 ms für 34 bis 40 Kacheln je 512 x 512 px, `_reduce` 6 ms, Kachelauswahl 3 ms
+- In `_mix_tile`: eigene Rechnung 39 ms, Deckungsgrade der Kantenblöcke 20 ms, Mischen der Kantenpixel 13 ms, "erkundet" mischen 10 ms, Kantenblöcke suchen 8 ms, Grundbild kopieren 6 ms, Nachbarschaft vergleichen 6 ms, Überblendungsbild leeren 4 ms
+- [Sicher] Nur 11 bis 17 Prozent der Blöcke in den neu gezeichneten Kacheln ändern sich beim Ablegen. Mit Kacheln von 256 px wären es 18 bis 28 Prozent, bei 62 Prozent der heutigen Fläche
+- Probe: Masken direkt auf den Pixeln statt auf der 4D-Blockansicht, bitgleich, etwa 0,3 ms je Kachel schneller (rund 10 ms je Ablegen)
+
+Möglichkeiten:
+- A Kleinoptimierungen, bitgleich: Masken zeilenweise auf den Pixeln, weniger Kopien. Gewinn [Vermutung] 10 bis 15 ms. Risiko gering
+- B Teil-Update (Empfehlung, mit Stopp-Punkt): Grundbild je Kachel (Karte, Helligkeit, Kontrast, Grid) einmal zwischenspeichern und beim Ablegen nur die geänderten Blöcke samt Umgebung der Kante neu mischen, nicht die ganze Kachel. Gewinn [Vermutung] 50 bis 70 ms. Speicher etwa 4 Byte je Kartenpixel (Cragmaw 21 MB, künstliche Stadt 77 MB). Eingriff in den leckkritischen Renderer und die Überblendung
+- C Kacheln 256 statt 512 px: Gewinn [Vermutung] 25 bis 35 ms, dafür 4 mal so viele Kacheln. Ändert die Kachelgröße aus der Prüfung zu 25c
+- D Teilgrenze anheben: verschiebt das Problem, lehne ich ab
+
+Vorschlag: zuerst A (eigene kleine Einheit 29a), dann B als 29b mit Probe im Scratchpad und Stopp-Punkt vor dem Code im Repo, Prüfung des Plans 29b in frischer Sitzung.
+Tests: alle Lecktests, "schrittweise gleich frisch" mit und ohne Überblendung, fester Fall an der Kachelgrenze aus 28c, Bitgleichheit A gegen heute, B gegen ganze Kachel. Sabotage-Gegenprobe. Messung abwechselnd gegen den Stand vorher.
+Größtes Risiko (B): Ein Teil-Update vergisst Blöcke, deren Kante sich über die Nachbarschaft ändert, und zeigt dort alte, eventuell hellere Pixel. Gegenmaßnahme: Bitgleichheit mit dem Neuzeichnen der ganzen Kachel als Pflichttest auf vielen Zufallsfolgen, Gurt bleibt.
+Alternative: nur A und C. Kleinerer Eingriff, weniger Gewinn.
+
+
+## Aktueller Stand (2026-11-25, Plan 29 freigegeben)
+- Entscheidungen Emil im Chat (2026-11-25): Ablauf wie vorgeschlagen, erst 29a (Kleinoptimierungen, bitgleich, ohne Prüfung des Plans), dann 29b (Teil-Update) mit Probe im Scratchpad, Stopp-Punkt und Prüfung des Plans in frischer Sitzung. Speicher für das Grundbild je Kachel (etwa 4 Byte je Kartenpixel, größte Karte rund 68 MB) in Ordnung (E-104)
+
+
+## Aktueller Stand (2026-11-25, Einheit 29a: gemessen und zurückgenommen)
+- Gebaut: In `_mix_tile` Masken für "erkundet", "unbekannt" und die Überblendung direkt auf den Pixeln statt auf der 4D-Blockansicht. Bitgleich: 432 Bilder (4 Anzeige-Einstellungen, Grid, 6 Folgen je, Zwischenbilder der Überblendung) alt gegen neu ohne abweichendes Pixel. Renderer-Tests grün
+- Gemessen (abwechselnd gegen den letzten Commit, 5 Paare, Last 3 Prozent): Spielerfenster alt 113 bis 117 ms, neu 126 bis 131 ms. Langsamer, Teilgrenze in allen 5 Läufen gerissen
+- Eigener Fehler: Die Probe hatte große Flächen "erkundet" und "unbekannt" und keine Überblendung. Beim Ablegen sind diese Flächen je Kachel meist klein, die Blockmasken treffen wenige Blöcke, die Pixelmasken laufen dagegen über jede ganze Kachel, mit Überblendung mehrfach
+- Zurückgenommen (git checkout der einen Datei, sonst keine offenen Änderungen darin). Weitere Kleinoptimierungen (Kantenblöcke und Nachbarschaft einmal je Stand statt je Kachel) [Vermutung] 2 bis 5 ms, lohnt nicht
+- Folgerung: Nennenswerte Entlastung nur über das Teil-Update (29b). Wartet auf Emil: 29a streichen, mit der Probe zu 29b beginnen
+
+
+## Aktueller Stand (2026-11-25, 29a gestrichen)
+- Entscheidung Emil im Chat (2026-11-25): 29a gestrichen, direkt Probe zu 29b (Teil-Update) im echten Ablauf des Abnahmetests, danach Stopp-Punkt mit Messwerten und Plan zur Prüfung in frischer Sitzung. Planungsdateien als eigener Commit
