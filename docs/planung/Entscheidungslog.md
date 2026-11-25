@@ -108,6 +108,9 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-097 | 2026-11-25 | Einheit 27f (bei einer Tür nur betroffene Figuren neu rechnen) entfällt. Nach 27e kostet die Sicht aller Figuren beim Türklick etwa 10 von 92 ms | Messung 27e (Türklick bis Spielerbild 258 -> 92 ms), Vorschlag Claude, Entscheidung Emil im Chat | gültig, ändert E-088 und E-089 |
 | E-098 | 2026-11-25 | Optimierung (Merkposten): Spielerfenster beim Ablegen entlasten. Die Teilgrenze von 125 ms hat nach 27e nur 5 bis 8 ms Reserve (117 bis 120 ms, vor 27e einmal 128 ms ohne Last), 28b würde dort zusätzlich kosten. Vor 28b und bei der Messung am Beamer im Januar berücksichtigen | Messung 27e, Entscheidung Emil im Chat: als allgemeiner Merkposten für Optimierung. Nicht geplant | Merkposten |
 | E-099 | 2026-11-25 | Abnahme Phase 2 in zwei Teilen: Teil A am Laptop im Fenstermodus (Checkliste A bis F: Wände unter 45 Minuten, Sicht, Gedächtnis und Fog, Darstellung, Ablauf, Informationsschutz, dazu Dauertest und Messung von Claude). Nach Teil A Haken "Phase 2 abgenommen", Phase 3 darf starten. Teil B am Beamer als Ergänzung von M2 (Abnahme 200 ms im Vollbild, Teilgrenze Spielerfenster, Lesbarkeit von Fog-Kante, erkundet und Überblendung, Windows-Skalierung mit Sicht). Ersetzt Plan Einheit 26 | Plan Abnahme Phase 2 neu, Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-057 und E-088 |
+| E-100 | 2026-11-25 | Phase 2 abgenommen (Teil A am Laptop). Wände des Dungeon-Abschnitts in 27 Minuten, Sicht, Gedächtnis, Darstellung, Ablauf und Informationsschutz in Ordnung, Dauertest und Messung bestanden. Teil B am Beamer folgt in M2. Folgearbeiten E-101 und E-102 | Abnahme Teil A, Entscheidung Emil im Chat | gültig |
+| E-101 | 2026-11-25 | Einheit 28c: Punktartefakte aus sehr schmalen, echten Sichtkeilen (nach der Verkleinerung um einen Block bleiben schräge Ketten einzelner Blöcke, gezeichnet als Rauten) werden nicht gezeigt. Dünne Reste nach der Verkleinerung fallen weg, für Karte und Token-Zuschnitt gleich. Kein Leck (Diagnose auf allen Feldmitten der Szene Abnahme Phase 2) | Abnahme Teil A, Befund Emil, Möglichkeit 1 von 4, Vorschlag Claude, Entscheidung Emil im Chat | angenommen, Plan folgt |
+| E-102 | 2026-11-25 | Türen setzen mit Wahl: Tür beginnt frei irgendwo auf der Wand (wie heute) oder verläuft von Wandecke zu Wandecke und rastet dort ein | Abnahme Teil A, Wunsch Emil im Chat (W3). Nicht gebaut | Optimierung (Merkposten), Klärung offen |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -259,3 +262,5 @@ Umgesetzt (Claude, 2026-11-25): E-096 (Plan 27e nach Prüfung) neu.
 Umgesetzt (Claude, 2026-11-25): E-097 (27f entfällt) und E-098 (Spielerfenster entlasten, Merkposten) neu.
 
 Umgesetzt (Claude, 2026-11-25): E-099 (Abnahme Phase 2 in zwei Teilen) neu.
+
+Umgesetzt (Claude, 2026-11-25): E-100 (Phase 2 abgenommen), E-101 (28c Punktartefakte) und E-102 (Türen von Ecke zu Ecke) neu.

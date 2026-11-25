@@ -2224,3 +2224,33 @@ Vorarbeit Claude (Skripte im Scratchpad, kein Code im Repo), Last 1 Prozent:
 ## Aktueller Stand (2026-11-25, Abnahme Phase 2: Nachtrag Roadmap und Commit)
 - Freigabe Emil im Chat (2026-11-25): Nachtrag in der Roadmap stimmt (Haken gesetzt), Planungsdateien als eigener Commit
 - Nächster Schritt: Checkliste Teil A am 2026-11-26 vollständig im Chat
+
+
+## Aktueller Stand (2026-11-25, Abnahme Phase 2 Teil A: Ergebnis und Diagnose Punktartefakte)
+Rückmeldung Emil im Chat (2026-11-25), Checkliste Teil A in der Szene "Abnahme Phase 2" (Kopie der Cragmaw-Szene, 523 Wandstücke):
+- A: Gesamtzeit 27 Minuten (Ziel unter 45). Wunsch: Türen umschaltbar frei auf Wänden oder an Wandecken setzen. Befund: Punktartefakte, wenn die Sicht nah an Wänden vorbeigeht (Screenshot: Punktreihe vom Wandeck schräg in den Fog). Sonst in Ordnung
+- B bis F: alles in Ordnung
+
+Diagnose Punktartefakte (Skripte im Scratchpad, Szene nur gelesen):
+- Ursache [Sicher für die geprüften Fälle]: echte, sehr schmale Sichtkeile, wenn eine Figur knapp an einer konvexen Wandecke vorbei durch einen Gang sieht. Nach der Verkleinerung um einen Block (28a) bleibt vom 2 bis 3 Blöcke breiten Keil eine schräge Kette einzelner Blöcke, die sich nur an den Ecken berühren. Jeder wird als kleine Raute gezeichnet (Eckberührung getrennt, E-093), das ergibt die Punktreihe
+- Kein Leck: Figur auf jede Feldmitte der Szene, Türen offen und zu. 68 bzw. 63 Stellungen mit Einzelblöcken, 221 bzw. 185 Einzelblöcke, keiner liegt hinter einer Wand (Schnitttest mit exakter Arithmetik). Beispiel Figur (1954, 350): Keil 0,54 px an der Ecke w484/w493 und 3,67 px an der Ecke w319/w320 vorbei, 504 sichtbare Punkte, keiner hinter einer Wand
+- Die genaue Stelle aus dem Screenshot ist nicht nachgestellt, die gespeicherte Szene zeigt sie nicht mehr [Vermutung: durch "vergessen" in C4 entfernt]
+- Wartet auf Emil: Entscheidung zu den Punktartefakten, Klärung des Tür-Wunschs, Abnahme Phase 2 Teil A
+
+
+## Aktueller Stand (2026-11-25, Phase 2 abgenommen, Plan Einheit 28c, Vorschlag)
+- Entscheidungen Emil im Chat (2026-11-25): Phase 2 abgenommen (Haken in der Roadmap, E-100). Punktartefakte: Möglichkeit 1, dünne Reste nach der Verkleinerung weglassen (E-101). Türen: Wahl zwischen freiem Beginn auf der Wand und Tür von Wandecke zu Wandecke mit Einrasten (E-102)
+
+### Plan 28c (F3, F8): Punktartefakte, Vorschlag
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil.
+- Ziel: Schmale, echte Sichtkeile erzeugen keine Punktreihen mehr. Karte und Token-Zuschnitt enden weiter an derselben Linie
+- Modul: nur `ui_player/renderer.py`. Neue Funktion `drop_thin` auf die verkleinerten Stufen, angewendet in `Reduced` (e1 und e2) und in `seen_region`. Ergebnis ist immer eine Teilmenge des Verkleinerten: Die Spieler sehen höchstens weniger, nie mehr
+- Variante A: nur Blöcke ohne Nachbarn oben, unten, links, rechts fallen weg (schräge Ketten). Variante B (Empfehlung): nur Blöcke bleiben, die zu einem vollen Quadrat aus 2 x 2 Blöcken gehören (Mindestbreite 2 Blöcke). B entfernt auch kurze Striche und gerade Linien von 1 Block Breite
+- Tests: schräge Kette zeigt nichts, 2 x 2 bleibt, Linie 1 Block (B), Teilmenge auf Zufallsmasken, schrittweise gleich frisch (T3) mit Änderungen nahe der Kachelgrenze, bestehende Lecktests, Referenz- und Kantentests aus 28a und den Nacharbeiten unverändert. Diagnose-Stellung aus der Szene als Test mit nachgebauten Wänden. Sabotage-Gegenprobe. Messung Abnahme und Teilgrenze Spielerfenster
+- Größtes Risiko: B wirkt einen Block weiter als die Verkleinerung. Kacheln am Rand einer Änderung werden dann eventuell nicht neu gezeichnet und zeigen alte Punkte. Gegenmaßnahme: Erweiterung der neu zu zeichnenden Kacheln prüfen und anpassen, Test T3. Zweites Risiko: Teilgrenze Spielerfenster (Reserve 5 bis 8 ms, E-098)
+- Alternative: Variante A, weniger Wirkung, kein Einfluss auf die Erweiterung
+- Praxischeck: Figur an die Stellungen aus der Diagnose, keine Punktreihen. Breite Sicht unverändert
+
+
+## Aktueller Stand (2026-11-25, Plan 28c freigegeben)
+- Entscheidungen Emil im Chat (2026-11-25): 28c mit Variante B (Mindestbreite 2 Blöcke), keine Prüfung des Plans, Prüfung nach dem Bau. Türen von Ecke zu Ecke (E-102) als Optimierung notiert, vorerst nicht wichtig (Status Merkposten). Reihenfolge: 28c zuerst. Planungsdateien committen, Git-Tag `phase2-abgenommen`

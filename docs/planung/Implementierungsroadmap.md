@@ -53,7 +53,7 @@ Features: K1 bis K7, B1, B2, B3, T1, T2, T3, T5, T6, F1
 Features: W1, W2, W3, F2, F3, F4
 - Abnahme: Dungeon-Abschnitt der Session-1-Karte in unter 45 Minuten eingezeichnet, Sicht und Gedächtnis korrekt an Ecken und Türen
 - [x] Phase 2 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-18)
-- [ ] Phase 2 abgenommen (Emil)
+- [x] Phase 2 abgenommen (Emil) (Emil im Chat, 2026-11-25)
 
 ## Phase 3: Komfort
 Features: F5, F6, W4, T4
@@ -128,3 +128,5 @@ Anlass: Plan Abnahme Phase 2, Entscheidung Emil im Chat (E-099). Ergänzt Phase 
 - M2 (Ergänzung): Teil B der Abnahme Phase 2 am Beamer. Ablegen bis Spielerbild im Vollbild unter 200 ms, Teilgrenze Spielerfenster, Lesbarkeit von Fog-Kante, erkundet und Überblendung aus 3 bis 4 Metern, Überblendung ruckelfrei im Vollbild, Windows-Skalierung 125 % und 150 % mit Sicht. Danach gibt die Testsession am Beamer den neuen Spielstand frei (E-076).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+Umgesetzt (Claude, 2026-11-25): Phase 2 nach Teil A abgenommen (E-099, E-100). Teil B am Beamer als Ergänzung von M2. Folgearbeiten: 28c Punktartefakte (E-101), Türen von Ecke zu Ecke (E-102).
