@@ -438,3 +438,11 @@ Anlass: Einheit 27c, Entscheidungen Emil im Chat.
 - Akzeptanz: Kein Pixel eines Tokens liegt außerhalb der Stufe 2. Ein Monster mitten im Gesehenen ist ganz zu sehen. Spielerfiguren sind nie zugeschnitten (E-080).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-24)
+
+## Nachtrag (Claude, 2026-11-24): Glatte Fog-Kante der Karte (E-092, E-093, E-095)
+Anlass: Rückmeldung Emil zu 27c (heller Streifen), Plan 28 nach zwei Prüfungen, Entscheidungen Emil im Chat.
+- F3, F8 (Änderung): Die Kanten zwischen unbekannt, erkundet und sichtbar sind bei den Spielern glatt statt in 4-px-Stufen. Karte und Tokens enden an derselben Linie, ein Token kommt direkt aus dem Fog. Die Linie liegt immer innerhalb des Gesehenen: Hell sichtbare Karte endet etwa 4 px früher als die Stufen, ein Fleck von einem Block zeigt nichts. Am Kartenrand gibt es keinen Fog-Rahmen.
+- F2 (Änderung zur Abnahme): Grenze bleibt 200 ms bei 1000 Wandstücken, im Testlauf 210 ms wegen Last auf dem Rechner. Am Beamer im Januar neu messen.
+- Akzeptanz: Kein heller Kartenpixel außerhalb der Stufe 2, kein erkundeter außerhalb der Stufe 1 oder 2, auch mit Kantenglättung und Zoom. Unbekannt ist genau die Fog-Farbe. Token-Kante und Kartenkante liegen höchstens 1 Kartenpixel auseinander.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)

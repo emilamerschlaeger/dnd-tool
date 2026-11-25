@@ -270,11 +270,12 @@ def render_size(renderer, width, height):
 
 def shrink_px(mask: np.ndarray, px: int) -> np.ndarray:
     """Nur Pixel, deren Umgebung von ``px`` Pixeln (alle 8 Richtungen) ganz in der Maske
-    liegt. Außerhalb des Bildes zählt als nicht in der Maske."""
+    liegt. Außerhalb des Bildes zählt wie der Rand: Seit 28a (M2, E-093) reicht der
+    Zuschnitt bis an den Kartenrand, außerhalb der Karte gibt es nichts zu verbergen
+    (bewusst geändert)."""
     out = mask.copy()
     h, w = mask.shape
-    padded = np.zeros((h + 2 * px, w + 2 * px), dtype=bool)
-    padded[px:-px, px:-px] = mask
+    padded = np.pad(mask, px, mode="edge")
     for dy in range(2 * px + 1):
         for dx in range(2 * px + 1):
             out &= padded[dy : dy + h, dx : dx + w]

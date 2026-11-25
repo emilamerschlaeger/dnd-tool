@@ -183,7 +183,8 @@ def test_clip_time_drag_and_large_token(qapp):
         moved = PlayerToken("big", 2400.0 + step * 20, 2000.0, RED, 600.0)
         snap = snapshot(levels, [*tokens, moved if step else big], width, height)
         start = time.perf_counter()
-        renderer._update_clip(snap)
+        # Seit 28a mit den verkleinerten Stufen, beim Ziehen aus dem Zwischenspeicher
+        renderer._update_clip(snap, renderer._reduce(levels))
         times.append((time.perf_counter() - start) * 1000)
     per_frame = float(np.median(times[2:]))
     print(f"Zuschnitt beim Ziehen (14 Tokens, eines 600 px bei 150 %): {per_frame:.1f} ms")

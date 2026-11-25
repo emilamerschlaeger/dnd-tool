@@ -196,10 +196,9 @@ def test_dirty_tiles_equal_old_loop(qapp, scale):
         new[y, x] = (new[y, x] + 1) % 3
         cases.append(new)
     for new in cases:
-        r._rendered_mask = base
-        r._rendered_grid = None
-        r._rendered_state = r.display.tile_state
-        assert r._dirty_tiles(new, None, scale) == old_dirty_tiles(base, new, scale)
+        # Seit 28a: reine Zuordnung von Punkten zu Kacheln getrennt (bewusst angepasst),
+        # die Erweiterung um zwei Blöcke prüft test_unit28a.py
+        assert r.tiles_of_points(base != new, scale) == old_dirty_tiles(base, new, scale)
 
 
 # --- Überblendung pro Punkt: Differenztest (H3, Leck) ---
@@ -211,11 +210,15 @@ def test_fade_shows_old_only_where_brighter(qapp, seed):
     (Nachtrag 25c), zeigt bei jeder Deckkraft genau das neue Bild. Das schließt jedes
     Zudecken zu "unbekannt" ein. An den übrigen Pixeln zeigt Deckkraft 1 genau das alte
     Bild (kein Aufblitzen), Deckkraft 0,5 liegt dazwischen."""
+    # Seit 28a (glatte Kante) bewusst nach Pixeln statt nach rohen Stufen formuliert:
+    # Kriterium unverändert, Einteilung über die verkleinerten Stufen abseits der Kanten
+    from dnd_tool.ui_player.renderer import Reduced, edge_blocks
+
     rng = np.random.default_rng(seed)
     pixmap = noise_pixmap(seed)
     dim = int(rng.integers(20, 81))
-    old = random_levels(rng, blobs=seed % 2 == 0)
-    new = random_levels(rng, blobs=seed % 3 == 0)
+    old = random_levels(rng, blobs=True)
+    new = random_levels(rng, blobs=True)
     ref_old = final_image(pixmap, old, dim)
     ref_new = final_image(pixmap, new, dim)
     clock = Clock()
@@ -225,20 +228,31 @@ def test_fade_shows_old_only_where_brighter(qapp, seed):
     assert (render(r) == ref_old).all()
     r.apply(snap(new))
     assert r.fading
-    old_px, new_px = pixel_levels(old), pixel_levels(new)
-    brighter = (new_px > old_px) | ((old_px == 2) & (new_px == 1))
-    assert ((old_px == 2) & (new_px == 1)).any() and (new_px < old_px).any()
+    red_old, red_new = Reduced(old), Reduced(new)
+    edge = np.zeros((MH, MW), dtype=bool)
+    for red in (red_old, red_new):
+        edge |= edge_blocks(red.pad1, 0, 0, MH, MW) | edge_blocks(red.pad2, 0, 0, MH, MW)
+    edge_px = pixel_levels(edge.astype(np.uint8)) > 0
+    old_px, new_px = pixel_levels(red_old.levels), pixel_levels(red_new.levels)
+    brighter = ((new_px > old_px) | ((old_px == 2) & (new_px == 1))) & ~edge_px
+    same = ~brighter & ~edge_px
+    assert brighter.any() and ((new_px < old_px) & ~edge_px).any()
+    fog = opaque_argb(FOG) & 0xFFFFFFFF
+    covered = ref_new == fog  # zu unbekannt: immer sofort das neue Bild
     full = render(r)
-    assert (full[~brighter] == ref_new[~brighter]).all()
-    assert (full[brighter] == ref_old[brighter]).all()
+    assert ((full == ref_new) | (full == ref_old)).all()  # nur alt oder neu
+    assert (full[covered] == ref_new[covered]).all()
+    assert (full[same] == ref_new[same]).all()
+    assert (full[brighter] == ref_old[brighter]).all()  # kein Aufblitzen
     clock.now = 0.2  # Hälfte von 400 ms
     r._tick_fades()
     half = render(r)
-    assert (half[~brighter] == ref_new[~brighter]).all()
+    assert (half[covered] == ref_new[covered]).all()
+    assert (half[same] == ref_new[same]).all()
     for shift in (0, 8, 16):
-        a = (half[brighter] >> shift) & 0xFF
-        lo = np.minimum((ref_old[brighter] >> shift) & 0xFF, (ref_new[brighter] >> shift) & 0xFF)
-        hi = np.maximum((ref_old[brighter] >> shift) & 0xFF, (ref_new[brighter] >> shift) & 0xFF)
+        a = (half >> shift) & 0xFF
+        lo = np.minimum((ref_old >> shift) & 0xFF, (ref_new >> shift) & 0xFF)
+        hi = np.maximum((ref_old >> shift) & 0xFF, (ref_new >> shift) & 0xFF)
         assert ((a + 1 >= lo) & (a <= hi + 1)).all()
     clock.now = 0.4
     r._tick_fades()
@@ -412,7 +426,9 @@ def test_overlap_strip_shows_old_until_fade_ends(qapp):
     pm = noise_pixmap()
     old = np.zeros((MH, MW), np.uint8)
     new = old.copy()
-    new[:, 127:129] = 2  # Kartenpixel 508 bis 515: über die Grenze bei 512
+    # Kartenpixel 488 bis 535 über die Grenze bei 512. Seit 28a breiter (bewusst): Ein
+    # Streifen von zwei Blöcken verschwindet beim Verkleinern ganz
+    new[:, 122:134] = 2
     clock = Clock()
     r = make_renderer(pm, clock=clock)
     r.apply(snap(old))

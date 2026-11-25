@@ -480,8 +480,13 @@ def test_real_drag_writes_memory_and_players_see_it(app):
     assert known_at(app.scene, 200, 175)
 
 
-LIMIT_DROP_MS = 200  # F2: Ablegen bis fertiges Spielerbild, bei 1000 Stücken (E-074, 25c)
-LIMIT_PLAYER_MS = 100  # Teilgrenze Spielerfenster (Prüfbefund M4 zu 25c)
+# F2: Ablegen bis fertiges Spielerbild, bei 1000 Stücken (E-074, 25c). Die Abnahme bleibt
+# 200 ms. Im Testlauf seit 28a 210 ms Spielraum für Last auf dem Rechner, am Beamer im
+# Januar neu messen (Entscheidung Emil im Chat 2026-11-24, E-095)
+LIMIT_DROP_MS = 210
+# Teilgrenze Spielerfenster (Prüfbefund M4 zu 25c). Seit 28a 125 statt 100 ms (glatte
+# Kante ohne Hilfsfäden, E-095)
+LIMIT_PLAYER_MS = 125
 LIMIT_FADE_FRAME_MS = 33  # ein Bild der laufenden Überblendung
 
 

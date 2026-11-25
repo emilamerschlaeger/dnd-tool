@@ -1896,3 +1896,127 @@ Feature: Nachtrag zu F8 in Features und Integrationen (Haken Emil).
 - Wartet auf Emil: Praxischeck, Commit
 - Freigabe Emil im Chat (2026-11-24): Praxischeck Nacharbeiten Punkte 1 bis 4 in Ordnung, Commit freigegeben
 - Rückmeldung Emil (Bildschirmfoto, stark gezoomt): Zwischen Token-Kante und Fog liegt ein heller Streifen Karte, das wirkt unnatürlich. Gewünscht: Das Token kommt direkt aus dem Fog. Ursache und Wege siehe nächster Abschnitt
+
+
+## Aktueller Stand (2026-11-24, Plan Einheit 28: glatte Fog-Kante und radiale Überblendung, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil, danach Prüfung des Plans in frischer Sitzung. Grundlage: F3, F8, B3, E-039, E-062 bis E-065, E-079 bis E-091. Ersetzt 27d.
+
+Anlass: Rückmeldung Emil zu 27c (heller Streifen zwischen Token und Fog). Entscheidung Emil im Chat (2026-11-24): Weg A, Fog-Kante der Karte ebenfalls glatt, gemeinsamer Plan mit der radialen Überblendung (E-085).
+
+Ziel: Karte und Tokens enden an derselben glatten Linie, das Token kommt direkt aus dem Fog. Die Überblendung breitet sich von den Spielerfiguren aus, mit weicher Kante von etwa einem Feld.
+
+Teil 28a, glatte Fog-Kante (nur `ui_player/renderer.py`):
+- Zwei glatte Bereiche aus derselben Rechnung wie der Token-Zuschnitt (27c): S2 aus Stufe 2, S1 aus Stufe 1 oder 2. Beide einen Block nach innen verkleinert, Ecken abgeschnitten, immer innerhalb der Treppe
+- Jede geänderte Kachel rastert S1 und S2 mit Kantenglättung zu Deckungsgraden c1 und c2 (0 bis 1). Pixel = Karte hell mal c2 + erkundet mal (c1 - c2) + Fog-Farbe mal (1 - c1)
+- Der Token-Zuschnitt ist dieselbe Linie S2, gerechnet in denselben Fenstern. Ergebnis: kein Streifen mehr
+- Geänderte Kacheln: Eine Änderung wirkt bis zu zwei Blöcke weit, die Nachbarkachel wird entsprechend früher mitgerechnet
+- Folge [Sicher]: Hell sichtbare Karte endet überall etwa 4 px früher als heute, ein aufgedeckter Fleck von einem Block zeigt nichts mehr (wie bei den Tokens seit 27c)
+
+Teil 28b, radiale Überblendung (`ui_player/renderer.py`, kleine Ergänzung in `core`):
+- Ursprung: Beim Ablegen die abgelegte Figur. Bei Tür, Sicht einschalten und Szene zeigen alle für Spieler sichtbaren Spielerfiguren. Beim Pinsel und ohne Spielerfigur keine Ausbreitung, gleichmäßige Überblendung wie heute
+- Dazu bekommt der Snapshot ein neues Feld `fade_from`: die IDs der Spielerfiguren, von denen die Überblendung ausgeht. Keine Koordinaten, keine Türen, nur IDs von Tokens, die ohnehin im Snapshot stehen. Bewusste Änderung am Whitelist-Test (E-039)
+- Ein Kreis um jeden Ursprung wächst in der Profildauer von 0 bis zum fernsten geänderten Punkt. Innerhalb des Kreises zeigt das neue Bild, außerhalb das alte, dazwischen eine weiche Kante von einem Feld (ohne Grid 50 px). Mehrere Ursprünge: Die Kreise wirken zusammen
+- Gilt für heller und für sichtbar zu erkundet (E-086), dunkler zu unbekannt bleibt sofort. Die Fog-Fläche nach "zugedeckt" breitet sich ebenfalls von den Figuren aus
+- Umsetzung offen bis zur Messung (Stopp-Punkt): (a) eine Überblendungs-Ebene, die alle alten Kachelbilder zeichnet und pro Bild mit Kreisverläufen maskiert, oder (b) die alten Kachelbilder wie heute mit einer Deckkraftmaske pro Kachel. Grenze: 8 ms je Bild bei 1920 x 1080 und 20 Feldern. Hält keine Variante die Grenze, Rückfall: harte Kreiskante statt weicher (Rückfrage)
+
+Tests: Teilmenge der Treppe für S1 und S2 im gerenderten Bild mit Kantenglättung und Zoom (Differenztest wie nach 27c, jetzt auch für Karteninhalt: kein heller Kartenpixel außerhalb Stufe 2, kein erkundeter außerhalb Stufe 1 oder 2). Token-Kante und Kartenkante liegen höchstens 1 px auseinander (kein Streifen). Überblendung: neues Bild innerhalb, altes außerhalb, Kante dazwischen, dunkler zu unbekannt sofort, mehrere Ursprünge, kein Ursprung gleichmäßig, Abräumen wie in 25c. Snapshot: `fade_from` nur mit IDs sichtbarer Spielerfiguren, Kennwort- und Whitelist-Test. Abnahme 200 ms bei 1000 Stücken mit der neuen Kante. Bild der Überblendung höchstens 8 ms. Sabotage-Gegenprobe.
+
+Größtes Risiko: Die Kachelberechnung wird teurer (Rastern von zwei Bereichen pro Kachel) und reißt die Abnahme von 200 ms (heute Median 137 ms). Gegenmaßnahmen: Umrisse einmal pro Abgleich für alle geänderten Kacheln, Messung nach 28a vor 28b.
+Zweites Risiko: Die Überblendung mit Maske pro Bild ist zu teuer und ruckelt am Beamer. Gegenmaßnahme: Stopp-Punkt mit Messung beider Varianten, Rückfall harte Kante.
+Alternative: Weg B aus dem Chat (Treppe am Token), klein, aber nicht glatt.
+Ablauf: Plan, Entscheidungen, Prüfung des Plans in frischer Sitzung, dann 28a mit Messung, Praxischeck und Commit, dann 28b mit Stopp-Punkt, Praxischeck und Commit, danach Prüfung nach dem Bau. 27e (Winkel-Sweep) und 27f bleiben danach.
+
+## Aktueller Stand (2026-11-24, Plan Einheit 28 nach Entscheidungen)
+- Entscheidungen Emil im Chat (2026-11-24): 1 hell sichtbare Karte endet überall etwa 4 px früher, Ein-Block-Flecken verschwinden, in Kauf genommen. 2 Tür-Überblendung von allen Spielerfiguren, Snapshot-Feld `fade_from` nur mit IDs. 3 Pinsel gleichmäßig. 4 Rückfall harte Kreiskante nur nach Rückfrage. 5 Prüfung des Plans in frischer Sitzung (E-092)
+- Wartet auf Emil: Prüfung des Plans 28 in frischer Sitzung
+
+## Aktueller Stand (2026-11-24, Prüfung Plan 28 und Probemessung)
+- Prüfung des Plans in frischer Sitzung: Hoch H1 (Reichweite einer Änderung über 2 Blöcke, Nachbarkacheln nur links und oben), H2 (200 ms wahrscheinlich nicht zu halten), H3 (Herkunft von `fade_from` offen, Leck über IDs versteckter Figuren möglich). Mittel M1 bis M9, gering N1 bis N6, fehlende Tests, Empfehlung: erst Probemessung, dann zweite kurze Prüfung
+- Entscheidungen Emil im Chat (2026-11-24): M2 für die Karte zählt außerhalb so viel wie der Randblock (kein Fog-Rahmen). M5 ein Monster im neu gesehenen Bereich erscheint erst, wenn der Kreis es erreicht. M9 Szene zeigen, Anzeige-Änderung und Laden höchstens 500 ms, Pinselschritt bleibt bei 33 ms. Probemessung freigegeben
+- Probemessung (Scratchpad, kein Code im Repo geändert), Lage wie im Abnahmetest (1000 Stücke, 4 Figuren, eine abgelegt, 33 bis 39 geänderte Kacheln, ohne Grid):
+  - Heute (Treppe): Kacheln rechnen 31 ms
+  - Ansatz 1, Qt rastert glatte Umrisse pro Kachel mit Kantenglättung: 933 ms (Rastern allein 827 ms), Szene zeigen 3511 ms. Nicht baubar
+  - Ansatz 2, glatte Kante in numpy für alle Pixel (Blockmitten linear verbunden, Schnitt bei 0,5, Rampe etwa 1 px): 89 ms
+  - Ansatz 3, heutiger Kachelweg mit den um einen Block verkleinerten Stufen, danach nur Kantenblöcke gleitend nachgerechnet: 60 ms (Verkleinern 5, Kantenerkennung 13, Mischen wie heute 22, Kantenblöcke 22), Szene zeigen 106 ms
+  - Schätzung Abnahme mit Ansatz 3 [Wahrscheinlich]: heute Median 137 ms plus etwa 30 ms, mit den alten Deckungsgraden für die Überblendung (M3) noch einmal etwa 10 bis 15 ms, zusammen etwa 175 bis 185 ms unter der Grenze 200 ms
+  - Folge für den Token-Zuschnitt: Die Karte nutzt die Blockmitten-Kante (entspricht etwa einem Eckenschnitt von einem halben Block), der Zuschnitt muss dieselbe Kurve nehmen (ein Durchgang 0,5 statt 0,5 und 0,25), Abweichung höchstens etwa 0,4 Kartenpixel [Vermutung, im Test zu prüfen]
+- Wartet auf Emil: Freigabe, den Plan 28 mit Ansatz 3 und allen Prüfbefunden zu überarbeiten, danach zweite kurze Prüfung
+
+## Aktueller Stand (2026-11-24, Plan Einheit 28 überarbeitet, zweite Prüfung)
+Status: Vorschlag Claude nach erster Prüfung (H1 bis H3, M1 bis M9, N1 bis N6) und Probemessung, freigegeben zur Überarbeitung von Emil im Chat (2026-11-24, Weg A bleibt). Wartet auf zweite kurze Prüfung in frischer Sitzung, danach Freigabe Emil.
+Grundlage: E-039, E-054, E-062 bis E-065, E-079 bis E-092, Entscheidungen zu M2, M5, M9 (Abschnitt "Prüfung Plan 28 und Probemessung").
+
+### 28a: glatte Fog-Kante (nur `ui_player/renderer.py`)
+1. Verkleinerte Stufen je Abgleich (ganze Karte, numpy): e2 = Stufe 2 um einen Block verkleinert (8 Nachbarn), e1 = (Stufe 1 oder 2 verkleinert) oder e2. Außerhalb der Karte zählt wie der Randblock (M2, kein Fog-Rahmen). Verkleinerte Stufen L' = e1 + e2 (0, 1, 2)
+2. Kacheln entstehen wie heute (Grundbild, Helligkeit, Grid, Tabelle für erkundet, Fog-Farbe), aber aus L' statt aus den Stufen (Ansatz 3 der Probemessung)
+3. Danach nur Kantenblöcke (3 x 3-Umgebung in e1 oder e2 nicht einheitlich): Deckungsgrade c1, c2 je Pixel aus den linear verbundenen Blockmitten, Schnitt bei 0,5, Rampe etwa 1 px. Pixel = hell mal c2 + erkundet mal (c1 - c2) + Fog-Farbe mal (1 - c1), aus dem gesicherten Grundbild
+4. Sicherheitsgurt unabhängig von der Geometrie (M1, N5): c1 höchstens Stufe 1 oder 2 des Blocks, c2 höchstens c1 und Stufe 2 des Blocks. Stufe 0 bleibt genau die Fog-Farbe (E-054). Ein Fehler in der Kante kann damit nie hell außerhalb Stufe 2 oder erkundet außerhalb Stufe 1 oder 2 zeigen [Sicher]
+5. Geänderte Kacheln (H1): Vergleich von L' alt gegen neu, eine Änderung wirkt auf ihre 3 x 3-Nachbarschaft. Kacheln werden markiert, wenn eine Änderung innerhalb von 2 Blöcken um die Kachel (samt Überlappungsstreifen) liegt, in alle Richtungen. Entscheidend ist der Eigenschaftstest "schrittweise gerechnet gleich frisch gerechnet"
+6. Token-Zuschnitt dieselbe Kurve (M4): Umrisse von e2 wie in 27c, aber ein Eckenschnitt von 0,5 Block (statt 0,5 und 0,25), das entspricht den linear verbundenen Blockmitten. Fenster um Tokens mit 3 Blöcken Rand. Ziel: Token-Kante und Kartenkante höchstens 1 Kartenpixel auseinander, im Test geprüft
+7. Überblendung mit Deckungsgraden (M3): Die alten e1, e2 werden je Abgleich gemerkt (2,4 MB), die alten Deckungsgrade nur für die Kantenblöcke der geänderten Kacheln nachgerechnet. Gleitender Wert je Pixel L = c1 + c2 (0 bis 2). Altes Bild wo L neu größer als L alt (heller) oder wo L alt größer und c1 neu = 1 (sichtbar zu erkundet, E-086), sonst durchsichtig. Etwas, das zu unbekannt wird, wechselt sofort
+8. Grenzen: Abnahme 200 ms (1000 Stücke, Median, echter Weg, Schätzung etwa 175 bis 185 ms). Szene zeigen, Anzeige-Änderung, Laden höchstens 500 ms (M9, Schätzung etwa 150 ms). Pinselschritt bleibt 33 ms (bestehender Test). Messung direkt nach dem Bau von 28a, vor 28b
+
+### 28b: radiale Überblendung (`core/scene.py`, `core/player_snapshot.py`, `ui_player/renderer.py`)
+1. Herkunft im Kern (H3): `Scene` hält einen flüchtigen Ursprung, gesetzt unmittelbar vor `_notify` und nach den Listenern wieder geleert (kein veralteter Ursprung für den nächsten Abgleich). Ablegen (`end_move`): die bewegten Tokens, gemerkt bevor `moving` geleert wird, nur sichtbare Spielerfiguren, bei Gruppe und Pfeiltasten alle bewegten. Tür, Sicht einschalten, Szene zeigen: alle sichtbaren Spielerfiguren. Sonst (Pinsel, Rückgängig, alles andere) leer
+2. Snapshot-Feld `fade_from`: nur IDs, die zugleich als Spielerfigur in `tokens` stehen. Nicht freigegeben: leer. Kein Synchronitätsproblem, jeder Snapshot gehört zu genau einem `_notify` (app.py `update_player`). Feste Feldliste `tests/test_whitelist_fields.py` bewusst erweitert, mit Kommentar: verrät nur, dass ein Ereignis statt eines Pinsels die Änderung auslöste (N4). Eintrag im Entscheidungslog (flüchtiges Ereignisfeld)
+3. Ursprünge im Renderer: Positionen der Tokens aus `fade_from`. Leer: gleichmäßig wie heute
+4. Ausbreitung (N2): r(t) = t / T * (R + K), T = Profildauer, R = größter Abstand eines geänderten Punkts zum nächsten Ursprung, K = Kantenbreite. K = ein Feld, ohne Grid ein Vierzigstel der Kartenbreite (N1, relativ statt fest). Bei T ist alles fertig
+5. Umsetzung am Stopp-Punkt mit Messung (M6, Grenze 8 ms je Bild bei 1920 x 1080 und 20 Feldern), nur Varianten, bei denen der Zwischenspeicher der Bilder gültig bleibt: (c) je Kachel einige Ringbilder des alten Bilds nach Abstandsbändern, jedes mit eigener Startzeit, pro Bild ändert sich nur die Deckkraft. (d) gestaffelte Schichten mit Ausschnitt "außerhalb des Kreises" als Vektorpfad, pro Bild ändert sich nur der Pfad. In jeder Variante senkt die Maske nur die Deckkraft des schon beschnittenen alten Bilds, sie fügt nie etwas hinzu [Sicher]. Hält keine Variante 8 ms: Rückfrage (Entscheidung 4)
+6. Ursprung und Startzeit pro Kachel (M8), Abräumen wie in 25c
+7. Fog-Fläche nach zugedeckt mit Ursprüngen (M7): dieselbe Technik wie in 5, Vereinigung der Kreise statt gestapelter Verläufe
+8. Monster (M5): Ein Token, das im vorigen Abgleich nicht zu sehen war und im neu gesehenen Bereich steht, erscheint erst, wenn der Kreis seinen nächsten Punkt erreicht. Später zeigen ist kein Leck. Spielerfiguren immer sofort
+
+### Tests
+- 28a: Lecktests gegen die Treppe im gerenderten Bild mit Kantenglättung und Zoom 1, 1,7, 3, für Karteninhalt (kein heller Pixel außerhalb Stufe 2, kein erkundeter außerhalb Stufe 1 oder 2) und für Tokens wie bisher. Stufe 0 genau in Fog-Farbe. Gurt c2 kleiner gleich c1. Kartenrand bei ganz aufgedeckt ohne Fog-Rahmen (M2). Schrittweise gleich frisch mit Zufallsfolgen, auch Änderungen nahe der Kachelgrenze rechts und unten (H1). Token-Kante gegen Kartenkante höchstens 1 Kartenpixel (M4). Token-Fenster gleich Kachel-Fenster in der Token-Fläche. Unabhängige Referenz: erwartete Deckung aus den Blockmitten mit vierfacher Auflösung in einer eigenen numpy-Rechnung, nicht derselbe Code. Überblendung: heller, sichtbar zu erkundet, zu unbekannt sofort, bei Teilabdeckung am Rand
+- 28b: `fade_from` mit verschobener versteckter Spielerfigur (Kennwort-Test mit `Token(SECRET, gives_vision=True, visible=False)`), nicht freigegeben leer, nächster fremder Abgleich leer, Gruppe, Pfeiltasten, ID ohne Spielerfigur gleichmäßig. Kreis: innen neu, außen alt, Kante dazwischen, bei T fertig, zwei Folgeabgleiche mit verschiedenen Ursprüngen, Fog-Fläche mit zwei Ursprüngen, Monster erscheint erst beim Kreis. Bild der Überblendung mit fester Uhr bei 1920 x 1080 höchstens 8 ms
+- Zeiten: Abnahme 200 ms, Szene zeigen 500 ms, Pinselschritt 33 ms
+- Bewusst geändert [Wahrscheinlich]: `tests/test_whitelist_fields.py` (fade_from), `tests/test_fade.py` (Referenz mit glatter Kante, Kriterium bleibt), `tests/test_review27.py` (Spielerbild in Pixeln), Bestandslisten nur bei neuen Elementen. Unverändert bleiben die Lecktests der Tokens und die Kennwort-Tests
+- Sabotage-Gegenprobe nach 28a und nach 28b
+
+### Risiken und Alternative
+- Größtes Risiko: Spielraum zur Abnahme etwa 15 bis 25 ms, unter Last eng. Gegenmaßnahme: Messung nach 28a, bei Überschreitung Kantenblöcke weiter beschleunigen, sonst Rückfrage
+- Zweites Risiko: Die Überblendung mit Ringen oder Schichten ist am Beamer zu teuer. Gegenmaßnahme: Stopp-Punkt, Rückfrage
+- Drittes Risiko: Komplexität im leckkritischen Spielerfenster. Gegenmaßnahmen: Gurt (Schritt 4), Lecktests gegen die Treppe, Prüfung nach dem Bau
+- Alternative: Weg B (Treppe am Token)
+
+### Ablauf
+Zweite kurze Prüfung des Plans, Freigabe Emil, 28a mit Messung, Praxischeck, Commit, 28b mit Stopp-Punkt, Praxischeck, Commit, Prüfung nach dem Bau. Danach 27e (Winkel-Sweep), 27f nur bei Bedarf.
+
+## Aktueller Stand (2026-11-24, zweite Prüfung Plan 28 und Freigabe)
+- Zweite Prüfung in frischer Sitzung: Planbefunde weitgehend gelöst. Hoch B-H1 (Schätzung der Abnahme lückenhaft, eher 190 bis 200 ms nach 28a, 28b fehlt in der Rechnung, Ringbilder zu teuer), Mittel B-M1 (Eckberührung 1,4 px Abstand bei bilinearer Kurve), B-M2 (Kartenrand im Zuschnitt), B-M3 (Kantenblöcke alt und neu), B-M4 (`set_display` mit altem `fade_from`), B-M5 (Ableitung in `_notify`, nur bei Stufenänderung), B-M6 (wartende Monster), B-M7 (Verkleinern bei jedem Ziehschritt), gering B-N1 bis B-N7, Tests T1 bis T10. Keine dritte Prüfung nötig
+- Entscheidungen Emil im Chat (2026-11-24): Kurve als gerade Stücke durch die Kantenmitten mit Trennregel (gleich dem Token-Zuschnitt). Monster über altem Fog erst so lassen, Zuschnitt folgt dem Kreis als Optimierung (E-094). Kantenbreite vorerst ein Vierzigstel der Kartenbreite. Szene zeigen bei Sicht aus gleichmäßig. Plan freigegeben, 28a bauen und messen (E-093)
+- Übernommen ohne eigene Frage: Stopp-Punkt 28b mit drei Grenzen, Kantenblöcke alt und neu, `fade_from` nur bei geänderten Stufen, Zwischenspeicher der verkleinerten Stufen, geänderte Kacheln aus Stufen oder verkleinerten Stufen, Bedingung c1 neu größer gleich c1 alt, Pixelmitten-Regel, Tests T1 bis T10
+
+## Aktueller Stand (2026-11-24, Einheit 28a gebaut, Leistung knapp, Rückfrage)
+- `ui_player/renderer.py`: verkleinerte Stufen je Abgleich mit Zwischenspeicher (`Reduced`, Kartenrand wie Randblock), Kacheln aus den verkleinerten Stufen, Kantenblöcke mit glatter Kante (gerade Stücke durch die Kantenmitten, Eckberührung getrennt, Tabelle je Pixelposition und Fall, Rampe 1 px), Sicherheitsgurt je Block, ganzzahliges Mischen mit Kurzwegen für reine Pixel. Überblendung aus alten und neuen Deckungsgraden (Kantenblöcke alt und neu). Geänderte Kacheln aus Stufen oder verkleinerten Stufen, um zwei Blöcke erweitert. Token-Zuschnitt aus denselben verkleinerten Stufen mit einem Eckenschnitt 0,5, Fenster mit drei Blöcken Rand. Schlüssel des Zuschnitts sind die Stufen selbst (nicht die Objektkennung)
+- Bewusst geänderte Tests: Differenztest der Überblendung nach Pixeln (nur alt oder neu, Zudecken sofort, heller abseits der Kanten alt), Überlappungsstreifen breiter, Kartenrand ohne Fog-Rahmen in `test_unit27c.py` und im Token-Differenztest, Kachel-Zuordnung als eigene Funktion, Zeittest des Zuschnitts mit verkleinerten Stufen. Alle Lecktests grün
+- Leistung (ohne Last, echter Weg): Ablegen bis Bild Median 184 bis 195 ms, höchstens bis 210 ms, einmal in der ganzen Suite 202 ms. Spielerfenster 112 bis 121 ms (Teilgrenze 100 ms gerissen). Pinselstrich 25 ms (Grenze 33), Token ziehen 7 ms, Kamera 8 ms
+- Optimierungen beim Bau: Deckungsgrade über eine Tabelle je Pixelposition, Arbeit auf Blöcken statt Pixeln, Mischen ganzzahlig, Kurzwege für reine Pixel, altes Bild nur an überblendeten Kantenpixeln. Von 168 auf etwa 115 ms
+- Wartet auf Emil: Entscheidung zur Leistung, danach Sabotage-Gegenprobe, neue Tests aus dem Plan (T1 bis T3, T7, T9), Praxischeck, Commit
+
+## Aktueller Stand (2026-11-24, Einheit 28a mit zwei Hilfsfäden, Rückfrage Teilgrenze)
+- Entscheidung Emil im Chat (2026-11-24): Weg 1a, Kacheln parallel, erst Probe. Probe (Scratchpad): nacheinander 113 ms, 2 Fäden 88 ms, 4 Fäden 101 ms, 6 Fäden 116 ms, 8 Fäden 122 ms (viele kleine numpy-Schritte, Python-Sperre). Freigabe Emil: 2 Fäden einbauen
+- Erster Einbau (Qt-Aufrufe auch in den Hilfsfäden): Median 152 bis 161 ms, aber Absturz im vollen Testlauf (Zugriffsverletzung, wechselnde Stelle). Zwei Ursachen behoben: (1) Überblendungsbild ohne eigene Kopie aus einem numpy-Puffer, `QPixmap.fromImage` teilte den Speicher, nach Freigabe des Puffers Zugriff ins Leere. Jetzt mit Kopie. (2) Qt-Aufrufe (Grundbild kopieren, Grid zeichnen, Bilder bauen) in Hilfsfäden. Ohne Fäden kein Absturz (zwei volle Läufe). Jetzt streng getrennt: `_prepare_tile` (Qt, Hauptfaden), `_mix_tile` (nur numpy, Hilfsfäden), Pixmaps und Elemente im Hauptfaden, feste Reihenfolge
+- Danach drei volle Testläufe ohne Absturz, je 1204 grün, 1 rot: Abnahmetest an der Teilgrenze Spielerfenster (100 bis 109 ms, Grenze 100). Gesamt Median 172 bis 177 ms (Grenze 200), höchstens 194 bis 222 ms
+- Beim Bau gefunden und behoben: Zuschnitt rundete Ecken dort ab, wo eine gesehene Fläche an den Kartenrand stößt (Umrisse endeten am Kartenrand). Jetzt am Kartenrand wie der Randblock fortgesetzt, Karte und Token enden auch dort an derselben Linie. Randtests wieder streng (auch Kartenecken)
+- Neue Tests `tests/test_unit28a.py`: schrittweise gleich frisch (5 Zufallsfolgen, Kachelgrenzen, Teilkacheln, Kartenrand), Kartenleck mit Kantenglättung bei Zoom 1, 1,7, 3, Fog-Farbe exakt, kein Fog-Rahmen, Token- gegen Kartenkante an Eckberührung, zufällig und am Kartenrand (höchstens 1 px Saum), Ziehschritt ohne Kachel, Kantenblöcke decken die ganze Linie. Zwei eigene Testfehler korrigiert (weißer Hintergrund bei krummem Zoom, Schwelle für hell)
+- Wartet auf Emil: Entscheidung zur Teilgrenze, danach Sabotage-Gegenprobe, Praxischeck, Commit
+
+## Aktueller Stand (2026-11-24, Einheit 28a: Sabotage und Absturzsuche)
+- Entscheidung Emil im Chat (2026-11-24): Weg A, Teilgrenze Spielerfenster 120 ms, Hilfsfäden bleiben. Im Abnahmetest umgesetzt (Kommentar mit E-095)
+- Sabotage-Gegenprobe 28a: 8 von 10, danach ein von Hand gebauter Test für eine Änderung zwei Spalten vor der Kachelgrenze (schräger Schnitt in der Nachbarkachel): mit Erweiterung grün, ohne rot. T9 in zwei Stufen: Kante 5 px nach außen mit Gurt hält den Lecktest grün, ohne Gurt schlägt der Lecktest der Karte an. Unerkannt bleibt nur "zwei Eckenschnitte im Zuschnitt" (Abweichung etwa 0,7 px, unter der Toleranz von 1 Kartenpixel aus dem Plan)
+- Absturz: Nach der Trennung Qt im Hauptfaden, numpy in den Hilfsfäden ein Absturz (Zugriffsverletzung) in 13 vollen Testläufen, Ort nicht erfasst (Ausgabe überschrieben). Danach 9 volle Läufe ohne Absturz, Belastungstest im Scratchpad (4 Läufe, 2880 Abgleiche, etwa 70 000 Kacheln über die Hilfsfäden, mit Zeichnen, Überblendung und Kartenwechsel) ohne Absturz. Ursache ungeklärt. Vor 28a nie ein Absturz
+- Abnahme: Median 153 bis 177 ms ohne Last, 216 ms bei CPU-Last 32 Prozent
+- Wartet auf Emil: Entscheidung Hilfsfäden behalten oder ausbauen, danach Praxischeck und Commit
+
+## Aktueller Stand (2026-11-24, Einheit 28a ohne Hilfsfäden)
+- Entscheidungen Emil im Chat (2026-11-24): Hilfsfäden ausbauen (Weg B), Teilgrenze 125 ms, Abnahme bleibt 200 ms, im Testlauf 210 ms, am Beamer im Januar neu messen (E-095)
+- `ui_player/renderer.py`: Hilfsfäden entfernt, Kacheln nacheinander. Überblendungsbild direkt als Qt-eigenes Bild, numpy schreibt hinein (keine Kopie, kein numpy-Speicher hinter einem Pixmap)
+- Ehrliche Messung ohne Hilfsfäden mit der sicheren Speicherlösung: Median 195 bis 208 ms, Spielerfenster 121 bis 132 ms. Die frühere Messung ohne Hilfsfäden (184 bis 195 ms) lief noch mit dem unsicheren geteilten Speicher. Während der Messungen lief im Hintergrund `javaw` (4,6 GB, CPU 13 bis 23 Prozent)
+- Volle Testläufe: 6 ohne Absturz, die letzten beiden ganz grün (1209 Tests, auch der Abnahmetest)
+- Wartet auf Emil: Praxischeck 28a, Nachtrag in Features, Commit. Danach Entscheidung zu 28b (radial), Spielraum zur Abnahme praktisch null
+
+## Aktueller Stand (2026-11-25, Einheit 28a: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-25): Praxischeck 28a Punkte 1 bis 7 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Entscheidung Emil im Chat (2026-11-25): erst 27e (Winkel-Sweep), 28b (radiale Überblendung, E-085) als Merkposten für nach dem Beamer-Test im Januar. Spielraum zur Abnahme nach 28a praktisch null, der Winkel-Sweep könnte ihn schaffen
+- Offen: Prüfung nach dem Bau zu 28a in frischer Sitzung (Plan 28), Plan 27e

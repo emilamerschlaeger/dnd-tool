@@ -83,7 +83,9 @@ def test_holes_islands_single_block_and_edge(qapp):
     assert seen_region(single, S).isEmpty()  # einzelner Block verschwindet
     edge = np.full((10, 10), 2, dtype=np.uint8)
     got = raster(seen_region(edge, S), 10, 10)
-    assert not got[: S * UP, :].any()  # am Kartenrand einen Block nach innen
+    # Seit 28a (M2, E-093): außerhalb der Karte zählt wie der Randblock, kein Fog-Rahmen
+    # (bewusst geändert, vorher einen Block nach innen)
+    assert got.all()  # auch die Kartenecken (Umrisse am Kartenrand fortgesetzt, 28a)
 
 
 def test_diagonal_touch_stays_inside(qapp):

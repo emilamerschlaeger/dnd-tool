@@ -124,6 +124,41 @@ def mix_explored(pixels: np.ndarray, fog_argb: int, dim: int) -> np.ndarray:
     return low[pixels & 0xFFFF] | high[pixels >> 16]
 
 
+def blend_levels(
+    base: np.ndarray, c1: np.ndarray, c2: np.ndarray, fog_argb: int, dim: int
+) -> np.ndarray:
+    """Pixel mit glatter Kante (28a): hell mal c2 plus erkundet mal (c1 - c2) plus
+    Fog-Farbe mal (1 - c1), Deckungsgrade 0 bis 255, ganzzahlig gerechnet. Bei c1 = 0
+    genau die Fog-Farbe (E-054), bei c2 = 255 genau das Grundbild."""
+    out = np.empty(base.shape, dtype=np.uint32)
+    # Kurzwege für reine Pixel (die meisten in Kantenblöcken), gemischt wird nur der Rest
+    bright = c2 == 255
+    unknown = c1 == 0
+    explored_only = (c1 == 255) & (c2 == 0)
+    partial = ~(bright | unknown | explored_only)
+    out[bright] = base[bright]
+    out[unknown] = fog_argb
+    if explored_only.any():
+        out[explored_only] = mix_explored(base[explored_only], fog_argb, dim)
+    if partial.any():
+        src = base[partial]
+        explored = mix_explored(src, fog_argb, dim)
+        w2 = c2[partial].astype(np.uint32)
+        w1 = c1[partial].astype(np.uint32) - w2
+        w0 = np.uint32(255) - c1[partial].astype(np.uint32)
+        value = np.full(src.shape, 0xFF000000, dtype=np.uint32)
+        for shift in (0, 8, 16):
+            channel = (
+                ((src >> shift) & 0xFF) * w2
+                + ((explored >> shift) & 0xFF) * w1
+                + np.uint32((fog_argb >> shift) & 0xFF) * w0
+                + np.uint32(127)
+            ) // np.uint32(255)
+            value |= channel << shift
+        out[partial] = value
+    return out
+
+
 def upsample_levels(sub: np.ndarray, scale: int, h: int, w: int) -> np.ndarray:
     """Stufen eines Maskenausschnitts auf Kartenpixel hochrechnen, blockweise ohne Glättung.
     Eine Rechnung für neue und alte Stufen (Prüfbefund H3 zu 25c)."""
@@ -212,24 +247,145 @@ class TokenClipLayer(QGraphicsItem):
         pass
 
 
-# Glatte Schnittkante (E-079, Einheit 27c): erst um einen Block nach innen verkleinern
-# (alle 8 Nachbarn, sonst berührt ein behaltener Block das Ungesehene an einer Ecke),
-# dann Ecken mit fester Schnittweite abschneiden. Jede Abweichung von der verkleinerten
-# Treppe bleibt unter einem Block, die Kante liegt damit immer im Gesehenen.
-CLIP_CUTS = (0.5, 0.25)  # Schnittweite je Durchgang in Blöcken (Abweichung zusammen < 1)
+# Glatte Kante (E-079, 27c, 28a, E-093): erst um einen Block nach innen verkleinern (alle
+# 8 Nachbarn), dann die Kante als gerade Stücke durch die Mitten der Blockkanten, an
+# Eckberührungen getrennt. Beim Token-Zuschnitt ist das ein Eckenschnitt von einem halben
+# Block, bei der Karte dieselbe Linie Pixel für Pixel (Marching Squares). Die Linie weicht
+# höchstens einen halben Block von der verkleinerten Treppe ab und liegt damit immer im
+# Gesehenen.
+CLIP_CUTS = (0.5,)  # Schnittweite in Blöcken: entspricht der Linie der Karte (28a, E-093)
 
 
-def erode_blocks(seen: np.ndarray) -> np.ndarray:
-    """Nur Blöcke, deren 8 Nachbarn ebenfalls gesehen sind. Außerhalb der Karte zählt
-    als ungesehen."""
+def erode_blocks(seen: np.ndarray, border: bool = False) -> np.ndarray:
+    """Nur Blöcke, deren 8 Nachbarn ebenfalls gesehen sind. Außerhalb zählt als
+    ungesehen, mit ``border`` wie der Randblock (Kartenrand ohne Fog-Rahmen, 28a, M2)."""
     h, w = seen.shape
-    padded = np.zeros((h + 2, w + 2), dtype=bool)
-    padded[1:-1, 1:-1] = seen
+    if border:
+        padded = np.pad(seen, 1, mode="edge")
+    else:
+        padded = np.zeros((h + 2, w + 2), dtype=bool)
+        padded[1:-1, 1:-1] = seen
     out = seen.copy()
     for dy in (0, 1, 2):
         for dx in (0, 1, 2):
             out &= padded[dy : dy + h, dx : dx + w]
     return out
+
+
+_SQRT_HALF = math.sqrt(0.5)
+
+
+@lru_cache(maxsize=4)
+def _cover_table(scale: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Deckungsgrad je Pixelposition eines Blocks und je Fall der vier umgebenden
+    Blockmitten (Bits: oben links 1, oben rechts 2, unten links 4, unten rechts 8).
+    Rückgabe: Tabelle (Positionen x 16 Fälle), Versatz der Zelle in y und x je Position.
+    Die Linie läuft durch die Mitten der Blockkanten, Eckberührungen getrennt, Rampe 1 px.
+    """
+    count = scale * scale
+    table = np.zeros((count, 16), dtype=np.float32)
+    off_y = np.zeros(count, dtype=np.int64)
+    off_x = np.zeros(count, dtype=np.int64)
+    for v in range(scale):
+        for u in range(scale):
+            k = v * scale + u
+            gy, gx = (v + 0.5) / scale - 0.5, (u + 0.5) / scale - 0.5
+            oy, ox = (-1 if gy < 0 else 0), (-1 if gx < 0 else 0)
+            y, x = gy - oy, gx - ox  # Lage in der Zelle, 0 bis 1
+            off_y[k], off_x[k] = oy, ox
+            corner = {  # Abstand zur Schnittlinie an jeder Ecke, positiv zur Ecke hin
+                1: (0.5 - (x + y)) * _SQRT_HALF,
+                2: (0.5 - ((1 - x) + y)) * _SQRT_HALF,
+                4: (0.5 - (x + (1 - y))) * _SQRT_HALF,
+                8: (0.5 - ((1 - x) + (1 - y))) * _SQRT_HALF,
+            }
+            for case in range(16):
+                ones = [b for b in (1, 2, 4, 8) if case & b]
+                if not ones:
+                    s = -1.0
+                elif len(ones) == 4:
+                    s = 1.0
+                elif len(ones) == 1:
+                    s = corner[ones[0]]
+                elif len(ones) == 3:
+                    zero = 15 - case
+                    s = -corner[zero]
+                elif case == 3:  # oben
+                    s = 0.5 - y
+                elif case == 12:  # unten
+                    s = y - 0.5
+                elif case == 5:  # links
+                    s = 0.5 - x
+                elif case == 10:  # rechts
+                    s = x - 0.5
+                else:  # Eckberührung: beide Ecken getrennt, wie im Token-Zuschnitt
+                    s = max(corner[ones[0]], corner[ones[1]])
+                table[k, case] = min(max(0.5 + s * scale, 0.0), 1.0)
+    return table, off_y, off_x
+
+
+def edge_blocks(pad: np.ndarray, r0: int, c0: int, rows: int, cols: int) -> np.ndarray:
+    """Blöcke, deren 3 x 3-Umgebung nicht einheitlich ist (nur dort ist die Kante nicht
+    ganz 0 oder ganz 1). ``pad`` hat einen Block Rand."""
+    block = pad[r0 : r0 + rows + 2, c0 : c0 + cols + 2]
+    low = np.ones((rows, cols), dtype=bool)
+    high = np.zeros((rows, cols), dtype=bool)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            n = block[dy : dy + rows, dx : dx + cols]
+            low &= n
+            high |= n
+    return high & ~low
+
+
+def block_cover(pad: np.ndarray, by: np.ndarray, bx: np.ndarray, scale: int) -> np.ndarray:
+    """Deckungsgrad (0 bis 255) aller Pixel der Blöcke (by, bx), Form (n, scale, scale)."""
+    table, off_y, off_x = _cover_table(scale)
+    lut = np.rint(table * 255).astype(np.uint8)
+    # 3 x 3-Umgebung je Block einmal holen, daraus der Fall jeder der vier Zellen
+    n = [[pad[by + dy, bx + dx].astype(np.int64) for dx in range(3)] for dy in range(3)]
+    quad = np.stack(
+        [
+            n[oy][ox] + 2 * n[oy][ox + 1] + 4 * n[oy + 1][ox] + 8 * n[oy + 1][ox + 1]
+            for oy in (0, 1)
+            for ox in (0, 1)
+        ],
+        axis=1,
+    )  # (n, 4): Zellen oben links, oben rechts, unten links, unten rechts
+    which = (off_y + 1) * 2 + (off_x + 1)  # Zelle je Pixelposition
+    code = quad[:, which]  # (n, scale*scale)
+    out = lut[np.arange(scale * scale)[None, :], code]
+    return out.reshape(len(by), scale, scale)
+
+
+def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Erweitern um ``radius`` Blöcke in alle Richtungen (getrennt nach Zeilen und Spalten)."""
+    out = mask.copy()
+    for _ in range(radius):
+        grown = out.copy()
+        grown[1:, :] |= out[:-1, :]
+        grown[:-1, :] |= out[1:, :]
+        out = grown
+    for _ in range(radius):
+        grown = out.copy()
+        grown[:, 1:] |= out[:, :-1]
+        grown[:, :-1] |= out[:, 1:]
+        out = grown
+    return out
+
+
+class Reduced:
+    """Verkleinerte Stufen eines Stands (28a): e1 (erkundet oder sichtbar), e2 (sichtbar),
+    je mit einem Block Rand wie der Randblock, und die Stufen daraus (0, 1, 2)."""
+
+    def __init__(self, mask: np.ndarray, key: bytes = b"") -> None:
+        self.key = key or mask.tobytes()  # die Stufen, aus denen gerechnet wurde
+        e2 = erode_blocks(mask == 2, border=True)
+        e1 = erode_blocks(mask >= 1, border=True)
+        self.levels = (e1.astype(np.uint8) + e2.astype(np.uint8)).astype(np.uint8)
+        self.pad1 = np.pad(e1, 1, mode="edge")
+        self.pad2 = np.pad(e2, 1, mode="edge")
+        self.e2 = e2
 
 
 def outline_loops(inside: np.ndarray) -> list[np.ndarray]:
@@ -326,18 +482,27 @@ def seen_region(
     boxes: tuple[tuple[float, float, float, float], ...] | None = None,
 ) -> QPainterPath:
     """Bereich der Stufe 2 als Pfad in Kartenpixeln mit glatter Kante, ganz innerhalb der
-    Treppe (F8, E-079, Einheit 27c). Mit ``boxes`` nur in diesen Fenstern (Token-Flächen),
-    außerhalb leer. Jedes Fenster bekommt zwei Blöcke Rand, damit das Verkleinern an der
-    Fenstergrenze die Token-Fläche nicht berührt."""
-    seen = levels == 2
-    h, w = seen.shape
+    Treppe (F8, E-079, 27c). Verkleinert mit Kartenrand wie Randblock (28a)."""
+    return smooth_region(erode_blocks(levels == 2, border=True), scale, boxes)
+
+
+def smooth_region(
+    inside_all: np.ndarray,
+    scale: int,
+    boxes: tuple[tuple[float, float, float, float], ...] | None = None,
+) -> QPainterPath:
+    """Glatter Pfad um einen schon verkleinerten Bereich, dieselbe Linie wie die
+    Fog-Kante der Karte (28a). Mit ``boxes`` nur in diesen Fenstern (Token-Flächen) mit
+    drei Blöcken Rand, außerhalb leer. Der Fensterrand erzeugt eine künstliche Kante, die
+    höchstens einen halben Block in das Fenster reicht und die Token-Fläche nicht berührt."""
+    h, w = inside_all.shape
     if boxes is None:
         parts = [((0, 0, w, h), [(0, 0, w, h)])]
     else:
         rects = []
         for x0, y0, x1, y1 in boxes:
-            c0, r0 = max(int(x0 // scale) - 2, 0), max(int(y0 // scale) - 2, 0)
-            c1, r1 = min(int(x1 // scale) + 3, w), min(int(y1 // scale) + 3, h)
+            c0, r0 = max(int(x0 // scale) - 3, 0), max(int(y0 // scale) - 3, 0)
+            c1, r1 = min(int(x1 // scale) + 4, w), min(int(y1 // scale) + 4, h)
             if c0 < c1 and r0 < r1:
                 rects.append((c0, r0, c1, r1))
         parts = _window_groups(rects)
@@ -349,9 +514,17 @@ def seen_region(
         window = np.zeros((r1 - r0, c1 - c0), dtype=bool)
         for a0, b0, a1, b1 in members:
             window[b0 - r0 : b1 - r0, a0 - c0 : a1 - c0] = True
-        inside = erode_blocks(seen[r0:r1, c0:c1] & window)
+        inside = inside_all[r0:r1, c0:c1] & window
         if not inside.any():
             continue
+        # Am Kartenrand wie der Randblock fortsetzen: Die Umrisse enden dann außerhalb der
+        # Karte, und keine Ecke wird am Kartenrand abgeschnitten, genau wie bei der Karte
+        # (28a, B-M2). An Fenstergrenzen innerhalb der Karte bleibt außen ungesehen.
+        top, left = int(r0 == 0), int(c0 == 0)
+        bottom, right = int(r1 == h), int(c1 == w)
+        if top or left or bottom or right:
+            inside = np.pad(inside, ((top, bottom), (left, right)), mode="edge")
+            r0, c0 = r0 - top, c0 - left
         for loop in outline_loops(inside):
             for cut in CLIP_CUTS:
                 loop = cut_corners(loop, cut)
@@ -481,6 +654,8 @@ class PlayerRenderer:
         self.images = TokenImageCache()  # nur Bilder aus Snapshots (E-048)
         # Stand, mit dem die Kacheln zuletzt berechnet wurden (nicht nur die Version, M2)
         self._rendered_mask: np.ndarray | None = None
+        self._rendered_reduced: Reduced | None = None  # verkleinerte Stufen dazu (28a)
+        self._reduced_cache: tuple[bytes, Reduced] | None = None  # je Stufen nur einmal (B-M7)
         self._rendered_grid: PlayerGrid | None = None
         self._rendered_state: tuple | None = None  # Anzeige-Stand der Kacheln (M2)
         self._grid: PlayerGrid | None = None
@@ -558,12 +733,13 @@ class PlayerRenderer:
             if item.parentItem() is not parent:
                 item.setParentItem(parent)
             item.setZValue(Z_PLAYERS if token.player else Z_TOKENS)
-        self._update_clip(snapshot)
+        mask = self._levels_of(snapshot)
+        reduced = self._reduce(mask) if mask is not None else None
+        self._update_clip(snapshot, reduced)
         # Bilder von Tokens, die nicht mehr im Snapshot stehen, sofort vergessen
         self.images.keep_only({t.image_id for t in snapshot.tokens if t.image_id})
 
         self._grid = snapshot.grid
-        mask = self._levels_of(snapshot)
         if mask is None:
             # Zugedeckt, gesperrt oder unpassend: zuerst jede Überblendung abräumen (M1)
             self._clear_fades()
@@ -573,8 +749,8 @@ class PlayerRenderer:
         scale = snapshot.fog.mask_scale
         if self._display.tile_state != self._rendered_state:
             self._clear_fade(COVER_FADE)  # Fog-Fläche in alter Farbe: weg (N3, N9)
-        dirty = self._dirty_tiles(mask, snapshot.grid, scale)
-        old = self._rendered_mask
+        dirty = self._dirty_tiles(mask, reduced, snapshot.grid, scale)
+        old = (self._rendered_mask, self._rendered_reduced)
         fading_on = self._display.fade_ms > 0 and not self._disposed
         now = self.clock()  # eine Startzeit für alle Kacheln eines Abgleichs (N1)
         if self._was_covered:
@@ -585,17 +761,29 @@ class PlayerRenderer:
             old = None
             if fading_on:
                 self._start_cover_fade(now)
-        elif old is not None and old.shape != mask.shape:
+        elif old[0] is None or old[1] is None or old[0].shape != mask.shape:
             old = None
         fade = fading_on and old is not None
+        grid = snapshot.grid
+        fog_argb = opaque_argb(self._display.fog_rgb)
+        dim = self._display.explored_dim
+        # Erst das Grundbild (Qt), dann das Mischen (numpy). Nacheinander im Hauptfaden: Mit
+        # zwei Hilfsfäden für das Mischen gab es einen ungeklärten Absturz in 13 Testläufen,
+        # Entscheidung Emil: ohne Hilfsfäden (E-095)
         for key in dirty:
+            image, pixels = self._prepare_tile(key, grid)
+            fade_pixels = self._mix_tile(
+                key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
+            )
             # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung (M2)
             self._clear_fade(key)
-            overlay = self._render_tile(key, mask, snapshot.grid, scale, old if fade else None)
-            if overlay is not None:
-                self._start_fade(key, overlay, now)
+            self._tiles[key].setPixmap(QPixmap.fromImage(image))
+            self.tiles_rendered += 1
+            if fade_pixels is not None:
+                self._start_fade(key, QPixmap.fromImage(fade_pixels), now)
         if dirty or self._rendered_mask is None:
             self._rendered_mask = mask.copy()
+            self._rendered_reduced = reduced
             self._rendered_grid = snapshot.grid
             self._rendered_state = self._display.tile_state
         self._was_covered = False
@@ -677,43 +865,61 @@ class PlayerRenderer:
         self._disposed = True
         self._clear_fades()
 
-    def _update_clip(self, snapshot: PlayerSnapshot) -> None:
-        """Zuschnitt der Token-Ebene auf Stufe 2 (F8) mit glatter Kante (27c), nur neu bei
-        geänderten Stufen oder Token-Flächen. Gerechnet nur in Fenstern um die Tokens,
-        außerhalb bleibt der Bereich leer, dort liegt nichts in der Ebene (Zeit, 27c).
-        Ohne Stufen: leerer Bereich. Ganz zugedeckt heißt alle Stufen 0, also leer."""
-        fog = snapshot.fog
-        levels = fog.levels
+    def _reduce(self, mask: np.ndarray) -> Reduced:
+        """Verkleinerte Stufen, nur neu bei geänderten Stufen (Ziehen, B-M7 nach Plan 28)."""
+        key = mask.tobytes()
+        cached = self._reduced_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        reduced = Reduced(mask, key)
+        self._reduced_cache = (key, reduced)
+        return reduced
+
+    def _update_clip(self, snapshot: PlayerSnapshot, reduced: Reduced | None) -> None:
+        """Zuschnitt der Token-Ebene auf Stufe 2 (F8) mit glatter Kante (27c), dieselbe
+        Linie wie die Fog-Kante der Karte (28a). Nur neu bei geänderten Stufen oder
+        Token-Flächen. Gerechnet nur in Fenstern um die Tokens, außerhalb bleibt der Bereich
+        leer, dort liegt nichts in der Ebene (Zeit, 27c). Ohne passende Stufen: leer."""
         scale = self._display.token_scale / 100
         boxes = tuple(
             token_box(t.x, t.y, t.diameter * scale) for t in snapshot.tokens if not t.player
         )
-        key = (levels, boxes)
+        # Schlüssel sind die Stufen selbst, keine Objektkennung (könnte wiederverwendet werden)
+        key = (reduced.key if reduced is not None else None, boxes)
         if key == self._clip_key:
             return
         self._clip_key = key
-        if not levels or not boxes or len(levels) != fog.mask_width * fog.mask_height:
+        if reduced is None or not boxes:
             self.clip_layer.set_region(QPainterPath())
             return
-        array = np.frombuffer(levels, dtype=np.uint8).reshape(fog.mask_height, fog.mask_width)
-        self.clip_layer.set_region(seen_region(array, fog.mask_scale, boxes))
+        self.clip_layer.set_region(smooth_region(reduced.e2, snapshot.fog.mask_scale, boxes))
 
     def _dirty_tiles(
-        self, mask: np.ndarray, grid: PlayerGrid | None, scale: int
+        self, mask: np.ndarray, reduced: Reduced, grid: PlayerGrid | None, scale: int
     ) -> list[tuple[int, int]]:
-        """Kacheln, deren Maske oder Grid sich seit der letzten Berechnung geändert hat.
-        Gilt für Aufdecken und Zudecken gleichermaßen (Prüfung M3)."""
+        """Kacheln, deren Stufen, verkleinerte Stufen oder Grid sich seit der letzten
+        Berechnung geändert haben. Gilt für Aufdecken und Zudecken gleichermaßen (Prüfung
+        M3). Eine Änderung wirkt über die glatte Kante auf ihre Nachbarblöcke: Die
+        Änderungen werden um zwei Blöcke in alle Richtungen erweitert (28a, H1)."""
         old = self._rendered_mask
+        old_reduced = self._rendered_reduced
         if (
             old is None
+            or old_reduced is None
             or old.shape != mask.shape
             or grid != self._rendered_grid
             or self._display.tile_state != self._rendered_state  # Anzeige geändert (M2)
         ):
             return list(self._tiles)
-        diff = old != mask
+        diff = (old != mask) | (old_reduced.levels != reduced.levels)
         if not diff.any():
             return []
+        return self.tiles_of_points(_dilate(diff, 2), scale)
+
+    @staticmethod
+    def tiles_of_points(diff: np.ndarray, scale: int) -> list[tuple[int, int]]:
+        """Kacheln, die einen der markierten Maskenpunkte enthalten, samt
+        Überlappungsstreifen. Reine Zuordnung, ohne Erweiterung."""
         step = TILE_SIZE // scale
         overlap = -(-TILE_OVERLAP // scale)  # Maskenpunkte im Überlappungsstreifen
         # Mit numpy pro Kachel zusammenfassen statt Schleife über jeden Punkt (M4 zu 25c).
@@ -734,18 +940,12 @@ class PlayerRenderer:
         tys, txs = np.nonzero(dirty)
         return sorted(zip(txs.tolist(), tys.tolist(), strict=True))
 
-    def _render_tile(
-        self,
-        key: tuple[int, int],
-        mask: np.ndarray,
-        grid: PlayerGrid | None,
-        scale: int,
-        old: np.ndarray | None = None,
-    ) -> QPixmap | None:
-        """Kachel neu rechnen. Mit alten Stufen zusätzlich das Überblendungsbild (25c):
-        an heller gewordenen Punkten und von sichtbar zu erkundet das Bild der alten Stufe,
-        sonst durchsichtig. Es wird
-        aus demselben Grundbild gebaut, nie aus dem alten Kachelbild (Prüfbefund H3)."""
+    def _prepare_tile(
+        self, key: tuple[int, int], grid: PlayerGrid | None
+    ) -> tuple[QImage, np.ndarray]:
+        """Grundbild einer Kachel: Karte, Helligkeit und Kontrast, Grid. Nur im Hauptfaden
+        (alle Qt-Aufrufe hier, getrennt vom Mischen in ``_mix_tile``). Rückgabe: Bild
+        und eine numpy-Ansicht seiner Pixel, die das Bild am Leben braucht."""
         tx, ty = key
         x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
         w = min(TILE_SIZE + TILE_OVERLAP, self._width - x0)
@@ -770,38 +970,145 @@ class PlayerRenderer:
                     continue
                 painter.drawLine(round(x1), round(y1), round(x2), round(y2))
             painter.end()
+        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
+        return image, pixels[:, :w]
+
+    def _mix_tile(
+        self,
+        key: tuple[int, int],
+        pixels: np.ndarray,
+        mask: np.ndarray,
+        reduced: Reduced,
+        scale: int,
+        fog_argb: int,
+        dim: int,
+        old: tuple[np.ndarray, Reduced] | None = None,
+    ) -> QImage | None:
+        """Stufen in das Grundbild mischen (28a): aus den verkleinerten Stufen wie bisher,
+        danach die Kantenblöcke mit glatter Kante. Mit altem Stand zusätzlich die Pixel des
+        Überblendungsbilds (25c): wo es heller wird und von sichtbar zu erkundet das Bild des
+        alten Stands, sonst durchsichtig. Aus demselben Grundbild gebaut, nie aus dem alten
+        Kachelbild (Prüfbefund H3).
+
+        Schreibt mit numpy in ``pixels``. Rückgabe: Überblendungsbild (Qt-eigener
+        Speicher) oder None."""
+        fade_pixels = None
+        tx, ty = key
+        x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
+        h, w = pixels.shape
         # Stufen blockweise, ohne Glättung, nach Helligkeit, Kontrast und Grid (M1, E-054):
         # Stufe 1 "erkundet" mit der Fog-Farbe mischen (Prüfbefund M5 zu 25a), Stufe 0
         # deckend in der Fog-Farbe. So bleibt "erkundet" immer heller als "unbekannt".
-        rows = slice(y0 // scale, math.ceil((y0 + h) / scale))
-        cols = slice(x0 // scale, math.ceil((x0 + w) / scale))
-        levels = upsample_levels(mask[rows, cols], scale, h, w)
-        fog_argb = opaque_argb(display.fog_rgb)
-        dim = display.explored_dim
-        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
-        pixels = pixels[:, :w]
-        fade_pixmap = None
+        r0, c0 = y0 // scale, x0 // scale
+        n_rows, n_cols = math.ceil((y0 + h) / scale) - r0, math.ceil((x0 + w) / scale) - c0
+        rows, cols = slice(r0, r0 + n_rows), slice(c0, c0 + n_cols)
+        # Blockweise arbeiten statt Stufen auf Pixel hochzurechnen (Zeit, 28a). Eine Kachel
+        # am Kartenrand, die nicht in ganze Blöcke aufgeht, bekommt einen Hilfspuffer.
+        exact = h == n_rows * scale and w == n_cols * scale and pixels.flags.c_contiguous
+        work = pixels if exact else np.zeros((n_rows * scale, n_cols * scale), dtype=np.uint32)
+        if not exact:
+            work[:h, :w] = pixels
+        blocks = work.reshape(n_rows, scale, n_cols, scale).transpose(0, 2, 1, 3)
+        level = reduced.levels[rows, cols]
+        # Kantenblöcke des neuen und, für die Überblendung, des alten Stands (B-M3)
+        edge = edge_blocks(reduced.pad1, r0, c0, n_rows, n_cols) | edge_blocks(
+            reduced.pad2, r0, c0, n_rows, n_cols
+        )
         if old is not None:
-            old_levels = upsample_levels(old[rows, cols], scale, h, w)
-            brighter = levels > old_levels  # höhere Stufe heißt heller (0 < 1 < 2)
+            edge |= edge_blocks(old[1].pad1, r0, c0, n_rows, n_cols) | edge_blocks(
+                old[1].pad2, r0, c0, n_rows, n_cols
+            )
+        ey, ex = np.nonzero(edge)
+        base = blocks[ey, ex].copy()  # Grundbild der Kantenblöcke vor dem Mischen
+        by, bx = ey + r0, ex + c0
+        c1, c2 = self._edge_cover(mask, reduced, by, bx, scale)
+        if old is not None:
+            old_mask, old_reduced = old
+            old_level = old_reduced.levels[rows, cols]
+            brighter = level > old_level  # höhere Stufe heißt heller (0 < 1 < 2)
             # Nachtrag 25c (Entscheidung Emil): sichtbar zu erkundet blendet ebenfalls über.
             # Zu "unbekannt" (Pinsel, Rückgängig, Sperre) bleibt sofort.
-            dimmed = (old_levels == 2) & (levels == 1)
-            if brighter.any() or dimmed.any():
-                fade = np.zeros((h, w), dtype=np.uint32)  # durchsichtig
-                fade[brighter & (old_levels == 0)] = fog_argb
-                was_explored = brighter & (old_levels == 1)
+            dimmed = (old_level == 2) & (level == 1)
+            # Alte Deckungsgrade nur dort neu, wo sich die 3 x 3-Umgebung oder die Stufe des
+            # Blocks geändert hat, sonst gleich den neuen (Zeit, 28a)
+            changed = self._neighbourhood_changed(old_mask, old_reduced, mask, reduced, by, bx)
+            o1, o2 = c1.copy(), c2.copy()
+            if changed.any():
+                o1[changed], o2[changed] = self._edge_cover(
+                    old_mask, old_reduced, by[changed], bx[changed], scale
+                )
+            # Kantenpixel gleitend (28a, M3): heller, oder dunkler ohne Anteil Richtung
+            # unbekannt (c1 sinkt nicht, B-N3)
+            new_sum = c1.astype(np.int16) + c2
+            old_sum = o1.astype(np.int16) + o2
+            edge_fade = (new_sum > old_sum) | ((old_sum > new_sum) & (c1 >= o1))
+            if brighter.any() or dimmed.any() or edge_fade.any():
+                # Qt-eigenes Bild, numpy schreibt direkt hinein: keine Kopie und kein
+                # Speicher, der vor dem Pixmap freigegeben wird (Absturz beim Bau von 28a)
+                fade_qimage = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+                fade_qimage.fill(0)  # durchsichtig
+                fade_view = np.frombuffer(fade_qimage.bits(), dtype=np.uint32).reshape(
+                    h, fade_qimage.bytesPerLine() // 4
+                )[:, :w]
+                fade = fade_view if exact else np.zeros(work.shape, dtype=np.uint32)
+                faded = fade.reshape(n_rows, scale, n_cols, scale).transpose(0, 2, 1, 3)
+                faded[brighter & (old_level == 0)] = fog_argb
+                was_explored = brighter & (old_level == 1)
                 if was_explored.any():
-                    fade[was_explored] = mix_explored(pixels[was_explored], fog_argb, dim)
-                fade[dimmed] = pixels[dimmed]  # Grundbild: Karte, wie eben noch gesehen
-                fade_image = QImage(
-                    fade.data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied
-                ).copy()  # eigener Speicher, der numpy-Puffer lebt nur hier
-                fade_pixmap = QPixmap.fromImage(fade_image)
-        explored = levels == 1
+                    faded[was_explored] = mix_explored(blocks[was_explored], fog_argb, dim)
+                faded[dimmed] = blocks[dimmed]  # Grundbild: Karte, wie eben noch gesehen
+                if edge_fade.any():
+                    # Altes Bild nur an überblendeten Kantenpixeln mischen (Zeit)
+                    values = np.zeros(base.shape, dtype=np.uint32)
+                    values[edge_fade] = blend_levels(
+                        base[edge_fade], o1[edge_fade], o2[edge_fade], fog_argb, dim
+                    )
+                    faded[ey, ex] = values
+                elif len(ey):
+                    faded[ey, ex] = np.uint32(0)
+                if not exact:
+                    fade_view[:, :] = fade[:h, :w]
+                fade_pixels = fade_qimage
+        explored = level == 1
         if explored.any():
-            pixels[explored] = mix_explored(pixels[explored], fog_argb, dim)
-        pixels[levels == 0] = fog_argb
-        self._tiles[key].setPixmap(QPixmap.fromImage(image))
-        self.tiles_rendered += 1
-        return fade_pixmap
+            blocks[explored] = mix_explored(blocks[explored], fog_argb, dim)
+        blocks[level == 0] = fog_argb
+        if len(ey):
+            blocks[ey, ex] = blend_levels(base, c1, c2, fog_argb, dim)
+        if not exact:
+            pixels[:, :] = work[:h, :w]
+        return fade_pixels
+
+    @staticmethod
+    def _neighbourhood_changed(
+        old_mask: np.ndarray,
+        old: Reduced,
+        mask: np.ndarray,
+        new: Reduced,
+        by: np.ndarray,
+        bx: np.ndarray,
+    ) -> np.ndarray:
+        """Hat sich für die Blöcke (by, bx) etwas geändert, das ihre Deckungsgrade
+        bestimmt: die eigene Stufe (Gurt) oder ein Block der 3 x 3-Umgebung in e1 oder e2."""
+        changed = old_mask[by, bx] != mask[by, bx]
+        for dy in range(3):
+            for dx in range(3):
+                ty, tx = by + dy, bx + dx  # Rand-Raster: Block (by, bx) liegt bei +1
+                changed |= old.pad1[ty, tx] != new.pad1[ty, tx]
+                changed |= old.pad2[ty, tx] != new.pad2[ty, tx]
+        return changed
+
+    @staticmethod
+    def _edge_cover(
+        mask: np.ndarray, reduced: Reduced, by: np.ndarray, bx: np.ndarray, scale: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Deckungsgrade c1 (erkundet oder sichtbar) und c2 (sichtbar) der Kantenblöcke mit
+        Sicherheitsgurt (28a, M1): c1 nie über Stufe 1 oder 2 des Blocks, c2 nie über c1
+        und nie außerhalb der Stufe 2. Ein Fehler in der Kante kann so nichts zeigen, was
+        der Block nicht zeigen darf."""
+        c1 = block_cover(reduced.pad1, by, bx, scale)
+        c2 = block_cover(reduced.pad2, by, bx, scale)
+        level = mask[by, bx][:, None, None]
+        c1 = np.where(level >= 1, c1, np.uint8(0))
+        c2 = np.where(level == 2, np.minimum(c2, c1), np.uint8(0))
+        return c1, c2
