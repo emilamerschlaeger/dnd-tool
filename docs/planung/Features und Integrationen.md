@@ -469,3 +469,10 @@ Anlass: Abnahme Phase 2 Teil A, Befund Emil, Einheit 28c, Entscheidung Emil im C
 - Akzeptanz: Keine einzelnen Punkte oder Punktreihen im Spielerfenster. Ein Monster in einem solchen Keil ist nicht zu sehen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+## Nachtrag (Claude, 2026-11-25): Korrektur Akzeptanz Punktreihen (E-103)
+Anlass: Prüfung nach dem Bau 28c (H1), Entscheidung Emil im Chat. Schränkt den Nachtrag "Keine Punktreihen aus schmalen Sichtkeilen" ein, der freigegebene Text bleibt.
+- F3, F8 (Korrektur): Schräge Punktreihen aus einzelnen Blöcken entfallen. Bei flachen, schmalen Sichtkeilen können kleine Flecken von wenigen Blöcken bleiben, wo der Keil kurz 2 x 2 Blöcke breit ist. Sie zeigen echte Sicht, auch ein Monster darin ist dort wirklich zu sehen.
+- Akzeptanz (Änderung): Keine Punktreihen aus einzelnen Blöcken. Verbleibende Flecken liegen immer im Gesehenen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)

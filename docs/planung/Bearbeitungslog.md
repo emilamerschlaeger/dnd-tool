@@ -2278,3 +2278,41 @@ Messung (abwechselnd gegen den Stand vor 28c im eigenen Worktree, 5 Paare, Last 
 ## Aktueller Stand (2026-11-25, Einheit 28c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-25): Praxischeck 28c Punkte 1 bis 5 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Offen: Prüfung nach dem Bau zu 28c in frischer Sitzung (Prompt an Emil gegeben). Merkposten: E-098 (Spielerfenster entlasten), E-102 (Türen von Ecke zu Ecke), 28b, E-090, E-094. Teil B der Abnahme am Beamer in M2
+
+
+## Aktueller Stand (2026-11-25, Prüfung nach dem Bau 28c, Plan Nacharbeiten)
+Prüfung nach dem Bau in frischer Sitzung: H1, M1, M2, N1 bis N4. Bestätigt: kein Leck (Teilmenge), Rand wie np.pad, e2 Teilmenge von e1, Karte und Token-Zuschnitt an derselben Linie, Erweiterung der Kacheln reicht.
+
+Eigene Fehler: Tests nur mit 45 Grad, bei flachen Keilen bleiben 2 x 2-Flecken (H1, 273 von 600 nachgebauten Keilen, 415 Flecken statt 2344 Einzelblöcke vorher). Akzeptanz im Nachtrag zu allgemein formuliert. Im Baubericht "alle umgesetzt bis auf eine Abweichung", die gezielten Änderungen nahe der Kachelgrenze fehlten aber ebenfalls (M2), nicht gemeldet.
+
+Entscheidungen Emil im Chat (2026-11-25), alle wie vorgeschlagen (E-103):
+1. H1: Flecken hinnehmen, Akzeptanz per Korrektur-Nachtrag in Features ehrlich einschränken, Praxischeck mit flachen Blicken
+2. Nacharbeit: M1 (zweiter Spaltfall mit breitem Spalt, dahinter bleibt Sicht; breiter Streifen zählt helle Pixel entlang der Mitte), M2 (schrittweise gleich frisch mit Überblendung und gezielt über einer Kachelgrenze), Tests mit Masken aus 1 Zeile oder 1 Spalte
+3. N3: Randstreifen in `Reduced` ohne np.pad, bitgleich
+4. N1 (Streifen springen ohne Überblendung) in Teil B der Abnahme am Beamer. N2, N4: nichts tun
+Größtes Risiko: Der Test mit Überblendung oder an der Kachelgrenze findet einen echten Fehler, dann Stopp und Rückfrage vor einer Änderung am Renderer.
+
+Teil B am Beamer (Ergänzung zu E-099, Liste): B4 Streifen und Flecken beim Ziehen und Ablegen flackern nicht störend (N1 der Prüfung nach dem Bau 28c), flache Blicke an Wandecken
+
+
+## Aktueller Stand (2026-11-25, Nacharbeiten nach Prüfung 28c gebaut)
+Umgesetzt (Claude, 2026-11-25):
+- N3: `pad_edge` in `ui_player/renderer.py` (Rand wie np.pad mode="edge", ohne dessen Kosten), genutzt von `drop_thin` und für `pad1`, `pad2` in `Reduced`. Bitgleich mit np.pad (Test)
+- M1: Spalttest prüft jetzt, dass genau die dünnen Reste (eigene Rechnung) wegfallen und der Rest bleibt. Neuer Test mit breitem Spalt (10 px): dahinter bleibt Sicht. Test zum breiten Streifen prüft die ganze Streifenmitte
+- M2: Test schrittweise gleich frisch mit Überblendung, steilen und flachen Keilen gezielt über Kachelgrenzen. Dazu ein per Suche gefundener, fester Fall: Änderung 3 Blöcke vor der Kachelgrenze ändert über Verkleinern, drop_thin und Kante Pixel der Nachbarkachel, mit und ohne Überblendung
+- Masken aus 1 Zeile oder 1 Spalte bis Länge 10 und alle Masken 2 x 2, 2 x 3, 3 x 3 gegen die eigene Rechnung
+- Bewusst geändert in `tests/test_unit28c.py`: `test_wide_band_still_shown` und `test_slit_view_leaves_no_thin_rest` verschärft (Befund M1). Sonst nur neue Tests
+
+Testliste des Plans: alle umgesetzt. Abweichung mit Grund: Der neue Zufallstest mit Überblendung an Kachelgrenzen allein erkennt die Sabotagen "Neuzeichnen ohne verkleinerte Stufen" und "ohne Erweiterung" nicht. Deshalb zusätzlich der gezielte Fall aus der Suche.
+
+Befund beim Bau [Sicher, Sabotage und Suche]: Seit 28c wirkt eine Änderung bis 3 Blöcke weit auf das Bild (Verkleinern 1, drop_thin 1, Kante 1). Die Erweiterung um 2 Blöcke reicht nur, weil das Neuzeichnen auch die verkleinerten Stufen vergleicht. Vorher sicherte das kein Test ab, jetzt der feste Fall.
+
+Sabotage-Gegenprobe (10): die 7 aus dem Bau, dazu Ecken des Rands falsch, Neuzeichnen ohne verkleinerte Stufen, Neuzeichnen ohne Erweiterung: alle rot.
+
+Tests: erster voller Lauf 1 rot (Teilgrenze Spielerfenster 131 ms, im Hintergrund WhatsApp), abwechselnde Messung gegen den letzten Commit gleichauf (Spielerfenster alt 115 bis 119 ms, neu 116 bis 119 ms, Median 145 bis 151 ms beide). Zweiter voller Lauf bei Last 4 Prozent: 1537 grün, 1 übersprungen, Exit-Code 0. ruff sauber.
+- Wartet auf Emil: Praxischeck flache Blicke, Korrektur-Nachtrag in Features, Commit
+
+
+## Aktueller Stand (2026-11-25, Nacharbeiten 28c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-25): Praxischeck flache Blicke Punkte 1 bis 4 in Ordnung, Flecken stören nicht, Korrektur-Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Offen: Merkposten E-098 (Spielerfenster entlasten, empfindlich gegen Hintergrundlast), E-102 (Türen von Ecke zu Ecke), 28b, E-090, E-094. Teil B der Abnahme am Beamer in M2 mit B4 (Flackern schmaler Streifen). Start Phase 3 nur nach Haken Emil

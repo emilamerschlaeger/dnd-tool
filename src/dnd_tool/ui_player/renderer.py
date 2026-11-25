@@ -374,19 +374,25 @@ def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
     return out
 
 
-def drop_thin(inside: np.ndarray) -> np.ndarray:
-    """Nur Blöcke, die in einem vollen Quadrat aus 2 x 2 Blöcken liegen (Mindestbreite 2,
-    28c, E-101). Entfernt schräge Ketten, Striche und Linien von 1 Block Breite, die
-    sehr schmale Sichtkeile nach der Verkleinerung hinterlassen (sonst Punktreihen).
-    Am Kartenrand zählt außerhalb wie der Randblock. Ergebnis ist eine Teilmenge."""
-    # Rand wie np.pad(mode="edge"), ohne dessen Kosten (Zeit: Teilgrenze Spielerfenster)
+def pad_edge(inside: np.ndarray) -> np.ndarray:
+    """Ein Block Rand wie der Randblock, gleich np.pad(mode="edge"), aber ohne dessen
+    Kosten (Zeit: Teilgrenze Spielerfenster, 28c, E-098)."""
     h, w = inside.shape
-    p = np.empty((h + 2, w + 2), dtype=bool)
+    p = np.empty((h + 2, w + 2), dtype=inside.dtype)
     p[1:-1, 1:-1] = inside
     p[0, 1:-1] = inside[0]
     p[-1, 1:-1] = inside[-1]
     p[:, 0] = p[:, 1]
     p[:, -1] = p[:, -2]
+    return p
+
+
+def drop_thin(inside: np.ndarray) -> np.ndarray:
+    """Nur Blöcke, die in einem vollen Quadrat aus 2 x 2 Blöcken liegen (Mindestbreite 2,
+    28c, E-101). Entfernt schräge Ketten, Striche und Linien von 1 Block Breite, die
+    sehr schmale Sichtkeile nach der Verkleinerung hinterlassen (sonst Punktreihen).
+    Am Kartenrand zählt außerhalb wie der Randblock. Ergebnis ist eine Teilmenge."""
+    p = pad_edge(inside)
     # square[i, j]: volles 2 x 2-Quadrat mit linker oberer Ecke (i, j) im Rand-Raster
     square = p[:-1, :-1] & p[:-1, 1:]
     square &= p[1:, :-1]
@@ -414,8 +420,8 @@ class Reduced:
         e2 = reduce_blocks(mask == 2)
         e1 = reduce_blocks(mask >= 1)
         self.levels = (e1.astype(np.uint8) + e2.astype(np.uint8)).astype(np.uint8)
-        self.pad1 = np.pad(e1, 1, mode="edge")
-        self.pad2 = np.pad(e2, 1, mode="edge")
+        self.pad1 = pad_edge(e1)
+        self.pad2 = pad_edge(e2)
         self.e2 = e2
 
 
