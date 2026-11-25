@@ -461,3 +461,11 @@ Anlass: Prüfung nach dem Bau zu 27e und 28a (N3). Ergänzt den Nachtrag "Winkel
 - F2 (Korrektur): "Sicht je Figur etwa 2,5 ms" gilt nur für das Sichtpolygon. Eine ganze Figur mit Standort und Maske braucht etwa 10 bis 11 ms, alle 4 Figuren etwa 37 bis 42 ms (vorher 189 bis 228 ms).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+## Nachtrag (Claude, 2026-11-25): Keine Punktreihen aus schmalen Sichtkeilen (E-101)
+Anlass: Abnahme Phase 2 Teil A, Befund Emil, Einheit 28c, Entscheidung Emil im Chat.
+- F3, F8 (Änderung): Nach der Verkleinerung um einen Block zeigen die Spieler nur Flächen, die mindestens 2 x 2 Blöcke breit sind. Sehr schmale, echte Sichtkeile (Blick knapp an Wandecken vorbei oder durch einen Spalt) und schmale Reste des Erkundeten erscheinen nicht, statt als Punktreihe. Karte und Tokens enden weiter an derselben Linie, am Kartenrand zählt außen wie der Randblock.
+- Folge (bewusst): Ein sehr schmaler Blick durch einen Spalt zeigt den Spielern nichts. Die Spieler sehen dadurch höchstens weniger, nie mehr.
+- Akzeptanz: Keine einzelnen Punkte oder Punktreihen im Spielerfenster. Ein Monster in einem solchen Keil ist nicht zu sehen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)

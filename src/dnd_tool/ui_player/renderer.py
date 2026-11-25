@@ -374,14 +374,45 @@ def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
     return out
 
 
+def drop_thin(inside: np.ndarray) -> np.ndarray:
+    """Nur Blöcke, die in einem vollen Quadrat aus 2 x 2 Blöcken liegen (Mindestbreite 2,
+    28c, E-101). Entfernt schräge Ketten, Striche und Linien von 1 Block Breite, die
+    sehr schmale Sichtkeile nach der Verkleinerung hinterlassen (sonst Punktreihen).
+    Am Kartenrand zählt außerhalb wie der Randblock. Ergebnis ist eine Teilmenge."""
+    # Rand wie np.pad(mode="edge"), ohne dessen Kosten (Zeit: Teilgrenze Spielerfenster)
+    h, w = inside.shape
+    p = np.empty((h + 2, w + 2), dtype=bool)
+    p[1:-1, 1:-1] = inside
+    p[0, 1:-1] = inside[0]
+    p[-1, 1:-1] = inside[-1]
+    p[:, 0] = p[:, 1]
+    p[:, -1] = p[:, -2]
+    # square[i, j]: volles 2 x 2-Quadrat mit linker oberer Ecke (i, j) im Rand-Raster
+    square = p[:-1, :-1] & p[:-1, 1:]
+    square &= p[1:, :-1]
+    square &= p[1:, 1:]
+    # Block (r, c) liegt im Rand-Raster bei (r + 1, c + 1), in vier möglichen Quadraten
+    keep = square[:-1, :-1] | square[:-1, 1:]
+    keep |= square[1:, :-1]
+    keep |= square[1:, 1:]
+    keep &= inside
+    return keep
+
+
+def reduce_blocks(seen: np.ndarray) -> np.ndarray:
+    """Verkleinern um einen Block (28a), danach dünne Reste weg (28c). Kartenrand wie
+    Randblock. Gemeinsam für Karte und Token-Zuschnitt: beide enden an derselben Linie."""
+    return drop_thin(erode_blocks(seen, border=True))
+
+
 class Reduced:
-    """Verkleinerte Stufen eines Stands (28a): e1 (erkundet oder sichtbar), e2 (sichtbar),
-    je mit einem Block Rand wie der Randblock, und die Stufen daraus (0, 1, 2)."""
+    """Verkleinerte Stufen eines Stands (28a, 28c): e1 (erkundet oder sichtbar), e2
+    (sichtbar), je mit einem Block Rand wie der Randblock, und die Stufen daraus (0, 1, 2)."""
 
     def __init__(self, mask: np.ndarray, key: bytes = b"") -> None:
         self.key = key or mask.tobytes()  # die Stufen, aus denen gerechnet wurde
-        e2 = erode_blocks(mask == 2, border=True)
-        e1 = erode_blocks(mask >= 1, border=True)
+        e2 = reduce_blocks(mask == 2)
+        e1 = reduce_blocks(mask >= 1)
         self.levels = (e1.astype(np.uint8) + e2.astype(np.uint8)).astype(np.uint8)
         self.pad1 = np.pad(e1, 1, mode="edge")
         self.pad2 = np.pad(e2, 1, mode="edge")
@@ -482,8 +513,9 @@ def seen_region(
     boxes: tuple[tuple[float, float, float, float], ...] | None = None,
 ) -> QPainterPath:
     """Bereich der Stufe 2 als Pfad in Kartenpixeln mit glatter Kante, ganz innerhalb der
-    Treppe (F8, E-079, 27c). Verkleinert mit Kartenrand wie Randblock (28a)."""
-    return smooth_region(erode_blocks(levels == 2, border=True), scale, boxes)
+    Treppe (F8, E-079, 27c). Verkleinert mit Kartenrand wie Randblock (28a), ohne dünne
+    Reste (28c)."""
+    return smooth_region(reduce_blocks(levels == 2), scale, boxes)
 
 
 def smooth_region(

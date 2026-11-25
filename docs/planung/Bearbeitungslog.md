@@ -2254,3 +2254,27 @@ Status: Vorschlag Claude, wartet auf Entscheidungen Emil.
 
 ## Aktueller Stand (2026-11-25, Plan 28c freigegeben)
 - Entscheidungen Emil im Chat (2026-11-25): 28c mit Variante B (Mindestbreite 2 Blöcke), keine Prüfung des Plans, Prüfung nach dem Bau. Türen von Ecke zu Ecke (E-102) als Optimierung notiert, vorerst nicht wichtig (Status Merkposten). Reihenfolge: 28c zuerst. Planungsdateien committen, Git-Tag `phase2-abgenommen`
+
+
+## Aktueller Stand (2026-11-25, Einheit 28c gebaut: keine Punktreihen)
+Umgesetzt (Claude, 2026-11-25):
+- `ui_player/renderer.py`: neue Funktionen `drop_thin` (nur Blöcke in vollen 2 x 2-Quadraten, Kartenrand wie Randblock) und `reduce_blocks` (Verkleinern um einen Block, dann `drop_thin`). Verwendet in `Reduced` (e1, e2) und `seen_region`. Karte und Token-Zuschnitt nutzen dieselben Stufen und enden weiter an derselben Linie. Die neu zu zeichnenden Kacheln vergleichen schon die verkleinerten Stufen selbst, die Erweiterung musste nicht geändert werden [Sicher, gelesen und durch Test T3 mit schmalen Keilen geprüft]
+- `drop_thin` ohne `np.pad` und mit In-place-Operationen: bitgleich, 0,73 statt 1,42 ms je Stufe bei 1000 x 1200 Blöcken (Probe im Scratchpad)
+- Neue Tests `tests/test_unit28c.py` (17): schräge Kette weg, 2 x 2 und 2 breite Formen bleiben, Linie 1 Block weg, am Kartenrand bleibt sie (Rand wie Randblock), Vergleich mit eigener Rechnung und Teilmenge auf Zufallsmasken, Streifen ohne helle Pixel, Monster im Streifen unsichtbar, breiter Streifen bleibt, schrittweise gleich frisch mit erscheinenden und verschwindenden Keilen, echter Keil durch einen schrägen Spalt von 4 px
+- Bestehende Tests unverändert
+
+Testliste des Plans: alle umgesetzt bis auf eine Abweichung. Die Stellung aus der Diagnose ist nicht mit den Wänden der Szene nachgebaut (Emils Szene liegt nicht im Repo), sondern als gleichwertiger Fall mit schrägem Spalt.
+
+Eigene Fehler beim Bau: zwei Testannahmen falsch (ein Streifen von 3 Blöcken verschwindet schon beim Verkleinern, ein waagrechter Spalt lässt keine dünnen Reste). Beide Tests über eine Probe im Scratchpad korrigiert.
+
+Sabotage-Gegenprobe (7): drop_thin wirkungslos, e2 ohne, e1 ohne, Token-Zuschnitt ohne, nur eine Quadratlage, Kartenrand als ungesehen, nur oberer und unterer Rand: alle rot.
+
+Tests: ganze Suite 1511 grün, 1 übersprungen, Exit-Code 0 (zwei volle Läufe, Last 2 bis 4 Prozent). ruff sauber.
+
+Messung (abwechselnd gegen den Stand vor 28c im eigenen Worktree, 5 Paare, Last 4 Prozent): Ablegen bis Spielerbild Median vorher 137 bis 150 ms, nachher 142 bis 149 ms. Spielerfenster vorher 108 bis 117 ms, nachher 113 bis 118 ms (Teilgrenze 125). Mit der ersten, langsameren Fassung waren 2 von 5 Einzelläufen an der Teilgrenze rot (126 ms), danach die schnellere Fassung. Reserve der Teilgrenze weiter knapp (E-098).
+- Wartet auf Emil: Praxischeck 28c, Nachtrag in Features, Commit. Danach Prüfung nach dem Bau in frischer Sitzung
+
+
+## Aktueller Stand (2026-11-25, Einheit 28c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-25): Praxischeck 28c Punkte 1 bis 5 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Offen: Prüfung nach dem Bau zu 28c in frischer Sitzung (Prompt an Emil gegeben). Merkposten: E-098 (Spielerfenster entlasten), E-102 (Türen von Ecke zu Ecke), 28b, E-090, E-094. Teil B der Abnahme am Beamer in M2
