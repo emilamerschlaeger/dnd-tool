@@ -2020,3 +2020,112 @@ Zweite kurze Prüfung des Plans, Freigabe Emil, 28a mit Messung, Praxischeck, Co
 - Freigabe Emil im Chat (2026-11-25): Praxischeck 28a Punkte 1 bis 7 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Entscheidung Emil im Chat (2026-11-25): erst 27e (Winkel-Sweep), 28b (radiale Überblendung, E-085) als Merkposten für nach dem Beamer-Test im Januar. Spielraum zur Abnahme nach 28a praktisch null, der Winkel-Sweep könnte ihn schaffen
 - Offen: Prüfung nach dem Bau zu 28a in frischer Sitzung (Plan 28), Plan 27e
+
+
+## Aktueller Stand (2026-11-25, Plan Einheit 27e: schnellere Strahlprüfung, Vorschlag)
+Status: Vorschlag Claude, wartet auf Freigabe Emil, danach Prüfung des Plans in frischer Sitzung (E-089). Grundlage: F2, E-064, E-071 bis E-075 (im Zweifel blockieren, volle Genauigkeit, Grenzen bei 1000 Stücken), E-089, Merkposten vor W5.
+
+Lage [Sicher]: `vision/polygon.py` prüft jeden Strahl gegen jede sperrende Strecke (numpy, Blöcke zu 512 Strahlen). Bei 1000 Stücken etwa 3300 Strahlen mal 1000 Strecken, 45 ms je Figur, bei 1500 etwa 100 ms. Alle Figuren (4) 207 ms bei Grenze 250, Abnahme 200 ms hat nach 28a praktisch keinen Puffer.
+
+Ansatz (Winkelfilter statt klassischem Sweep): Die Strahlen sind nach Winkel sortiert. Für jede Strecke wird ihr Winkelbereich vom Ursprung aus bestimmt (kürzerer Bogen zwischen den Endpunkten, mit Polster). Je Gruppe von 128 Strahlen werden nur die Strecken geprüft, deren Bereich die Gruppe schneidet. Die Prüfung selbst ist dieselbe Funktion `ray_hits` wie heute. Es fallen nur Paare weg, die sich nicht treffen können. Strecken sehr nah am Ursprung (unter 0,001 px) oder mit einem Bogen nahe 180 Grad werden immer geprüft. Hinweis Emil "Wände hinter dem ersten Treffer spielen keine Rolle" ist damit nicht umgesetzt, das wäre ein klassischer Sweep: in Python mit Ereignisschleife eher langsamer und fehleranfälliger.
+
+Probe (Scratchpad, kein Code im Repo geändert), künstliche Stadt 4800 x 4000, 5 Ursprünge: 1000 Stücke 45 bis 47 ms auf 3 bis 4 ms, 1500 Stücke 100 bis 103 ms auf 4 bis 8 ms. In allen 10 Fällen bitgleich mit heute.
+
+Module: nur `vision/polygon.py` (`visibility_polygon` ruft die gefilterte Prüfung, `ray_hits` bleibt unverändert als Referenz und Kern).
+
+Tests: bitgleich mit der ungefilterten Prüfung auf Zufallsstädten, Zufallsräumen und den Sonderfällen aus den bestehenden Tests (Ecken, T-Stöße, kollineare Wände, Strahl durch einen Endpunkt, Figur nah an der Wand, Strecken durch die Richtung -180/180 Grad, Ursprung auf einer Strecke). Alle bestehenden Sicht- und Lecktests unverändert. Zeitgrenzen der Sicht bleiben (120, 250, 300 ms), gemessen und berichtet. Sabotage-Gegenprobe (Polster zu klein, Nahbereich weg, Überlauf an -180/180 Grad).
+
+Größtes Risiko: Ein zu enger Winkelbereich lässt eine treffende Strecke weg, der Strahl geht durch eine Wand, das wäre ein Leck. Gegenmaßnahmen: großzügiges Polster, Nahbereich immer prüfen, Bitgleichheitstest mit vielen Zufallsfällen gegen die ungefilterte Prüfung, Sabotage, Prüfung des Plans vorher.
+Alternative: Klassischer Winkel-Sweep mit Ereignissen. Rechnet weniger, ist in Python aber eher langsamer und schwerer zu prüfen.
+Folge: Sicht je Figur dürfte unter 10 ms fallen. Damit wäre [Wahrscheinlich] 27f (Tür nur betroffene Figuren) überflüssig und Puffer für 28b vorhanden.
+- Freigabe Emil im Chat (2026-11-25): Plan 27e mit Winkelfilter statt klassischem Sweep freigegeben, Prüfung des Plans in frischer Sitzung vorher (E-089)
+- Wartet auf Emil: Befunde der Prüfung des Plans 27e
+
+
+## Übergabe an neue Sitzung (2026-11-25)
+Anlass: Kontextgrenze, Wunsch Emil. Die neue Sitzung arbeitet hier weiter.
+
+Stand:
+- Phase 2 läuft vor der Abnahme weiter (E-088, E-089). Spielstand für den Tisch bleibt der Tag `phase2-vor-session1`, neuere Stände gibt erst die Testsession am Beamer im Januar frei (E-076)
+- Committet seit der letzten Übergabe: 25b, Nacharbeiten 25b (E-082), 25c, Nachtrag 25c (E-086), Nacharbeiten 25c (E-087), 27a, 27b (E-066), 27c (E-079, E-091), Nacharbeiten 27a bis 27c, 28a (E-092 bis E-095). Letzter Commit `01bdc1c`
+- Nicht committet: nur dieser Log (Plan 27e, Freigabe, Übergabe). Kommt mit 27e
+- Reihenfolge vor der Abnahme Phase 2 (E-089): 27a, 27b, 27c erledigt. 27d ersetzt durch 28 (E-092): 28a erledigt, 28b (radiale Überblendung) Merkposten bis nach dem Beamer-Test im Januar. Jetzt 27e (schnellere Strahlprüfung mit Winkelfilter, Plan freigegeben, Prüfung des Plans vorher), danach 27f (Tür nur betroffene Figuren) nur falls nach 27e nötig, danach Abnahme Phase 2 (Plan 26 zurückgestellt)
+- Offen bei Emil: Befunde der Prüfung des Plans 27e (Prompt unten), dann Bau 27e. Prüfung nach dem Bau zu 28a steht noch aus, Vorschlag: zusammen mit der Prüfung nach dem Bau zu 27e
+- Leistung nach 28a: Abnahme Median etwa 195 bis 208 ms (Testgrenze 210, Abnahme 200, am Beamer im Januar neu messen), Spielerfenster 121 bis 132 ms (Teilgrenze 125). Sicht je Figur 45 ms bei 1000 Stücken, mit 27e laut Probe 3 bis 4 ms
+- Offene Vorschläge (Status Vorschlag): E-090 (2 px Verkleinerung, nur mit Differenztest mit Kantenglättung), E-094 (Token-Zuschnitt folgt dem Kreis). 28b als Merkposten
+- M2 im Januar: Vollbild am Beamer, Windows-Skalierung 125 und 150 Prozent, Touchpad, Profil Beamer, danach `einstellungen/anzeige.json` committen, Überblendung und Bildzwischenspeicher prüfen, Abnahme 200 ms neu messen
+- `einstellungen/` und `szenen/` bleiben uncommittet (Absprache)
+
+Gelernt in dieser Sitzung (technisch):
+- Leistungstests nur ohne Last werten. Vor jeder Messung CPU-Last und laufende Programme prüfen (Spiele, Aufnahme, `javaw`). Unter Last reißen die Grenzen auch auf älteren Ständen
+- Qt-Aufrufe nie in Hilfsfäden. `QPixmap.fromImage` kann den Speicher des Bilds teilen: Bilder für Pixmaps immer mit Qt-eigenem Speicher, nie über einen numpy-Puffer, der vorher freigegeben wird (Absturz in 28a)
+- Probemessung im Scratchpad vor jedem leistungskritischen Umbau, Code im Repo erst nach Entscheidung
+- Absturz im Testlauf zeigt sich als Exit-Code -1073741819 und fehlende Zusammenfassung: Ausgabe immer in eine Datei schreiben, Exit-Code prüfen
+
+Prüfprompt Plan 27e (an Emil gegeben):
+Lies CLAUDE.md, Bearbeitungslog.md (Abschnitt "Plan Einheit 27e: schnellere Strahlprüfung, Vorschlag", dazu als Hintergrund Plan und Bau von Einheit 23 und die Messungen zu E-074), Entscheidungslog.md (E-064, E-071 bis E-075, E-089, E-095), Features und Integrationen.md (F2 mit Nachträgen, Merkposten vor W5), dazu src/dnd_tool/vision/polygon.py (ray_hits, visibility_polygon, SIDE_ANGLE, RAY_CHUNK), src/dnd_tool/vision/segments.py (Prepared, prepare, blocking, targets, EPS), src/dnd_tool/vision/party.py (VisionCache.compute, _compute_figure), src/dnd_tool/vision/raster.py sowie tests/test_vision.py (Sonderfälle, Referenztests, town, test_performance_1000_pieces) und tests/test_player_sight.py (test_drop_to_image_acceptance). Einordnung: erste Prüfung des Plans 27e vor dem Bau. Ansatz: Winkelfilter, je Gruppe von 128 nach Winkel sortierten Strahlen nur die Strecken, deren Winkelbereich vom Ursprung aus (kürzerer Bogen der Endpunkte, Polster 1e-6 rad plus EPS-Anteil, Strecken unter 0,001 px Abstand oder mit Bogen nahe 180 Grad immer) die Gruppe schneidet, Prüfung je Paar unverändert über ray_hits. Probe im Log: bitgleich in 10 Fällen, 45 auf 3 ms je Figur. Prüfe kritisch: 1 Ist der Filter konservativ, also kann eine Strecke, die ray_hits treffen würde, je herausfallen (Polster gegen die EPS-Toleranz an den Enden in ray_hits, Strahlen exakt auf einem Endpunkt, Nebenstrahlen SIDE_ANGLE, Kartenrandstrecken, Verbindungsstrecken, Strecken hinter dem Ursprung, Bogen über ±180 Grad, Gruppengrenzen, Ursprung auf oder sehr nah an einer Strecke, Gleitkomma bei arctan2 und mod). 2 Ist Bitgleichheit ein richtiges Kriterium und wie wird sie getestet (welche Zufallsfälle, welche Sonderfälle, wie viele). 3 Leistung (Gruppengröße, Kosten des Filters je Gruppe, Fälle mit vielen nahen Strecken, 5000 Stücke nur zur Information). 4 Folgen für 27f und 28b. 5 Welche Tests fehlen. Aussagen mit [Sicher], [Wahrscheinlich], [Vermutung], Codebezüge mit Datei und Zeile. Ändere nichts. Liste Befunde nach Schwere.
+
+Arbeitsweise, die sich bewährt hat (zusätzlich zu CLAUDE.md und Gedächtnis):
+- Jede Antwort beginnt mit "Emil,", der erste Satz nennt die unbequeme Lücke oder Folge, Behauptungen mit [Sicher]/[Wahrscheinlich]/[Vermutung]. Eigene Fehler offen benennen, eigene Empfehlungen bei neuen Informationen ausdrücklich zurücknehmen ("Ich widerspreche meiner eigenen Empfehlung ...")
+- Pläne: Ziel, betroffene Module, Tests, größtes Risiko, Alternative, dann nummerierte Fragen "Zur Entscheidung" bzw. "Zur Freigabe". Plan als Vorschlag in den Bearbeitungslog
+- Prüfergebnisse aus frischer Sitzung als Tabelle bewerten (Nr., trifft zu?, Vorschlag), dann nummerierte Entscheidungen. Prüfprompts als ein Absatz im Codeblock (Gedächtnis: Prüfprompt-Vorlage)
+- Praxischecks immer vollständig und nummeriert im Chat, Emil liest keine Dokumente
+- Nach jedem Bau: ganze Testsuite (Ausgabe in Datei, Exit-Code), Sabotage-Gegenprobe (Skript im Scratchpad, jede Sabotage muss einen Test rot machen, unerkannte begründen oder Test ergänzen), Bearbeitungslog, git status, Commit erst nach Freigabe
+- Features-Nachträge mit offenem Haken, Wortlaut im Chat zeigen, Haken erst nach "Nachtrag stimmt" setzen (Freigabe-Prüfung blockiert sonst zu Recht)
+- Commit-Nachrichten per Datei (Bash printf, git commit -F), Doku-Texte per Python-Skript im Scratchpad (Zeilenenden erhalten), vor dem Schreiben von Planungsdateien prüfen, ob Obsidian läuft
+- Bestehende Tests nur bewusst und begründet ändern, im Test kommentieren, im Log aufführen
+
+
+## Aktueller Stand (2026-11-25, Plan Einheit 27e nach Prüfung, Nachtrag)
+Prüfung des Plans 27e in frischer Sitzung: H1, H2, M1 bis M4, N1 bis N4, dazu fehlende Tests und Sabotagen. Alle Befunde treffen zu. Eigene Fehler im Plan: Naht bei ±180 Grad nur für Strecken bedacht, nicht für die Nebenstrahlen (polygon.py:59, Winkel bis ±(π + 1e-5)). "Puffer für 28b" war zu pauschal, 27e gibt nur Puffer in der Gesamtgrenze, nicht in der Teilgrenze Spielerfenster. Messung ohne Abnahme und Türklick.
+
+Nachtrag zum Plan 27e (Entscheidung Emil im Chat, 2026-11-25, E-096):
+1. Naht (H1): Winkelbereich jeder Strecke in drei Kopien (−2π, 0, +2π) gegen die Spanne der Gruppe, alle Vergleiche geschlossen (<=). Pflichttests: Endpunkt genau bei π, Strecke über die negative x-Achse
+2. Gruppengrenzen (H2): Gruppengröße als Parameter (Standard 128). Auswahl als eigene reine Funktion. Test je Paar: Ist `ray_hits` für Strahl und eine Strecke endlich, ist die Strecke Kandidat ihrer Gruppe. Bitgleichheit zusätzlich mit Gruppengröße 1 und 2
+3. Nahbereich (M1): immer Kandidat bei Abstand des Ursprungs zur Strecke unter 1e-3 px oder Bogen über π − 1e-3. Im Betrieb nicht erreichbar (Abstand Ursprung mindestens 1 px), getestet über direkte Aufrufe
+4. Türen (M2): Auswahl nur auf dem schon gefilterten `a`, `b` in `visibility_polygon`. Tests mit offenen und geschlossenen Türen und Verbindungsstücken an Türen
+5. Messung (M3): Abnahmetest vorher und nachher je 5 Mal einzeln ohne Hintergrundlast (vorher 2026-11-25: 189 und 191 ms, im vollen Lauf mit Medal 217 ms). Türklick bis zum Bild im Scratchpad vorher und nachher, danach Entscheidung zu 27f. `near_wall_mask` bleibt unverändert
+6. Grenzen (M4): Grenze 1000 Stücke und Warnung bleiben. Merkposten vor W5 nur teilweise erledigt, nächster Engpass ist die Vorbereitung (221 bis 268 ms bei 1000 Stücken, quadratisch)
+7. Leere Gruppe (N1): `ray_hits` nicht aufrufen, Ergebnis bleibt inf. Polster (N2) je Strecke 1e-6 + EPS / min(r_a, r_b), Formel im Kommentar. Bitgleichheit (N3) mit `np.array_equal`. Gruppengrößen 64, 128, 256 messen, 5000 Stücke nur berichten (N4). Sortieren nach Abstand mit frühem Abbruch nur als späterer Vorschlag
+8. Prüfschalter: automatische Fixture in `test_vision.py` und `test_player_sight.py` vergleicht jeden Aufruf von `visibility_polygon` mit der ungefilterten Prüfung, ausgenommen Zeit- und Abnahmetests
+9. Sabotage zusätzlich: Strahlwinkel ohne Kopien, Gruppenspanne ohne letzten Strahl, Schwelle für 180 Grad weg, längerer statt kürzerer Bogen, Indizes ohne `blocking`
+10. Keine zweite Prüfung des Plans. Prüfung nach dem Bau zu 27e und 28a gemeinsam
+
+Größtes Risiko: Der Test je Paar ist selbst falsch gebaut und so blind wie die Bitgleichheit. Gegenmittel: jede Sabotage muss ihn oder einen Nahttest rot machen.
+Alternative: ohne Filter nur `ray_hits` beschleunigen, bringt [Wahrscheinlich] höchstens Faktor 2.
+- Freigabe Emil im Chat (2026-11-25): Entscheidungen 1 bis 8 ja, keine zweite Prüfung des Plans, Bau 27e
+
+
+## Aktueller Stand (2026-11-25, Einheit 27e gebaut: Winkelfilter der Strahlprüfung)
+Grundlage: Plan 27e mit Nachtrag nach Prüfung (E-096). Feature F2, Merkposten vor W5.
+
+Umgesetzt (Claude, 2026-11-25):
+- `vision/polygon.py`: neue Funktionen `ray_angles` (Strahlwinkel, bisher in `visibility_polygon`) und `candidate_groups` (Winkelfilter als reine Funktion). `visibility_polygon` hat den Parameter `group_size` (Standard 128, `None` = Prüfung gegen alle Strecken als Referenz). `ray_hits` unverändert. Konstanten `GROUP_SIZE`, `ARC_PAD`, `NEAR_ORIGIN`, `WIDE_ARC`
+- Neue Tests `tests/test_unit27e.py`: Bitgleichheit (200 kleine Zufallsszenen mit Türen und Verbindungsstücken an Türen, je 3 freie Ursprünge, Gruppengröße 1, 2, 128; Stadt 1000 und 1500 Stücke mit je 20 Ursprüngen), Konservativität je Paar (40 Zufallsszenen, Türszene, Sonderfälle), Naht bei ±π (Endpunkt genau bei π, Wand über die negative x-Achse, Nebenstrahl über π trifft Wand knapp unter der Achse), Ursprung nah an der Wand (0 bis 0,5 px), auf Endpunkt, im Inneren, auf dem Kartenrand und außerhalb, Ursprung wenige ulp neben einer Wandlinie, geschlossene Vergleiche an der Grenze, leere Gruppen, auf den Ursprung zeigende, winzige und lange Strecken. Gruppengrößen 64, 128, 256 nur berichtet
+- Prüfschalter `vision_filter_check` in `tests/conftest.py`: in `test_vision.py` und `test_player_sight.py` vergleicht jeder Aufruf von `visibility_polygon` mit der Prüfung gegen alle Strecken, ausgenommen Zeit- und Abnahmetests
+- Bestehende Tests nicht geändert
+
+Abweichung vom Nachtrag: keine. Eigener Fehler beim Bau: Ein Nahttest nahm an, dass es Strahlen unter −π gibt, obwohl kein Ziel bei −π lag (`atan2` liefert links +π). Test um eine Wand mit Endpunkt knapp unter der Achse ergänzt.
+
+Tests: ganze Suite 1476 grün, 1 übersprungen, Exit-Code 0 (Last 4 Prozent, Medal und Launcher geschlossen). ruff sauber.
+
+Sabotage-Gegenprobe (12 Sabotagen, Skript im Scratchpad): 10 rot. Unerkannt einzeln: "Schwelle 180 Grad weg" und "Nahbereich weg". Begründung: Die beiden Regeln sichern sich gegenseitig ab, jede allein reicht. Probe mit 3000 Szenen (Ursprung bis 6 ulp neben einer Wandlinie): ohne eine der Regeln 0 verlorene Treffer, ohne beide 79 Szenen mit verlorenen Treffern. Die Sabotage "beide weg" ist rot (neuer Test `test_origin_few_ulps_beside_wall_line`). "Offene statt geschlossene Vergleiche" war zuerst unerkannt, jetzt rot durch `test_closed_comparison_at_group_edge`.
+
+Messung (Last 4 Prozent, Medal und Launcher geschlossen), vorher -> nachher:
+- Abnahme Ablegen bis Spielerbild, 5 Einzelläufe: Median 185 bis 201 ms (ein Lauf rot an der Teilgrenze Spielerfenster, 128 ms) -> 146 bis 150 ms, höchstens 153 bis 168 ms
+- Spielerfenster im Abnahmetest: 117 bis 128 ms -> 117 bis 120 ms (Teilgrenze 125, durch 27e unverändert, M3)
+- Sicht alle 4 Figuren: 189 bis 228 ms -> 37 bis 42 ms; eine Figur 49 bis 57 ms -> 10 bis 11 ms; Vorbereitung unverändert 201 bis 219 ms
+- Sicht je Figur nur Polygon: Gruppengröße 64 etwa 3,3 ms, 128 etwa 2,5 ms, 256 etwa 2,6 ms, ohne Filter 42 bis 47 ms
+- Türklick bis Spielerbild (Skript im Scratchpad, Tür nahe Figur, 2 Läufe): Median 257 bis 259 ms -> 92 bis 93 ms. Davon `near_wall_mask` 23 ms (unverändert), Sicht aller Figuren 172 ms -> 10 ms
+- 5000 Stücke (nur Information): Vorbereitung 3847 ms, Sicht je Figur 15 ms mit Filter, 1111 ms ohne
+
+Folgen:
+- 27f (Tür nur betroffene Figuren) spart [Sicher, Messung] höchstens etwa 7 der 92 ms. Vorschlag: 27f entfällt
+- Grenze 1000 Stücke und Warnung bleiben, nächster Engpass ist die Vorbereitung (Nachtrag in Features)
+- Wartet auf Emil: Praxischeck 27e, Nachtrag in Features, 27f, Commit. Danach Prüfung nach dem Bau zu 27e und 28a gemeinsam
+
+
+## Aktueller Stand (2026-11-25, Einheit 27e: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-25): Praxischeck 27e Punkte 1 bis 5 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Entscheidung Emil im Chat (2026-11-25): 27f entfällt (E-097). Reserve der Teilgrenze Spielerfenster als allgemeiner Merkposten für Optimierung (E-098)
+- Reihenfolge vor der Abnahme Phase 2 (E-089): 27a bis 27c, 28a und 27e erledigt, 27f entfällt, 28b Merkposten bis nach dem Beamer-Test. Nächster Schritt: Prüfung nach dem Bau zu 27e und 28a in frischer Sitzung, danach Abnahme Phase 2

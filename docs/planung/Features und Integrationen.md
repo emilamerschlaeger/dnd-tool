@@ -446,3 +446,11 @@ Anlass: Rückmeldung Emil zu 27c (heller Streifen), Plan 28 nach zwei Prüfungen
 - Akzeptanz: Kein heller Kartenpixel außerhalb der Stufe 2, kein erkundeter außerhalb der Stufe 1 oder 2, auch mit Kantenglättung und Zoom. Unbekannt ist genau die Fog-Farbe. Token-Kante und Kartenkante liegen höchstens 1 Kartenpixel auseinander.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+
+## Nachtrag (Claude, 2026-11-25): Winkelfilter der Strahlprüfung
+Anlass: Einheit 27e, Merkposten vor W5, Entscheidung Emil im Chat (E-096). Ändert den Merkposten im Nachtrag "Leistungsgrenze 1000 Wandstücke".
+- F2 (Ergänzung): Die Strahlprüfung prüft je Gruppe von 128 nach Winkel sortierten Strahlen nur die Strecken, die einen dieser Strahlen treffen können. Das Ergebnis ist bitgleich mit der Prüfung gegen alle Strecken, volle Genauigkeit und "im Zweifel blockieren" bleiben. Gemessen (künstliche Stadt, 1000 Stücke): Sicht je Figur etwa 2,5 ms statt 45 ms, Ablegen bis Spielerbild Median etwa 148 ms statt etwa 190 ms, Türklick bis Spielerbild 92 ms statt 258 ms.
+- Merkposten vor W5 (Änderung): nur teilweise erledigt. Die Grenze von 1000 Stücken und die Warnung bleiben. Nächster Engpass ist die Vorbereitung nach einer Formänderung der Wände (1000 Stücke etwa 210 ms bei Grenze 300, 5000 Stücke etwa 3,8 s, wächst quadratisch).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)

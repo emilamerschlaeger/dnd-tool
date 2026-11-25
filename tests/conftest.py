@@ -65,3 +65,35 @@ def format3_answer(monkeypatch):
 
     monkeypatch.setattr(DmWindow, "ask_format3", ask)
     return answers
+
+
+# Prüfschalter Winkelfilter (27e, E-096): in diesen Testdateien vergleicht jeder Aufruf
+# von visibility_polygon das Ergebnis mit der Prüfung gegen alle Strecken. Zeit- und
+# Abnahmetests sind ausgenommen, der doppelte Aufruf würde die Messung verfälschen.
+VISION_CHECK_MODULES = {"test_vision", "test_player_sight"}
+VISION_CHECK_SKIP = ("performance", "acceptance")
+
+
+@pytest.fixture(autouse=True)
+def vision_filter_check(request, monkeypatch):
+    """Zählt die verglichenen Aufrufe in ``calls["checked"]``."""
+    calls = {"checked": 0}
+    module = request.module.__name__.rsplit(".", 1)[-1]
+    if module not in VISION_CHECK_MODULES or any(
+        word in request.node.name for word in VISION_CHECK_SKIP
+    ):
+        return calls
+    import numpy as np
+
+    import dnd_tool.vision.party as party
+    from dnd_tool.vision.polygon import visibility_polygon
+
+    def checked(origin, prepared, blocking):
+        result = visibility_polygon(origin, prepared, blocking)
+        expected = visibility_polygon(origin, prepared, blocking, group_size=None)
+        assert np.array_equal(result, expected), f"Winkelfilter weicht ab bei {origin}"
+        calls["checked"] += 1
+        return result
+
+    monkeypatch.setattr(party, "visibility_polygon", checked)
+    return calls
