@@ -19,7 +19,11 @@ from tests.test_unit28a import FOG, MH, MW, H, S, W, blobs, noise_pixmap, render
 
 from dnd_tool.core.player_snapshot import PlayerGrid, PlayerToken  # noqa: E402
 from dnd_tool.ui_player.display import PlayerDisplay  # noqa: E402
-from dnd_tool.ui_player.renderer import PlayerRenderer  # noqa: E402
+from dnd_tool.ui_player.renderer import (  # noqa: E402
+    CoverFadeItem,
+    PlayerFadeItem,
+    PlayerRenderer,
+)
 
 DISPLAYS = [
     PlayerDisplay(fog_rgb=FOG, fade_ms=400),
@@ -35,10 +39,16 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def pixels_of(image: QImage) -> np.ndarray:
-    image = image.convertToFormat(QImage.Format.Format_ARGB32)
+def pixels_of(image: QImage) -> tuple:
+    """Rohdaten im eigenen Format, ohne Umwandlung: Eine Umwandlung nach ARGB32 würde
+    Pixel mit Alpha 0 und Farbe verstecken (Prüfbefund P-N1 nach 29b)."""
+    assert image.depth() == 32, image.format()
     arr = np.frombuffer(image.constBits(), np.uint32).reshape(image.height(), -1)
-    return arr[:, : image.width()].copy()
+    return image.format(), arr[:, : image.width()].copy()
+
+
+def same_pixels(a: tuple, b: tuple) -> bool:
+    return a[0] == b[0] and np.array_equal(a[1], b[1])
 
 
 def assert_same(part: PlayerRenderer, full: PlayerRenderer, where) -> None:
@@ -47,19 +57,28 @@ def assert_same(part: PlayerRenderer, full: PlayerRenderer, where) -> None:
     for key, tile in part._tiles.items():
         a = pixels_of(tile.pixmap().toImage())
         b = pixels_of(full._tiles[key].pixmap().toImage())
-        assert np.array_equal(a, b), (where, key, "Kachel")
+        assert same_pixels(a, b), (where, key, "Kachel")
         stored = part._tile_image.get(key)
         if stored is not None:  # gespeichertes Kachelbild ist der angezeigte Endstand
-            assert np.array_equal(pixels_of(stored), a), (where, key, "Speicher")
+            assert np.array_equal(pixels_of(stored)[1], a[1]), (where, key, "Speicher")
     assert part._fades.keys() == full._fades.keys(), where
     for key, (item, start, duration) in part._fades.items():
         other, other_start, other_duration = full._fades[key]
+        assert type(item) is type(other), (where, key)
         assert (start, duration) == (other_start, other_duration)
         assert item.opacity() == other.opacity()
-        if hasattr(item, "pixmap"):
+        # Jedes Element nach Typ vergleichen, ein unbekanntes lässt den Test scheitern
+        # (Prüfbefund P-M2 nach 29b: sonst greift der Vergleich für 28b stumm nicht)
+        if isinstance(item, PlayerFadeItem):
             a = pixels_of(item.pixmap().toImage())
             b = pixels_of(other.pixmap().toImage())
-            assert np.array_equal(a, b), (where, key, "Überblendung")
+            assert same_pixels(a, b), (where, key, "Überblendung")
+            assert item.parentItem() is part._tiles[key] and other.parentItem() is full._tiles[key]
+        elif isinstance(item, CoverFadeItem):
+            assert item.rect() == other.rect(), (where, key)
+            assert item.brush().color() == other.brush().color(), (where, key)
+        else:
+            raise AssertionError(f"unbekanntes Überblendungselement {type(item)}")
 
 
 def pair(pixmap, display):
@@ -117,12 +136,26 @@ def run_sequence(seed, display, steps, width=W, height=H, with_grid=True):
         if event < 0.05:  # echtes Zudecken und wieder auf
             for r in (part, full):
                 r.apply(covered_snap(levels, width, height))
-        elif event < 0.1:  # Anzeige wechseln
-            new = dataclasses.replace(display, explored_dim=int(rng.integers(20, 80)))
+        elif event < 0.12:  # Anzeige wechseln, alles, was das Grundbild bestimmt (P-M3)
+            new = dataclasses.replace(
+                display,
+                explored_dim=int(rng.integers(20, 80)),
+                brightness=int(rng.integers(-40, 41)),
+                contrast=int(rng.integers(60, 180)),
+                fog_rgb=str(rng.choice(["#000000", "#0a1028", "#203040"])),
+                grid_rgb=str(rng.choice(["#000000", "#ffffff", "#806040"])),
+                grid_width=float(rng.choice([1.0, 2.0, 5.0])),
+            )
             for r in (part, full):
                 r.set_display(new)
-        elif event < 0.15 and with_grid:  # Grid an oder aus
-            grid = None if grid is not None else PlayerGrid(3.0, 5.0, 37.0)
+        elif event < 0.2 and with_grid:  # Grid an, aus, verschoben oder andere Größe
+            grid = (
+                None
+                if grid is not None and rng.random() < 0.4
+                else PlayerGrid(
+                    float(rng.uniform(0, 30)), float(rng.uniform(0, 30)), float(rng.uniform(25, 60))
+                )
+            )
         snapshot = dataclasses.replace(snap(levels, TOKENS, width, height), grid=grid)
         for r in (part, full):
             r.apply(snapshot)
@@ -235,6 +268,37 @@ def test_abort_in_the_middle_falls_back_to_full(qapp, monkeypatch):
     assert_same(part, full, "nach Abbruch")
 
 
+def test_abort_in_full_path_falls_back_to_full(qapp, monkeypatch):
+    """Prüfbefund P-N2 nach 29b: Abbruch auch im Vollweg (Anzeige-Wechsel rechnet jede
+    Kachel ganz), danach stimmt alles mit einem Renderer ohne Abbruch überein."""
+    rng = np.random.default_rng(6)
+    part, full = pair(noise_pixmap(6), DISPLAYS[1])
+    levels = blobs(rng)
+    for r in (part, full):
+        r.apply(snap(levels, TOKENS))
+    calls = {"n": 0}
+    original = PlayerRenderer._mix_tile
+
+    def failing(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise MemoryError("künstlich")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(PlayerRenderer, "_mix_tile", failing)
+    new_display = dataclasses.replace(DISPLAYS[1], brightness=-20)
+    with pytest.raises(MemoryError):
+        part.set_display(new_display)
+    assert not part._tile_image and part._rendered_mask is None
+    monkeypatch.setattr(PlayerRenderer, "_mix_tile", original)
+    full.set_display(new_display)
+    levels = change(levels, rng, MH, MW)
+    for r in (part, full):
+        r.apply(snap(levels, TOKENS))
+        r.finish_fades()
+    assert_same(part, full, "nach Abbruch im Vollweg")
+
+
 def test_writing_stored_image_does_not_change_pixmap(qapp):
     """Speicher-Regel (Lehre 28a): Das angezeigte Pixmap teilt keinen Speicher, in den das
     Teil-Update später schreibt."""
@@ -246,7 +310,7 @@ def test_writing_stored_image_does_not_change_pixmap(qapp):
     view = np.frombuffer(image.bits(), np.uint32)
     view[:] = 0xFF123456
     del view
-    assert np.array_equal(pixels_of(part._tiles[key].pixmap().toImage()), shown)
+    assert same_pixels(pixels_of(part._tiles[key].pixmap().toImage()), shown)
 
 
 def test_display_change_renders_full_tiles(qapp):

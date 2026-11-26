@@ -564,6 +564,8 @@ def test_drop_to_image_acceptance(qapp, tmp_path):
             f"{max(tiles)}, Bild der Überblendung {frame:.1f} ms"
         )
         assert min(tiles) >= 10  # die Messung rechnet wirklich viele Kacheln
+        # Gemessen wird der Weg mit Teil-Update (29b, Prüfbefund P-N3): bewusst ergänzt
+        assert renderer.partial_tiles > 0
         assert total < LIMIT_DROP_MS
         assert player < LIMIT_PLAYER_MS
         assert frame < LIMIT_FADE_FRAME_MS

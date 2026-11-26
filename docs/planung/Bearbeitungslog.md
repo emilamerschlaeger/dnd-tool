@@ -2428,3 +2428,42 @@ Umgesetzt (Claude, 2026-11-26):
 ## Aktueller Stand (2026-11-26, Einheit 29c: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-26): Commit 29c freigegeben
 - Wartet auf Emil: Befunde der Prüfung nach dem Bau zu 29b
+
+
+## Aktueller Stand (2026-11-26, Prüfung nach dem Bau 29b, Plan Nacharbeit)
+Prüfung nach dem Bau in frischer Sitzung: kein hoher Befund. Bestätigt: `_mix_blocks` pixelgleich mit dem Vollweg, gespeichertes Kachelbild immer gleich dem angezeigten Pixmap. Befunde P-M1 bis P-M5, P-N1 bis P-N6.
+
+Eigene Fehler: Wortlaut der Planbefunde nur als Kürzel eingetragen (P-M1). Sabotage "Grundbild nach Anzeige- oder Grid-Wechsel nicht erneuert" nie ausgeführt, nur als gleichwertig eingeschätzt, im Bericht nicht genannt (P-M3). `_edge_at` (Kantenblöcke nur an der Auswahl) ohne Messung eingebaut: kostet je Ablegen etwa 15 ms statt 7 ms für die Suche über die ganze Kachel (Profil), erklärt den Abstand zur Probe (P-M5).
+
+Wortlaut der Befunde der Prüfung des Plans 29b (Nachtrag zu P-M1, aus dem Chat 2026-11-25):
+- Kernfrage: Auswahl "geänderte Roh- oder verkleinerte Stufen, um 1 Block erweitert" reicht für jedes Pixel und die Überblendung [Sicher laut Prüfung]. Rohstufen in der Auswahl [Wahrscheinlich] überflüssig, aber billig
+- H1: Die Bitgleichheit der Probe trägt weniger als behauptet. Lauf eventuell nur mit Auswahl 2 (trifft nicht zu, auch mit 1 gelaufen). "Ganz zugedeckt" war nur Stufe 0, kein echtes Zudecken. render() zeigt den Überlappungsstreifen nicht. Es fehlten Abgleich während laufender Überblendung, Anzeige- und Grid-Wechsel mitten in der Folge, Karten nicht durch 4 teilbar, lange Folgen, Karte mit einer Kachel, Abnahmeaufbau. Forderung: Vergleich je Kachel- und Überblendungs-Pixmap, gespeichertes Bild gleich Pixmap, Zähler der Teil-Updates
+- H2: Drei der sechs geplanten Sabotagen bleiben grün (ohne Rohstufen gleichwertig, Überblendung aus ganzer Kachel ist der Vollweg, Kachelbild nicht gespeichert führt in den Rückfallweg). Ersatz-Sabotagen vorgeschlagen
+- M1: Bedingungen für den Vollweg nur indirekt, ausdrücklich nennen, "alle Kacheln neu" als zusätzliche Sicherung behalten (Folge: Karte mit einer Kachel nie Teil-Update)
+- M2: Abbruch mitten im Abgleich kann Blöcke auf einem halben Stand lassen. Kachel vor dem Mischen aus dem Speicher nehmen, bei Fehler alles verwerfen
+- M3: Speicher [Wahrscheinlich] nur 4 Byte je Pixel, weil fromImage den Speicher teilt. dispose gibt nichts frei, ein abgelöster Renderer darf den Speicher nicht neu füllen
+- M4: Speicher-Regel festhalten: numpy-Ansicht nur innerhalb einer Kachel zwischen bits() und fromImage, nie speichern. Test: Schreiben ins gespeicherte Bild ändert das Pixmap nicht
+- N1: `% scale` statt `% 4`, diff nur einmal rechnen, Rückfallweg speichert trotzdem
+- Weiteres: Kantenblöcke nur an der Auswahl [Vermutung 5 bis 6 ms] (gebaut, gemessen langsamer, siehe oben), Überblendungsbild zuschneiden und Kachelauswahl um 1 Block als Merkposten, Invariante für 28b, größtes Risiko "Fehler bleibt dauerhaft stehen"
+
+Entscheidungen Emil im Chat (2026-11-26):
+1. Nacharbeit: P-M1 (dieser Abschnitt), P-M2 (Überblendungselemente nach Typ vergleichen, unbekannte lassen den Test scheitern), P-M3 (Folgen mit Helligkeit, Kontrast, Fog-Farbe und Grid-Größe, Sabotage mit beiden Sicherungen weg), P-M5 (Kantensuche zurück auf die ganze Kachel, bitgleich), P-N1 (Rohdaten ohne Umwandlung vergleichen), P-N2 (Abbruch auch im Vollweg), P-N3 (Abnahmetest prüft, dass das Teil-Update lief, bewusste Änderung), Kommentar zu P-N5
+2. P-M4 (Mischregel doppelt in `_mix_tile` und `_mix_blocks`): Zusammenführen als Teil des Plans 28b
+3. P-N4 (Kachel ohne ausgewählten Block kostet Kopie und setPixmap) Merkposten, P-N6 bleibt wie entschieden (E-106)
+
+
+## Aktueller Stand (2026-11-26, Nacharbeit nach Prüfung 29b gebaut)
+Umgesetzt (Claude, 2026-11-26):
+- P-M5: `_edge_at` entfernt, `_mix_blocks` sucht Kantenblöcke wie der Vollweg über die ganze Kachel und nimmt daraus die Auswahl. Bitgleich (alle Tests). P-N5: Hinweis im Docstring von `_tile_pixels`
+- P-N1: Vergleich in `tests/test_unit29b.py` auf Rohdaten im eigenen Format, ohne Umwandlung. P-M2: Überblendungselemente nach Typ verglichen (Kachel-Überblendung über Pixmap und Eltern-Kachel, Fog-Fläche über Fläche und Farbe), ein unbekanntes Element lässt den Test scheitern. P-M3: Anzeige-Wechsel in den Folgen mit Helligkeit, Kontrast, Fog-Farbe, Grid-Farbe und Grid-Stärke, Grid an, aus, verschoben, andere Größe. P-N2: Abbruchtest auch im Vollweg
+- P-N3: `tests/test_player_sight.py::test_drop_to_image_acceptance` prüft zusätzlich `partial_tiles > 0` (bewusste Änderung, Kommentar im Test)
+- Sabotage-Gegenprobe (15): 11 rot, darunter neu "Grundbild nach Anzeige- oder Grid-Wechsel nicht erneuert, beide Sicherungen weg" (19 Tests rot). Gleichwertig grün: Überblendung sichtbar zu erkundet aus dem gemischten Bild, nur Prüfung in `_tile_pixels` weg, Teil-Update nach Zudecken, nur Speicher bei Anzeige-Wechsel nicht geleert (je eine zweite Sicherung)
+- Messung abwechselnd gegen den letzten Commit (5 Paare, Last 0 bis 4 Prozent, Medal und WhatsApp im Hintergrund): Spielerfenster vorher 94 bis 97 ms, nachher 86 bis 90 ms; Ablegen bis Bild vorher 124 bis 127 ms, nachher 117 bis 120 ms. Eine erste Messreihe bei 37 Prozent Last verworfen
+- Ganze Suite: 1561 grün, 1 übersprungen, Exit-Code 0. Langfassung Dauertest: 20000 Aktionen, -6 MB (Grenze 50)
+- Testliste des Plans: alle umgesetzt
+- Wartet auf Emil: Commit
+
+
+## Aktueller Stand (2026-11-26, Nacharbeit 29b: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-26): Commit freigegeben
+- Offen: Merkposten E-102 (Türen von Ecke zu Ecke), 28b (radiale Überblendung, mit Zusammenführen von `_mix_tile` und `_mix_blocks`, P-M4), E-090, E-094, Überblendungsbild zuschneiden, Kachelauswahl um 1 Block, P-N4. Teil B der Abnahme am Beamer in M2. Phase 3 nur nach Haken Emil

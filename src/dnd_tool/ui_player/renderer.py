@@ -1194,7 +1194,9 @@ class PlayerRenderer:
     def _tile_pixels(image: QImage, scale: int) -> np.ndarray | None:
         """numpy-Ansicht auf ein gespeichertes Kachelbild für das Teil-Update, oder None,
         wenn die Kachel nicht in ganzen Blöcken aufgeht (dann Vollweg, 29b). Die Ansicht
-        gilt nur bis zum QPixmap.fromImage dieser Kachel (Speicher-Regel)."""
+        gilt nur bis zum QPixmap.fromImage dieser Kachel (Speicher-Regel). Hinweis: Bei einem
+        Maßstab, durch den TILE_SIZE + TILE_OVERLAP nicht teilbar ist, gehen die inneren
+        Kacheln nicht auf und das Teil-Update fällt aus (heute fest 4, P-N5)."""
         h, w = image.height(), image.width()
         if h % scale or w % scale:
             return None
@@ -1202,22 +1204,6 @@ class PlayerRenderer:
             :, :w
         ]
         return pixels if pixels.flags.c_contiguous else None
-
-    @staticmethod
-    def _edge_at(pads: tuple[np.ndarray, ...], by: np.ndarray, bx: np.ndarray) -> np.ndarray:
-        """Kantenblock wie ``edge_blocks``, nur für die Blöcke (by, bx): 3 x 3-Umgebung in
-        einem der Rand-Raster nicht einheitlich (29b, Zeit)."""
-        edge = np.zeros(len(by), dtype=bool)
-        for pad in pads:
-            low = np.ones(len(by), dtype=bool)
-            high = np.zeros(len(by), dtype=bool)
-            for dy in range(3):
-                for dx in range(3):
-                    n = pad[by + dy, bx + dx]
-                    low &= n
-                    high |= n
-            edge |= high & ~low
-        return edge
 
     def _mix_blocks(
         self,
@@ -1251,10 +1237,16 @@ class PlayerRenderer:
         src = base4[sy, sx]  # Grundbild der gewählten Blöcke (Kopie durch die Indexierung)
         lev = reduced.levels[rows, cols][sy, sx]
         ry, rx = sy + r0, sx + c0  # Blöcke in Kartenkoordinaten
-        pads = (reduced.pad1, reduced.pad2)
-        if old is not None:
-            pads += (old[1].pad1, old[1].pad2)  # Kanten des alten Stands wie im Vollweg
-        esel = self._edge_at(pads, ry, rx)
+        # Kantenblöcke über die ganze Kachel wie im Vollweg, dann nur die ausgewählten:
+        # zusammenhängende Schnitte sind schneller als verstreute Zugriffe (gemessen, P-M5)
+        edge = edge_blocks(reduced.pad1, r0, c0, n_rows, n_cols) | edge_blocks(
+            reduced.pad2, r0, c0, n_rows, n_cols
+        )
+        if old is not None:  # Kanten des alten Stands wie im Vollweg
+            edge |= edge_blocks(old[1].pad1, r0, c0, n_rows, n_cols) | edge_blocks(
+                old[1].pad2, r0, c0, n_rows, n_cols
+            )
+        esel = edge[sy, sx]
         by, bx = ry[esel], rx[esel]
         c1, c2 = self._edge_cover(mask, reduced, by, bx, scale)
         fade_pixels = None
