@@ -2404,3 +2404,27 @@ Befund außerhalb von 29b [Sicher]: Der Dauertest aus M1a (`test_soak_twenty_tho
 
 ## Aktueller Stand (2026-11-26, Einheit 29b: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-26): Praxischeck 29b Punkte 1 bis 6 in Ordnung, Commit freigegeben. Rückfrage zu 4 beantwortet: ohne Neurechnen im Leerlauf ist korrekt. Dauertest M1a auf die Regel aus E-081 umstellen (eigene kleine Einheit 29c). Prüfung nach dem Bau zu 29b läuft bei Emil
+
+
+## Aktueller Stand (2026-11-26, Einheit 29c: Dauertest M1a auf E-081)
+Umgesetzt (Claude, 2026-11-26):
+- `tests/test_m1a_performance.py` (`test_soak_twenty_thousand_actions`, nur mit DND_LANGTEST=1) bewusst geändert: Die Whitelist-Prüfung nutzte die Mittelpunkt-Regel (E-040), seit E-081 erscheint ein Token, sobald ein Punkt seines Felds gesehen wird. Neue Prüfung mit eigener Rechnung über die Fog-Punkte im Feld (nicht `token_seen`), Kommentar im Test
+- Ergebnis: 20000 Aktionen in 2,4 min, langsamste Aktion 475 ms, Speicher -8 MB (Grenze 50). Vorher rot auf dem Stand vor und nach 29b (Token t441: Mitte unter Fog, Feld teilweise aufgedeckt)
+- Sabotage: `project()` zeigt Tokens ohne gesehenen Punkt im Feld: rot (4 Tokens gemeldet)
+- Ganze Suite: 1559 grün, 1 übersprungen, Exit-Code 0
+- Wartet auf Emil: Commit, Befunde der Prüfung nach dem Bau zu 29b
+
+
+## Aktueller Stand (2026-11-26, Einheit 29c: Kurzfassung des Dauertests, Regel Langtest)
+- Entscheidungen Emil im Chat (2026-11-26): Kurzfassung des Dauertests fest in jeder Suite, Langfassung zu festen Zeitpunkten, Regel nur im Bearbeitungslog
+- Regel (gilt ab jetzt): Die Langfassung des Dauertests (`$env:DND_LANGTEST = "1"`, `tests/test_m1a_performance.py::test_soak_twenty_thousand_actions`, etwa 2,5 min) läuft fest vor jeder Abnahme, vor dem Beamer-Termin und vor dem Commit von Einheiten, die Renderer (`ui_player`), Spielerbild (`core/player_snapshot.py`) oder Sicht (`vision`) ändern. Ergebnis mit Speicherwachstum im Abschnitt der Einheit nennen
+Umgesetzt (Claude, 2026-11-26):
+- `tests/test_m1a_performance.py`: Ablauf als `run_soak` herausgezogen. Neu `test_soak_short_whitelist` (2000 Aktionen, Whitelist alle 200, ohne Speichergrenze) läuft in jeder Suite, etwa 17 s. Langfassung unverändert in Ablauf und Grenzen, Docstring der Datei ergänzt
+- Sabotage: `project()` zeigt Tokens ohne gesehenen Punkt im Feld, die Kurzfassung allein wird rot (9 Tokens gemeldet). Langfassung nach dem Umbau grün (20000 Aktionen, -5 MB)
+- Ganze Suite: 1560 grün, 1 übersprungen, Exit-Code 0 (2:09 min statt etwa 1:50)
+- Wartet auf Emil: Commit 29c, Befunde der Prüfung nach dem Bau zu 29b
+
+
+## Aktueller Stand (2026-11-26, Einheit 29c: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-26): Commit 29c freigegeben
+- Wartet auf Emil: Befunde der Prüfung nach dem Bau zu 29b

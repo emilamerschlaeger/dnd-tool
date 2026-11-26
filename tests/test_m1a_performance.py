@@ -4,8 +4,10 @@ Grenzwerte vor dem Messen festgelegt und von Emil freigegeben (2026-11-15). Nich
 verschieben, sondern Ursachen beheben.
 
 Voraussetzung: Emils Karte "Town Square" in assets/ (nicht in Git). Fehlt sie, werden
-die Tests übersprungen. Der Dauertest läuft nur mit der Umgebungsvariable
-DND_LANGTEST=1, weil er mehrere Minuten dauert:
+die Tests übersprungen. Eine Kurzfassung des Dauertests (2000 Aktionen, nur Whitelist)
+läuft in jeder Suite (29c). Die Langfassung mit Speichergrenze läuft nur mit der
+Umgebungsvariable DND_LANGTEST=1, weil sie mehrere Minuten dauert, fest vor jeder Abnahme,
+vor dem Beamer-Termin und vor dem Commit von Einheiten an Renderer, Spielerbild oder Sicht:
 
     $env:DND_LANGTEST = "1"; .venv\\Scripts\\python -m pytest tests\\test_m1a_performance.py -s
 """
@@ -27,7 +29,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
-from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES  # noqa: E402
+from dnd_tool.core.scene import MASK_SCALE, TOKEN_COLORS, TOKEN_SIZES  # noqa: E402
 from dnd_tool.storage.scene_file import save_scene  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -216,11 +218,16 @@ def test_open_map_until_shown(table):
 # --- Dauertest (Ersatz für "3 Stunden stabil") ---
 
 SOAK_ACTIONS = 20_000
+SOAK_WARMUP = 2_000
+# Kurzfassung in jeder Suite (29c, Entscheidung Emil 2026-11-26): Whitelist-Prüfung läuft
+# immer mit, damit sie nicht unbemerkt veraltet. Ohne Speichergrenze, dafür ist sie zu kurz
+SHORT_SOAK_ACTIONS = 2_000
 
 
-@needs_map
-@pytest.mark.skipif(os.environ.get("DND_LANGTEST") != "1", reason="nur mit DND_LANGTEST=1")
-def test_soak_twenty_thousand_actions(qapp, tmp_path):
+def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
+    """Zufällige Aktionen am Spieltisch, Whitelist alle ``check_every`` Aktionen.
+    Rückgabe: Speicher nach dem Einschwingen (nur bei mehr als SOAK_WARMUP Aktionen) und am
+    Ende, Dauer, langsamste Aktion."""
     base = tmp_path / "repo"
     base.mkdir()
     app = App(TOWN_SQUARE, base_dir=base)
@@ -249,12 +256,38 @@ def test_soak_twenty_thousand_actions(qapp, tmp_path):
                 scene.set_token_image(t.id, f"C:/bild{rng.randrange(4)}.png", rng.choice(images))
             scene.set_visibility(t.id, rng.random() < 0.7)
 
+    def field_seen(t) -> bool:
+        """Eigene Rechnung (nicht ``token_seen``): Ist ein Fog-Punkt im Feld des Tokens
+        aufgedeckt? Feld: Quadrat in Token-Größe um die Mitte, nach Punktmitten, halboffen
+        (E-081). Ohne Punkt im Feld zählt der Punkt unter der Mitte. Der Dauertest läuft
+        ohne Wände und Sicht, gesehen heißt hier aufgedeckt."""
+        s = MASK_SCALE
+        half = scene.token_diameter(t) / 2
+        cols = range(int((t.x - half) // s) - 1, int((t.x + half) // s) + 2)
+        rows = range(int((t.y - half) // s) - 1, int((t.y + half) // s) + 2)
+        found = False
+        for r in rows:
+            cy = (r + 0.5) * s
+            if not (t.y - half <= cy < t.y + half) or not 0 <= r < scene.fog.mask_height:
+                continue
+            for c in cols:
+                cx = (c + 0.5) * s
+                if not (t.x - half <= cx < t.x + half) or not 0 <= c < scene.fog.mask_width:
+                    continue
+                found = True
+                if not scene.fog.is_covered(cx, cy):
+                    return True
+        return not found and not scene.fog.is_covered(t.x, t.y)
+
     def check_whitelist():
         hidden = {t.id for t in scene.tokens.values() if not t.visible_to_players}
-        under_fog = {t.id for t in scene.tokens.values() if scene.fog.is_covered(t.x, t.y)}
+        # Seit E-081 (ersetzt die Mittelpunkt-Regel E-040, mit der dieser Test in 9a
+        # geschrieben wurde): Ein Token erscheint, sobald ein Punkt seines Felds gesehen
+        # wird, das Spielerfenster schneidet es zu (F8). Bewusst geändert in 29c
+        unseen = {t.id for t in scene.tokens.values() if not field_seen(t)}
         shown = set(app.player_renderer.items)
         assert not shown & hidden, f"versteckte Tokens im Spielerfenster: {shown & hidden}"
-        assert not shown & under_fog, f"Tokens unter Fog im Spielerfenster: {shown & under_fog}"
+        assert not shown & unseen, f"Tokens ohne gesehenen Punkt im Feld: {shown & unseen}"
         for item in app.player_renderer.scene.items():
             assert item.toolTip() == ""
         assert "bild" not in repr([t for t in app.player_renderer.items])
@@ -264,7 +297,7 @@ def test_soak_twenty_thousand_actions(qapp, tmp_path):
     memory_after_warmup = None
     started = time.perf_counter()
     slowest = 0.0
-    while actions < SOAK_ACTIONS:
+    while actions < total:
         ids = list(scene.tokens)
         kind = rng.random()
         t0 = time.perf_counter()
@@ -301,21 +334,41 @@ def test_soak_twenty_thousand_actions(qapp, tmp_path):
         if actions % 50 == 0:
             repaint(app)
             qapp.processEvents()
-        if actions % 500 == 0:
+        if actions % check_every == 0:
             check_whitelist()
-        if actions == 2_000:
+        if actions == SOAK_WARMUP and total > SOAK_WARMUP:
             gc.collect()
             memory_after_warmup = private_memory_mb()
     gc.collect()
-    memory_end = private_memory_mb()
-    growth = memory_end - memory_after_warmup
-    minutes = (time.perf_counter() - started) / 60
+    result = {
+        "warm": memory_after_warmup,
+        "end": private_memory_mb(),
+        "minutes": (time.perf_counter() - started) / 60,
+        "slowest": slowest,
+        "checks": actions // check_every,
+    }
+    app.player_window.close()
+    app.dm_window.hide()
+    return result
+
+
+@needs_map
+def test_soak_short_whitelist(qapp, tmp_path):
+    """Kurzfassung des Dauertests in jeder Suite: Whitelist alle 200 Aktionen (29c)."""
+    result = run_soak(qapp, tmp_path, SHORT_SOAK_ACTIONS, 200)
+    assert result["checks"] == 10
+    print(f"Dauertest kurz: {SHORT_SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min")
+
+
+@needs_map
+@pytest.mark.skipif(os.environ.get("DND_LANGTEST") != "1", reason="nur mit DND_LANGTEST=1")
+def test_soak_twenty_thousand_actions(qapp, tmp_path):
+    result = run_soak(qapp, tmp_path, SOAK_ACTIONS, 500)
+    growth = result["end"] - result["warm"]
     print(
-        f"Dauertest: {SOAK_ACTIONS} Aktionen in {minutes:.1f} min, langsamste Aktion "
-        f"{slowest:.0f} ms, Speicher nach Einschwingen {memory_after_warmup:.0f} MB, "
-        f"am Ende {memory_end:.0f} MB, Wachstum {growth:+.0f} MB "
+        f"Dauertest: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, langsamste Aktion "
+        f"{result['slowest']:.0f} ms, Speicher nach Einschwingen {result['warm']:.0f} MB, "
+        f"am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
         f"(Grenze {LIMIT_MEMORY_GROWTH_MB})"
     )
     assert growth < LIMIT_MEMORY_GROWTH_MB
-    app.player_window.close()
-    app.dm_window.hide()
