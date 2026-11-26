@@ -11,6 +11,7 @@ import hashlib
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -24,6 +25,9 @@ from dnd_tool.core.walls import (
     normalize_walls,
     split_at_points,
 )
+
+if TYPE_CHECKING:  # nur für die Typangabe, library importiert scene (T4)
+    from dnd_tool.core.library import TokenTemplate
 
 Listener = Callable[[], None]
 # Rechenfunktion der Sicht, vom Startpunkt gesetzt (E-075). Rückgabe: Ergebnis von vision
@@ -554,6 +558,22 @@ class Scene:
             size_cells=size_cells,
         )
         self.add_token(token)
+        return token
+
+    def create_from_template(
+        self, x: float, y: float, template: TokenTemplate, image_data: bytes | None
+    ) -> Token:
+        """Token aus einer Vorlage der Bibliothek (T4): wie ``create_token`` (Einrasten,
+        neue ID), dazu Größe, Farbe, Sichtbarkeit und Bild der Vorlage. ``image_data`` None
+        bei Vorlage mit Bild: Datei fehlt, der Verweis bleibt (wie beim Laden, H2). Keine
+        Notiz, nie Spielerfigur."""
+        token = self.create_token(x, y, template.color, template.size_cells)
+        if template.image_path is not None:
+            if image_data is not None:
+                self.set_token_image(token.id, template.image_path, image_data)
+            else:
+                self.set_token_image_ref(token.id, template.image_path, template.image_sha256)
+        self.set_visibility(token.id, template.visible_to_players)
         return token
 
     def _new_token_id(self) -> str:

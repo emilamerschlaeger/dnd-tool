@@ -40,6 +40,7 @@ from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
+from dnd_tool.ui_dm.library_dialog import LibraryDialog
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
@@ -588,6 +589,10 @@ class DmWindow(QMainWindow):
         on_display_preview: Callable[[DisplayProfiles], None] = lambda profiles: None,
         on_display_save: Callable[[DisplayProfiles], bool] = lambda profiles: True,
         on_backup: Callable[[], str | None] | None = None,
+        on_save_template: Callable[[str], None] | None = None,
+        template_names: Callable[[], list[str]] = lambda: [],
+        on_insert_template: Callable[[str, float, float], None] | None = None,
+        on_manage_library: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -595,6 +600,11 @@ class DmWindow(QMainWindow):
         self._on_open_map = on_open_map
         self._on_before_leave = on_before_leave
         self._on_choose_token_image = on_choose_token_image
+        # Token-Bibliothek (T4): Rückrufe der App, die Datei liegt nur dort
+        self._on_save_template = on_save_template
+        self._template_names = template_names
+        self._on_insert_template = on_insert_template
+        self._on_manage_library = on_manage_library
         self._is_dm_version = is_dm_version  # Prüfung kommt vom Startpunkt
         self.camera = camera
         self._toggle_player_fullscreen = on_toggle_player_fullscreen
@@ -1581,6 +1591,31 @@ class DmWindow(QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Yes
 
+    def ask_template_name(self, suggestion: str) -> str | None:
+        """Name der Vorlage (T4). Abbrechen: None."""
+        name, ok = QInputDialog.getText(
+            self, "In Bibliothek speichern", "Name der Vorlage:", text=suggestion
+        )
+        return name if ok else None
+
+    def confirm_replace_template(self, name: str) -> bool:
+        answer = QMessageBox.question(
+            self,
+            "In Bibliothek speichern",
+            f"Eine Vorlage „{name}“ gibt es schon. Ersetzen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def manage_library(
+        self,
+        names: Callable[[], list[str]],
+        rename: Callable[[str, str], str | None],
+        remove: Callable[[str], str | None],
+    ) -> None:
+        LibraryDialog(self, names, rename, remove).exec()
+
     def ask_scene_name(self, suggestion: str) -> str | None:
         name, ok = QInputDialog.getText(self, "Speichern unter", "Name der Szene:", text=suggestion)
         return name if ok else None
@@ -1661,6 +1696,18 @@ class DmWindow(QMainWindow):
         for name, color in TOKEN_COLORS.items():
             action = create.addAction(name)
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
+        # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut
+        library = menu.addMenu("Aus Bibliothek")
+        names = self._template_names() if self._on_insert_template is not None else []
+        insert = self._on_insert_template
+        for name in names:
+            action = library.addAction(name)
+            action.triggered.connect(lambda _=False, n=name: insert(n, x, y))
+        library.setEnabled(bool(names))
+        manage = menu.addAction("Bibliothek verwalten …")
+        manage.setEnabled(self._on_manage_library is not None and bool(names))
+        if self._on_manage_library is not None:
+            manage.triggered.connect(self._on_manage_library)
         return menu
 
     def token_menu(self, token_id: str, door_id: str | None = None) -> QMenu:
@@ -1692,6 +1739,11 @@ class DmWindow(QMainWindow):
         notes.triggered.connect(lambda: self.edit_notes(token_id))
         duplicate = menu.addAction("Duplizieren")
         duplicate.triggered.connect(lambda: self.duplicate_token(token_id))
+        to_library = menu.addAction("In Bibliothek speichern …")  # T4
+        to_library.setEnabled(self._on_save_template is not None)
+        if self._on_save_template is not None:
+            save_template = self._on_save_template
+            to_library.triggered.connect(lambda: save_template(token_id))
         image = menu.addAction("Bild wählen …")
         image.setEnabled(self._on_choose_token_image is not None)
         if self._on_choose_token_image is not None:

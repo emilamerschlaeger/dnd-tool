@@ -2499,3 +2499,24 @@ Status: Vorschlag Claude, wartet auf Freigabe Emil.
 
 ## Aktueller Stand (2026-11-26, Plan Einheit 30 freigegeben)
 - Freigabe Emil im Chat (2026-11-26): Plan T4 freigegeben, ohne Prüfung des Plans, Prüfung nach dem Bau. Planungsdateien als eigener Commit
+
+
+## Aktueller Stand (2026-11-26, Einheit 30 gebaut: Token-Bibliothek T4)
+Umgesetzt (Claude, 2026-11-26):
+- `core/library.py` (neu, ohne Qt): `TokenTemplate`, `TokenLibrary` (Namen ohne Rücksicht auf Groß- und Kleinschreibung, sortiert, Ersetzen, Umbenennen ohne Überschreiben anderer Vorlagen, Löschen), `clean_name` (höchstens 60 Zeichen), `template_from_token` (ohne Notiz, ohne Spielerfigur)
+- `core/scene.py`: `Scene.create_from_template` (wie "Token hier anlegen", dazu Größe, Farbe, Bild, Sichtbarkeit; fehlendes Bild: nur Verweis wie beim Laden)
+- `storage/library.py` (neu, ohne Qt): `bibliothek/vorlagen.json`, sicheres Schreiben, Bild als Verweis relativ zum Projektordner. Jede fehlerhafte Datei wirft ValueError (JSON, Format, Felder, Größe, doppelte Namen)
+- `app.py`: Bibliothek beim Start laden. Lesefehler: Bibliothek gesperrt, Hinweis in der Statuszeile, Datei wird nie geschrieben (in jedem Aufrufer und zusätzlich in `_write_library` geprüft). Speichern mit Namensvorschlag (Farbe und Größe), Rückfrage vor dem Ersetzen, Einsetzen mit Hinweis bei fehlendem oder geändertem Bild, Umbenennen und Löschen
+- `ui_dm/window.py`: Rechtsklick Token "In Bibliothek speichern …", Rechtsklick Karte (mit Grid) "Aus Bibliothek" (ausgegraut ohne Vorlagen) und "Bibliothek verwalten …". `ui_dm/library_dialog.py` (neu): Umbenennen, Löschen mit Rückfrage
+- Neue Tests `tests/test_unit30.py` (27): core, storage (Rundweg, relativer Bildpfad, fehlende Datei, 6 Arten beschädigter Dateien), App (Speichern, Einsetzen, Neustart, Ersetzen mit Rückfrage, Abbrechen, ungültiger Name, fehlendes Bild, beschädigte Datei nie überschrieben, Umbenennen und Löschen schreiben), Menüs, Dialog, Kennwort-Test (Vorlagenname und Bildpfad nie im Spielerbild), Modulregel ohne Qt. Bestehende Tests unverändert
+- Testliste des Plans: alle umgesetzt
+
+Eigene Fehler beim Bau: Ein Test enthielt eine Zeile mit `or True`, die nichts prüfte. Dabei fiel auf, dass Umbenennen und Löschen bei gesperrter Bibliothek nicht abbrachen (nur über den gesperrten Dialog erreichbar). Beides abgesichert und richtig getestet. Sabotage "Schreiben trotz Sperre" war zuerst grün (zweite Sicherung), jetzt mit eigenem Test rot.
+
+Sabotage-Gegenprobe (12): alle rot. Ganze Suite: 1592 grün, 1 übersprungen, Exit-Code 0. Langfassung Dauertest nicht fällig (weder Renderer noch Spielerbild noch Sicht geändert).
+- Wartet auf Emil: Praxischeck 30, Nachtrag in Features, Commit, Prüfung nach dem Bau
+
+
+## Aktueller Stand (2026-11-26, Einheit 30: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-26): Praxischeck 30 Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben, `bibliothek/` in die `.gitignore` (umgesetzt)
+- Offen: Prüfung nach dem Bau zu 30 in frischer Sitzung (Prompt an Emil gegeben). Danach F5 (Sichtradius)

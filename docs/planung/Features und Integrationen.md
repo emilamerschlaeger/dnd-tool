@@ -476,3 +476,10 @@ Anlass: Prüfung nach dem Bau 28c (H1), Entscheidung Emil im Chat. Schränkt den
 - Akzeptanz (Änderung): Keine Punktreihen aus einzelnen Blöcken. Verbleibende Flecken liegen immer im Gesehenen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
+
+## Nachtrag (Claude, 2026-11-26): T4 Token-Bibliothek (Einheit 30)
+Anlass: Phase 3, Plan Einheit 30, Entscheidungen Emil im Chat (2026-11-26).
+- T4 (Präzisierung): Eine Bibliothek für alle Szenen in `bibliothek/vorlagen.json` im Projektordner (nicht in Git, in der Sicherung S1). Eine Vorlage hat Name, Größe, Farbe, Bild (Verweis wie in Szenen) und die Voreinstellung sichtbar oder versteckt. Keine Notiz, nie Spielerfigur. Rechtsklick auf ein Token: "In Bibliothek speichern …", ein schon vorhandener Name (Groß- und Kleinschreibung zählt nicht) fragt vor dem Ersetzen. Rechtsklick auf die Karte, nur mit Grid: "Aus Bibliothek" und "Bibliothek verwalten …" (Umbenennen, Löschen mit Rückfrage).
+- Akzeptanz: Vorlagen bleiben nach Neustart erhalten. Ein eingesetztes Token hat Größe, Farbe, Bild und Sichtbarkeit der Vorlage und rastet ein. Fehlt das Bild, erscheint ein Farbkreis mit Hinweis. Eine beschädigte Bibliotheksdatei wird nie überschrieben, die Bibliothek ist dann für die Sitzung gesperrt. Name der Vorlage und Bildpfad erscheinen nie im Spielerfenster.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-26)

@@ -13,3 +13,5 @@ assets/*
 # Automatische Sicherungen nie in Git (E-043)
 szenen/**/autosave.json
 szenen/_ungespeichert/
+# Token-Bibliothek nie in Git (T4, Einheit 30, Entscheidung Emil 2026-11-26)
+bibliothek/

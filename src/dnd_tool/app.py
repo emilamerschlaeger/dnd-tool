@@ -8,6 +8,7 @@ Start: ``.venv\\Scripts\\python -m dnd_tool [Kartenpfad]``
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from collections.abc import Callable
 from datetime import datetime
@@ -19,10 +20,12 @@ from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
+from dnd_tool.core.library import TokenLibrary, template_from_token
 from dnd_tool.core.player_snapshot import project
-from dnd_tool.core.scene import Scene
+from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES, Scene
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
+from dnd_tool.storage.library import library_file, load_library, save_library
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
@@ -94,6 +97,15 @@ class App:
         self.profiles, self._profile_hint = load_profiles(self.profile_path)
         # Sicherung (S1, E-060): Zielordner im OneDrive
         self.backup_target = default_target()
+        # Token-Bibliothek (T4): eine für alle Szenen. Lässt sich die Datei nicht lesen,
+        # bleibt sie unangetastet und die Bibliothek für diese Sitzung gesperrt
+        self.library_path = library_file(self.base_dir)
+        self.library_error: str | None = None
+        try:
+            self.library = load_library(self.library_path, self.base_dir)
+        except ValueError as error:
+            self.library = TokenLibrary()
+            self.library_error = f"Token-Bibliothek gesperrt, die Datei bleibt unverändert: {error}"
         pixmap = load_pixmap(map_path)
         self.scene, self.dm_renderer, self.player_renderer = self._build(
             self._new_scene(pixmap), pixmap
@@ -119,8 +131,16 @@ class App:
             on_display_preview=self.apply_display,
             on_display_save=self.save_display,
             on_backup=self.backup,
+            on_save_template=self.save_template,
+            template_names=self.library.names,
+            on_insert_template=self.insert_template,
+            on_manage_library=self.manage_library,
         )
-        hints = [h for h in (self._profile_hint, backup_hint(self.backup_target)) if h]
+        hints = [
+            h
+            for h in (self._profile_hint, backup_hint(self.backup_target), self.library_error)
+            if h
+        ]
         if hints:
             self.dm_window.statusBar().showMessage("  ".join(hints), 15000)
         self.player_window = PlayerWindow(self.player_renderer)
@@ -262,6 +282,84 @@ class App:
                 "Besser nach assets\\tokens kopieren.",
                 8000,
             )
+
+    # --- Token-Bibliothek (T4, Einheit 30) ---
+
+    def _write_library(self) -> str | None:
+        """Bibliothek schreiben. Fehlertext oder None. Nie bei gesperrter Bibliothek."""
+        if self.library_error is not None:
+            return self.library_error
+        try:
+            save_library(self.library_path, self.library, self.base_dir)
+        except OSError as error:
+            return f"Bibliothek nicht gespeichert: {error}"
+        return None
+
+    def save_template(self, token_id: str) -> None:
+        if self.library_error is not None:
+            self.dm_window.show_error("Bibliothek", self.library_error)
+            return
+        token = self.scene.tokens[token_id]
+        color_name = next((n for n, c in TOKEN_COLORS.items() if c == token.color), "Token")
+        name = self.dm_window.ask_template_name(f"{color_name} {TOKEN_SIZES[token.size_cells]}")
+        if name is None:
+            return
+        try:
+            template = template_from_token(name, token)
+        except ValueError as error:
+            self.dm_window.show_error("Bibliothek", str(error))
+            return
+        if template.name in self.library and not self.dm_window.confirm_replace_template(
+            self.library.get(template.name).name
+        ):
+            return
+        self.library.put(template)
+        problem = self._write_library()
+        if problem:
+            self.dm_window.show_error("Bibliothek", problem)
+            return
+        self.dm_window.statusBar().showMessage(f"Vorlage „{template.name}“ gespeichert.", 4000)
+
+    def insert_template(self, name: str, x: float, y: float) -> None:
+        """Token aus einer Vorlage anlegen. Fehlt das Bild, Farbkreis mit Hinweis."""
+        template = self.library.get(name)
+        data = None
+        message = f"Token aus „{template.name}“ angelegt."
+        if template.image_path is not None:
+            try:
+                data = Path(template.image_path).read_bytes()
+            except OSError:
+                message += " Bild nicht gefunden, das Token wird als Farbkreis gezeigt."
+            else:
+                if template.image_sha256 and hashlib.sha256(data).hexdigest() != (
+                    template.image_sha256
+                ):
+                    message += " Hinweis: Das Bild wurde seit dem Speichern geändert."
+        self.scene.create_from_template(x, y, template, data)
+        self.dm_window.statusBar().showMessage(message, 6000)
+
+    def rename_template(self, old: str, new: str) -> str | None:
+        if self.library_error is not None:  # gesperrt: nichts ändern, nichts schreiben
+            return self.library_error
+        try:
+            self.library.rename(old, new)
+        except ValueError as error:
+            return str(error)
+        return self._write_library()
+
+    def remove_template(self, name: str) -> str | None:
+        if self.library_error is not None:
+            return self.library_error
+        self.library.remove(name)
+        return self._write_library()
+
+    def manage_library(self) -> None:
+        if self.library_error is not None:
+            self.dm_window.show_error("Bibliothek", self.library_error)
+            return
+        self.dm_window.manage_library(
+            self.library.names, self.rename_template, self.remove_template
+        )
 
     # --- Ungespeicherte Änderungen (Prüfung H2) ---
 
