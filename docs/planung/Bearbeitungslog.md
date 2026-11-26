@@ -2520,3 +2520,26 @@ Sabotage-Gegenprobe (12): alle rot. Ganze Suite: 1592 grün, 1 übersprungen, Ex
 ## Aktueller Stand (2026-11-26, Einheit 30: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-26): Praxischeck 30 Punkte 1 bis 6 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben, `bibliothek/` in die `.gitignore` (umgesetzt)
 - Offen: Prüfung nach dem Bau zu 30 in frischer Sitzung (Prompt an Emil gegeben). Danach F5 (Sichtradius)
+
+
+## Aktueller Stand (2026-11-26, Prüfung nach dem Bau 30 und Nacharbeit gebaut)
+Prüfung nach dem Bau in frischer Sitzung: H1 (Schreibfehler nicht abgefangen, `atomic_write_text` meldet ValueError, gefangen wurde nur OSError), M1 bis M3, N1 bis N7, T1 bis T8. Eigener Fehler: Fehlerart des Hilfsmittels nicht nachgesehen, kein Test für einen Schreibfehler.
+- Entscheidungen Emil im Chat (2026-11-26): Nacharbeit mit H1, M2, M3, N1, N3, N4, N5, N6 und T1 bis T8. M1: Menü zeigt "(sichtbar)", Statuszeile nennt beim Speichern den Zustand. N2 und N7 bleiben
+
+Umgesetzt (Claude, 2026-11-26):
+- H1: Jede Änderung (Speichern, Umbenennen, Löschen) an einer Kopie, Schreiben, erst nach Erfolg übernommen. Fängt OSError und ValueError. Menü und Datei laufen nicht mehr auseinander, ein Schreibfehler sperrt nicht
+- M2: `load_library_file` liest direkt, nur FileNotFoundError gilt als leer, jeder andere Lesefehler sperrt
+- M3: Prüfsumme der Datei beim Laden gemerkt, vor jedem Schreiben verglichen. Abweichung: gesperrt, Meldung, nichts geschrieben
+- N1: `create_from_template` baut das Token fertig und fügt es einmal ein (eine Benachrichtigung)
+- N3: Hinweis "nicht im Backup" beim Speichern einer Vorlage mit Bild außerhalb des Projektordners
+- N4: Kartenmenü bei Sperre mit ausgegrautem Eintrag "Bibliothek gesperrt (Datei fehlerhaft)" statt der beiden Punkte
+- N5: "&" im Menü als "&&". N6: Farbe nur als #rrggbb, sonst Datei fehlerhaft
+- M1: "(sichtbar)" hinter sichtbar eingesetzten Vorlagen, Statuszeile "wird für Spieler sichtbar/versteckt eingesetzt"
+- Tests: 10 neu (Schreibfehler mit Rückmeldung im Dialog, Lesefehler sperrt mit Menüeintrag, Änderung von außen, erste Datei ohne Sperre, geändertes Bild, Bild außerhalb mit Rundweg, eine Benachrichtigung, "&"), verschärft: Kennwort-Test auf das ganze Spielerbild mit Bild-Bytes, ungespeichert nach Einsetzen, ohne Grid auch "verwalten", Fenster im finally, beschädigte Dateien mit nur einem Fehler (gültige Farbe), zweite Sicherung mit unveränderter Sperrmeldung. Bewusst angepasst: Menütext mit "(sichtbar)", Dialog-Test holt Namen vom aktuellen Stand
+- Sabotage-Gegenprobe (22): alle rot. Ganze Suite: 1602 grün, 1 übersprungen, Exit-Code 0
+- Wartet auf Emil: Praxischeck, Nachtrag in Features, Commit
+
+
+## Aktueller Stand (2026-11-26, Nacharbeit 30: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-26): Praxischeck Punkte 1 bis 4 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
+- Nächster Schritt: Plan F5 (Sichtradius je Spielerfigur)

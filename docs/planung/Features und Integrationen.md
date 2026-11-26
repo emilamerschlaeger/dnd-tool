@@ -483,3 +483,10 @@ Anlass: Phase 3, Plan Einheit 30, Entscheidungen Emil im Chat (2026-11-26).
 - Akzeptanz: Vorlagen bleiben nach Neustart erhalten. Ein eingesetztes Token hat Größe, Farbe, Bild und Sichtbarkeit der Vorlage und rastet ein. Fehlt das Bild, erscheint ein Farbkreis mit Hinweis. Eine beschädigte Bibliotheksdatei wird nie überschrieben, die Bibliothek ist dann für die Sitzung gesperrt. Name der Vorlage und Bildpfad erscheinen nie im Spielerfenster.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-26)
+
+## Nachtrag (Claude, 2026-11-26): T4 nach der Prüfung nach dem Bau
+Anlass: Prüfung nach dem Bau zu Einheit 30, Entscheidungen Emil im Chat (2026-11-26). Ergänzt den Nachtrag "T4 Token-Bibliothek (Einheit 30)".
+- T4 (Ergänzung): Im Menü "Aus Bibliothek" steht hinter jeder Vorlage, die für Spieler sichtbar eingesetzt wird, "(sichtbar)". Beim Speichern nennt die Statuszeile, ob die Vorlage sichtbar oder versteckt eingesetzt wird, und weist auf ein Bild außerhalb des Projektordners hin (nicht im Backup). Ist die Bibliothek gesperrt, zeigt das Kartenmenü "Bibliothek gesperrt (Datei fehlerhaft)".
+- Akzeptanz (Ergänzung): Schlägt das Speichern der Bibliothek fehl, erscheint eine Meldung und Menü und Datei bleiben auf dem alten Stand. Wurde die Datei seit dem Start außerhalb geändert (zweites Programmfenster, von Hand), wird sie nicht überschrieben, sondern die Bibliothek gesperrt. Eine vorhandene, aber nicht lesbare Datei gilt nie als leer.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-26)

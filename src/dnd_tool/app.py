@@ -25,7 +25,12 @@ from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES, Scene
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
-from dnd_tool.storage.library import library_file, load_library, save_library
+from dnd_tool.storage.library import (
+    library_file,
+    library_fingerprint,
+    load_library_file,
+    save_library,
+)
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
@@ -101,8 +106,9 @@ class App:
         # bleibt sie unangetastet und die Bibliothek für diese Sitzung gesperrt
         self.library_path = library_file(self.base_dir)
         self.library_error: str | None = None
+        self._library_sha: str | None = None  # Prüfsumme beim Laden (M3 nach 30)
         try:
-            self.library = load_library(self.library_path, self.base_dir)
+            self.library, self._library_sha = load_library_file(self.library_path, self.base_dir)
         except ValueError as error:
             self.library = TokenLibrary()
             self.library_error = f"Token-Bibliothek gesperrt, die Datei bleibt unverändert: {error}"
@@ -132,7 +138,8 @@ class App:
             on_display_save=self.save_display,
             on_backup=self.backup,
             on_save_template=self.save_template,
-            template_names=self.library.names,
+            template_entries=self.library_entries,
+            library_problem=lambda: self.library_error,
             on_insert_template=self.insert_template,
             on_manage_library=self.manage_library,
         )
@@ -285,15 +292,38 @@ class App:
 
     # --- Token-Bibliothek (T4, Einheit 30) ---
 
-    def _write_library(self) -> str | None:
-        """Bibliothek schreiben. Fehlertext oder None. Nie bei gesperrter Bibliothek."""
+    def _write_library(self, new: TokenLibrary | None = None) -> str | None:
+        """Neuen Stand der Bibliothek schreiben und erst nach Erfolg übernehmen, damit Menü
+        und Datei nie auseinanderlaufen (Prüfbefund H1 nach 30). Fehlertext oder None.
+        Nie bei gesperrter Bibliothek. Hat jemand die Datei seit dem Laden geändert (zweites
+        Programmfenster, Hand), wird gesperrt statt überschrieben (M3)."""
         if self.library_error is not None:
             return self.library_error
+        new = new if new is not None else self.library
         try:
-            save_library(self.library_path, self.library, self.base_dir)
-        except OSError as error:
+            current = library_fingerprint(self.library_path)
+        except ValueError as error:
             return f"Bibliothek nicht gespeichert: {error}"
+        if current != self._library_sha:
+            self.library_error = (
+                "Token-Bibliothek gesperrt: Die Datei wurde außerhalb dieses Fensters geändert "
+                "und bleibt unverändert. Bitte das Tool neu starten."
+            )
+            return self.library_error
+        try:
+            save_library(self.library_path, new, self.base_dir)
+            self._library_sha = library_fingerprint(self.library_path)
+        except (OSError, ValueError) as error:  # atomic_write_text meldet ValueError
+            return f"Bibliothek nicht gespeichert: {error}"
+        self.library = new
         return None
+
+    def _library_copy(self) -> TokenLibrary:
+        return TokenLibrary(self.library.templates())
+
+    def library_entries(self) -> list[tuple[str, bool]]:
+        """Name und Sichtbarkeit je Vorlage für das Menü (M1 nach 30)."""
+        return [(t.name, t.visible_to_players) for t in self.library.templates()]
 
     def save_template(self, token_id: str) -> None:
         if self.library_error is not None:
@@ -313,12 +343,25 @@ class App:
             self.library.get(template.name).name
         ):
             return
-        self.library.put(template)
-        problem = self._write_library()
+        new = self._library_copy()
+        new.put(template)
+        problem = self._write_library(new)
         if problem:
             self.dm_window.show_error("Bibliothek", problem)
             return
-        self.dm_window.statusBar().showMessage(f"Vorlage „{template.name}“ gespeichert.", 4000)
+        state = "für Spieler sichtbar" if template.visible_to_players else "versteckt"
+        message = f"Vorlage „{template.name}“ gespeichert, wird {state} eingesetzt."
+        if template.image_path is not None and not self._inside_project(template.image_path):
+            # wie bei "Bild wählen" (Prüfbefund N3 nach 30)
+            message += " Hinweis: Das Bild liegt außerhalb von C:\\dnd-tool, nicht im Backup."
+        self.dm_window.statusBar().showMessage(message, 8000)
+
+    def _inside_project(self, path: str) -> bool:
+        try:
+            Path(path).resolve().relative_to(self.base_dir.resolve())
+        except ValueError:
+            return False
+        return True
 
     def insert_template(self, name: str, x: float, y: float) -> None:
         """Token aus einer Vorlage anlegen. Fehlt das Bild, Farbkreis mit Hinweis."""
@@ -341,24 +384,27 @@ class App:
     def rename_template(self, old: str, new: str) -> str | None:
         if self.library_error is not None:  # gesperrt: nichts ändern, nichts schreiben
             return self.library_error
+        changed = self._library_copy()
         try:
-            self.library.rename(old, new)
+            changed.rename(old, new)
         except ValueError as error:
             return str(error)
-        return self._write_library()
+        return self._write_library(changed)
 
     def remove_template(self, name: str) -> str | None:
         if self.library_error is not None:
             return self.library_error
-        self.library.remove(name)
-        return self._write_library()
+        changed = self._library_copy()
+        changed.remove(name)
+        return self._write_library(changed)
 
     def manage_library(self) -> None:
         if self.library_error is not None:
             self.dm_window.show_error("Bibliothek", self.library_error)
             return
+        # Namen immer vom aktuellen Stand holen: _write_library ersetzt das Objekt
         self.dm_window.manage_library(
-            self.library.names, self.rename_template, self.remove_template
+            lambda: self.library.names(), self.rename_template, self.remove_template
         )
 
     # --- Ungespeicherte Änderungen (Prüfung H2) ---

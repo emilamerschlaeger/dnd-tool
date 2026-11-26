@@ -566,14 +566,29 @@ class Scene:
         """Token aus einer Vorlage der Bibliothek (T4): wie ``create_token`` (Einrasten,
         neue ID), dazu Größe, Farbe, Sichtbarkeit und Bild der Vorlage. ``image_data`` None
         bei Vorlage mit Bild: Datei fehlt, der Verweis bleibt (wie beim Laden, H2). Keine
-        Notiz, nie Spielerfigur."""
-        token = self.create_token(x, y, template.color, template.size_cells)
+        Notiz, nie Spielerfigur. Eine einzige Änderung, also nur eine Benachrichtigung wie
+        beim Duplizieren (Prüfbefund N1 nach 30)."""
+        if template.size_cells not in TOKEN_SIZES:
+            raise ValueError(f"Unbekannte Token-Größe: {template.size_cells}")
+        x, y = self.snapped(x, y, template.size_cells)
+        sha = None
         if template.image_path is not None:
+            sha = template.image_sha256
             if image_data is not None:
-                self.set_token_image(token.id, template.image_path, image_data)
-            else:
-                self.set_token_image_ref(token.id, template.image_path, template.image_sha256)
-        self.set_visibility(token.id, template.visible_to_players)
+                data = bytes(image_data)
+                sha = hashlib.sha256(data).hexdigest()
+                self.images[sha] = data
+        token = Token(
+            id=self._new_token_id(),
+            x=x,
+            y=y,
+            color=template.color,
+            visible_to_players=template.visible_to_players,
+            size_cells=template.size_cells,
+            image_path=template.image_path,
+            image_sha256=sha,
+        )
+        self.add_token(token)
         return token
 
     def _new_token_id(self) -> str:

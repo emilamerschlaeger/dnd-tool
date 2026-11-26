@@ -168,16 +168,19 @@ def test_missing_file_is_empty_library(tmp_path):
         "{kaputt",
         '{"format": 2, "templates": []}',
         '{"format": 1}',
-        '{"format": 1, "templates": [{"name": "A", "size_cells": 1.0, "color": "#fff"}]}',
-        '{"format": 1, "templates": [{"name": "A", "size_cells": 7, "color": "#f",'
+        '{"format": 1, "templates": [{"name": "A", "size_cells": 1.0, "color": "#ffffff"}]}',
+        '{"format": 1, "templates": [{"name": "A", "size_cells": 7, "color": "#ffffff",'
         ' "visible_to_players": true}]}',
         '{"format": 1, "templates": ['
-        '{"name": "A", "size_cells": 1, "color": "#f", "visible_to_players": true},'
-        '{"name": "a", "size_cells": 1, "color": "#f", "visible_to_players": true}]}',
+        '{"name": "A", "size_cells": 1, "color": "#ffffff", "visible_to_players": true},'
+        '{"name": "a", "size_cells": 1, "color": "#ffffff", "visible_to_players": true}]}',
+        '{"format": 1, "templates": [{"name": "A", "size_cells": 1, "color": "rot",'
+        ' "visible_to_players": true}]}',
     ],
-    ids=["json", "format", "liste", "sichtbar", "groesse", "doppelt"],
+    ids=["json", "format", "liste", "sichtbar", "groesse", "doppelt", "farbe"],
 )
 def test_broken_file_raises(tmp_path, text):
+    """Jeder Fall nur mit einem einzigen Fehler (gültige Farbe #ffffff sonst, N6 nach 30)."""
     file = library_file(tmp_path)
     file.parent.mkdir(parents=True)
     file.write_text(text, encoding="utf-8")
@@ -188,27 +191,38 @@ def test_broken_file_raises(tmp_path, text):
 # --- App ---
 
 
-def test_save_insert_and_restart(qapp, tmp_path, monkeypatch):
-    a = make_app(tmp_path)
-    data = png(tmp_path / "assets" / "tokens" / "goblin.png")
-    token = a.scene.create_token(100, 100, BLUE, 2.0)
-    a.scene.set_token_image(
-        token.id, (tmp_path / "assets/tokens/goblin.png").resolve().as_posix(), data
-    )
-    a.scene.set_visibility(token.id, True)
-    monkeypatch.setattr(a.dm_window, "ask_template_name", lambda suggestion: "Goblin")
-    a.save_template(token.id)
-    assert library_file(tmp_path).is_file() and a.library.names() == ["Goblin"]
-    a.insert_template("Goblin", 300, 200)
-    new = max(a.scene.tokens.values(), key=lambda t: int(t.id[1:]))
-    assert (new.size_cells, new.color, new.visible_to_players) == (2.0, BLUE, True)
-    assert a.scene.image_data(new) == data
+def close(a: App) -> None:
     a.player_window.close()
     a.dm_window.hide()
+
+
+def test_save_insert_and_restart(qapp, tmp_path, monkeypatch):
+    a = make_app(tmp_path)
+    try:  # Fenster auch bei Fehlschlag schließen (T8 nach 30)
+        data = png(tmp_path / "assets" / "tokens" / "goblin.png")
+        token = a.scene.create_token(100, 100, BLUE, 2.0)
+        a.scene.set_token_image(
+            token.id, (tmp_path / "assets/tokens/goblin.png").resolve().as_posix(), data
+        )
+        a.scene.set_visibility(token.id, True)
+        monkeypatch.setattr(a.dm_window, "ask_template_name", lambda suggestion: "Goblin")
+        a.save_template(token.id)
+        assert library_file(tmp_path).is_file() and a.library.names() == ["Goblin"]
+        assert "für Spieler sichtbar" in a.dm_window.statusBar().currentMessage()  # M1
+        a.scene.mark_saved()
+        assert not a.scene.has_unsaved_changes
+        a.insert_template("Goblin", 300, 200)
+        new = max(a.scene.tokens.values(), key=lambda t: int(t.id[1:]))
+        assert (new.size_cells, new.color, new.visible_to_players) == (2.0, BLUE, True)
+        assert a.scene.image_data(new) == data
+        assert a.scene.has_unsaved_changes  # T5 nach 30
+    finally:
+        close(a)
     b = make_app(tmp_path)  # Neustart: Bibliothek bleibt
-    assert b.library.names() == ["Goblin"] and b.library_error is None
-    b.player_window.close()
-    b.dm_window.hide()
+    try:
+        assert b.library.names() == ["Goblin"] and b.library_error is None
+    finally:
+        close(b)
 
 
 def test_replace_asks_and_no_keeps_old(app, monkeypatch):
@@ -264,9 +278,12 @@ def test_broken_file_is_never_overwritten(qapp, tmp_path, monkeypatch):
         monkeypatch.setattr(a.dm_window, "ask_template_name", lambda s: "Goblin")
         a.save_template(token.id)
         a.manage_library()
-        assert a.rename_template("x", "y") == a.library_error
-        assert a.remove_template("x") == a.library_error
-        assert a._write_library() == a.library_error  # zweite Sicherung selbst geprüft
+        locked = a.library_error
+        assert a.rename_template("x", "y") == locked
+        assert a.remove_template("x") == locked
+        # zweite Sicherung selbst geprüft: Abbruch an der Sperre, nicht erst am Vergleich
+        # der Prüfsumme (M3), die Meldung bleibt die ursprüngliche
+        assert a._write_library() == locked and a.library_error == locked
         assert len(errors) == 2 and file.read_bytes() == before
     finally:
         a.player_window.close()
@@ -283,6 +300,155 @@ def test_rename_and_remove_write_file(app):
     assert load_library(app.library_path, app.base_dir).names() == ["Kobold"]
 
 
+# --- Nach der Prüfung nach dem Bau (H1, M2, M3, N1, N2, N3, N4) ---
+
+
+def test_write_error_keeps_memory_and_file_in_step(app, monkeypatch):
+    """H1, T1: Schlägt das Schreiben fehl, Meldung, und Menü und Datei bleiben gleich."""
+    app.library.put(TokenTemplate("Goblin", 1.0, RED, True))
+    assert app._write_library() is None
+    before = library_file(app.base_dir).read_bytes()
+    import dnd_tool.storage.library as storage
+
+    def failing(file, text):
+        raise ValueError("Speichern fehlgeschlagen (vorlagen.json): Datei gesperrt")
+
+    monkeypatch.setattr(storage, "atomic_write_text", failing)
+    errors = []
+    monkeypatch.setattr(app.dm_window, "show_error", lambda t, m: errors.append(m))
+    token = app.scene.create_token(100, 100, BLUE)
+    monkeypatch.setattr(app.dm_window, "ask_template_name", lambda s: "Ork")
+    app.save_template(token.id)
+    assert errors and "nicht gespeichert" in errors[0]
+    assert app.library.names() == ["Goblin"]  # nicht im Menü
+    assert app.rename_template("Goblin", "Kobold") is not None
+    assert app.remove_template("Goblin") is not None
+    assert app.library.names() == ["Goblin"]
+    assert library_file(app.base_dir).read_bytes() == before
+    assert app.library_error is None  # ein Schreibfehler sperrt nicht
+
+
+def test_dialog_refreshes_after_write_error(app, monkeypatch):
+    app.library.put(TokenTemplate("Goblin", 1.0, RED, True))
+    import dnd_tool.storage.library as storage
+
+    monkeypatch.setattr(
+        storage, "atomic_write_text", lambda f, t: (_ for _ in ()).throw(ValueError("weg"))
+    )
+    dialog = LibraryDialog(
+        app.dm_window, lambda: app.library.names(), app.rename_template, app.remove_template
+    )
+    problems = []
+    monkeypatch.setattr(dialog, "show_problem", problems.append)
+    monkeypatch.setattr(dialog, "ask_new_name", lambda current: "Kobold")
+    dialog.rename_selected()
+    monkeypatch.setattr(dialog, "confirm_delete", lambda name: True)
+    dialog.delete_selected()
+    assert len(problems) == 2
+    assert [dialog.list.item(i).text() for i in range(dialog.list.count())] == ["Goblin"]
+
+
+def test_read_error_locks_instead_of_empty(qapp, tmp_path, monkeypatch):
+    """M2, T7: Ist die Datei da, aber nicht lesbar, wird gesperrt, nie "leer" angenommen.
+    Das Kartenmenü zeigt die Sperre (N4)."""
+    file = library_file(tmp_path)
+    save_library(file, TokenLibrary([TokenTemplate("Goblin", 1.0, RED, True)]), tmp_path)
+    before = file.read_bytes()
+    original = Path.read_bytes
+
+    def denied(self):
+        if self.name == "vorlagen.json":
+            raise PermissionError("Zugriff verweigert")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", denied)
+    a = make_app(tmp_path)
+    try:
+        assert a.library_error and len(a.library) == 0
+        entries = menu_actions(a.dm_window.map_menu(100, 100))
+        assert "Aus Bibliothek" not in entries
+        assert not entries["Bibliothek gesperrt (Datei fehlerhaft)"].isEnabled()
+        monkeypatch.setattr(Path, "read_bytes", original)
+        assert a._write_library() == a.library_error
+        assert file.read_bytes() == before
+    finally:
+        close(a)
+
+
+def test_external_change_locks_instead_of_overwriting(qapp, tmp_path, monkeypatch):
+    """M3: Ein zweites Programmfenster oder eine Änderung von Hand wird nie überschrieben."""
+    a = make_app(tmp_path)
+    try:
+        a.library.put(TokenTemplate("Goblin", 1.0, RED, True))
+        assert a._write_library() is None
+        other = TokenLibrary([TokenTemplate("Ork", 1.0, BLUE, True)])
+        save_library(library_file(tmp_path), other, tmp_path)  # anderes Fenster schreibt
+        outside = library_file(tmp_path).read_bytes()
+        errors = []
+        monkeypatch.setattr(a.dm_window, "show_error", lambda t, m: errors.append(m))
+        monkeypatch.setattr(a.dm_window, "ask_template_name", lambda s: "Kobold")
+        a.save_template(a.scene.create_token(100, 100, RED).id)
+        assert errors and "außerhalb" in errors[0] and a.library_error
+        assert library_file(tmp_path).read_bytes() == outside
+    finally:
+        close(a)
+
+
+def test_missing_file_created_without_lock(app):
+    """Gegenstück zu M3: Fehlte die Datei beim Laden, darf das erste Speichern sie anlegen."""
+    assert not library_file(app.base_dir).exists()
+    app.library.put(TokenTemplate("Goblin", 1.0, RED, True))
+    assert app._write_library() is None and app.library_error is None
+
+
+def test_changed_image_hint_and_new_checksum(app):
+    """N2, T2: geänderte Bilddatei: Hinweis, Token bekommt die neue Prüfsumme, die Vorlage
+    behält die alte, bis sie neu gespeichert wird."""
+    file = app.base_dir / "assets" / "tokens" / "g.png"
+    old = png(file, "red")
+    path = file.resolve().as_posix()
+    import hashlib
+
+    app.library.put(TokenTemplate("G", 1.0, RED, True, path, hashlib.sha256(old).hexdigest()))
+    new = png(file, "blue")
+    app.insert_template("G", 100, 100)
+    token = max(app.scene.tokens.values(), key=lambda t: int(t.id[1:]))
+    assert "geändert" in app.dm_window.statusBar().currentMessage()
+    assert token.image_sha256 == hashlib.sha256(new).hexdigest()
+    assert app.library.get("G").image_sha256 == hashlib.sha256(old).hexdigest()
+
+
+def test_image_outside_project_roundtrip_and_hint(qapp, tmp_path_factory, monkeypatch):
+    """N3, T4: Bild außerhalb des Projektordners: absoluter Pfad, Hinweis "nicht im Backup"."""
+    base = tmp_path_factory.mktemp("projekt")
+    outside = tmp_path_factory.mktemp("woanders") / "w.png"
+    data = png(outside)
+    a = make_app(base)
+    try:
+        token = a.scene.create_token(100, 100, RED)
+        a.scene.set_token_image(token.id, outside.resolve().as_posix(), data)
+        monkeypatch.setattr(a.dm_window, "ask_template_name", lambda s: "Fremd")
+        a.save_template(token.id)
+        assert "nicht im Backup" in a.dm_window.statusBar().currentMessage()
+        stored = json.loads(library_file(base).read_text(encoding="utf-8"))
+        assert Path(stored["templates"][0]["image"]["path"]).is_absolute()
+        loaded = load_library(library_file(base), base)
+        assert loaded.get("Fremd").image_path == outside.resolve().as_posix()
+    finally:
+        close(a)
+
+
+def test_insert_notifies_once():
+    """N1: ein Einsetzen, eine Benachrichtigung (wie Duplizieren)."""
+    scene = Scene(400, 300)
+    scene.set_grid(Grid(0, 0, CELL))
+    calls = []
+    scene.subscribe(lambda: calls.append(1))
+    template = TokenTemplate("G", 2.0, BLUE, True, "C:/x/g.png", None)
+    scene.create_from_template(100, 100, template, b"bild")
+    assert len(calls) == 1
+
+
 # --- Menüs und Dialog ---
 
 
@@ -296,7 +462,9 @@ def test_map_menu_from_library(app, monkeypatch):
     menu = app.dm_window.map_menu(100, 100)
     entries = menu_actions(menu)
     library = entries["Aus Bibliothek"]
-    assert library.isEnabled() and [a.text() for a in library.actions()] == ["Goblin", "Ork"]
+    # Sichtbar eingesetzte Vorlagen gekennzeichnet (M1 nach 30, bewusst geändert)
+    labels = [a.text() for a in library.actions()]
+    assert library.isEnabled() and labels == ["Goblin", "Ork (sichtbar)"]
     before = len(app.scene.tokens)
     library.actions()[1].trigger()
     assert len(app.scene.tokens) == before + 1
@@ -320,13 +488,26 @@ def test_no_grid_no_library_entries(app):
     app.scene.set_grid(None)
     entries = menu_actions(app.dm_window.map_menu(100, 100))
     assert "Aus Bibliothek" not in entries
+    assert "Bibliothek verwalten …" not in entries  # T6 nach 30
+
+
+def test_ampersand_in_name_shown_literally(app):
+    """N5 nach 30: "&" wäre im Menü ein Kürzelzeichen."""
+    app.library.put(TokenTemplate("Tom & Jerry", 1.0, RED, False))
+    library = menu_actions(app.dm_window.map_menu(100, 100))["Aus Bibliothek"]
+    action = library.actions()[0]
+    assert action.text() == "Tom && Jerry"
+    before = len(app.scene.tokens)
+    action.trigger()
+    assert len(app.scene.tokens) == before + 1
 
 
 def test_library_dialog_rename_delete(app, monkeypatch):
     app.library.put(TokenTemplate("Goblin", 1.0, RED, True))
     app.library.put(TokenTemplate("Ork", 1.0, BLUE, True))
+    # Namen vom aktuellen Stand holen wie die App: Schreiben ersetzt das Objekt (H1 nach 30)
     dialog = LibraryDialog(
-        app.dm_window, app.library.names, app.rename_template, app.remove_template
+        app.dm_window, lambda: app.library.names(), app.rename_template, app.remove_template
     )
     problems = []
     monkeypatch.setattr(dialog, "show_problem", problems.append)
@@ -358,10 +539,10 @@ def test_template_name_never_reaches_players(app):
     app.scene.release_to_players()
     app.insert_template(secret, 100, 100)
     snapshot = project(app.scene)
-    assert snapshot.tokens  # das Token ist bei den Spielern
-    text = repr(snapshot.tokens) + repr(snapshot.fog.mask_width)
-    assert "SECRET" not in text
-    assert data  # Bild ist da, nur Name und Pfad nicht
+    assert len(snapshot.tokens) == 1  # das Token ist bei den Spielern
+    assert snapshot.tokens[0].image == data  # mit Bild, nur Name und Pfad nicht (T3)
+    assert "SECRET" not in repr(snapshot)  # das ganze Spielerbild (T3 nach 30)
+    assert "SECRET" in app.dm_window.statusBar().currentMessage()  # nur beim DM
 
 
 @pytest.mark.parametrize("path", [SRC / "core" / "library.py", SRC / "storage" / "library.py"])

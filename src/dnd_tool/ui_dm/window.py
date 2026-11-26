@@ -590,7 +590,8 @@ class DmWindow(QMainWindow):
         on_display_save: Callable[[DisplayProfiles], bool] = lambda profiles: True,
         on_backup: Callable[[], str | None] | None = None,
         on_save_template: Callable[[str], None] | None = None,
-        template_names: Callable[[], list[str]] = lambda: [],
+        template_entries: Callable[[], list[tuple[str, bool]]] = lambda: [],
+        library_problem: Callable[[], str | None] = lambda: None,
         on_insert_template: Callable[[str, float, float], None] | None = None,
         on_manage_library: Callable[[], None] | None = None,
     ) -> None:
@@ -602,7 +603,8 @@ class DmWindow(QMainWindow):
         self._on_choose_token_image = on_choose_token_image
         # Token-Bibliothek (T4): Rückrufe der App, die Datei liegt nur dort
         self._on_save_template = on_save_template
-        self._template_names = template_names
+        self._template_entries = template_entries  # (Name, sichtbar einsetzen)
+        self._library_problem = library_problem  # Grund der Sperre oder None
         self._on_insert_template = on_insert_template
         self._on_manage_library = on_manage_library
         self._is_dm_version = is_dm_version  # Prüfung kommt vom Startpunkt
@@ -1696,16 +1698,23 @@ class DmWindow(QMainWindow):
         for name, color in TOKEN_COLORS.items():
             action = create.addAction(name)
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
-        # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut
+        # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut. Gesperrt:
+        # ein eigener ausgegrauter Eintrag, damit der Grund erkennbar bleibt (N4 nach 30)
+        if self._library_problem() is not None:
+            locked = menu.addAction("Bibliothek gesperrt (Datei fehlerhaft)")
+            locked.setEnabled(False)
+            return menu
         library = menu.addMenu("Aus Bibliothek")
-        names = self._template_names() if self._on_insert_template is not None else []
+        entries = self._template_entries() if self._on_insert_template is not None else []
         insert = self._on_insert_template
-        for name in names:
-            action = library.addAction(name)
+        for name, visible in entries:
+            # "&" wäre im Menü ein Kürzelzeichen (N5), sichtbare Vorlagen gekennzeichnet (M1)
+            label = name.replace("&", "&&") + (" (sichtbar)" if visible else "")
+            action = library.addAction(label)
             action.triggered.connect(lambda _=False, n=name: insert(n, x, y))
-        library.setEnabled(bool(names))
+        library.setEnabled(bool(entries))
         manage = menu.addAction("Bibliothek verwalten …")
-        manage.setEnabled(self._on_manage_library is not None and bool(names))
+        manage.setEnabled(self._on_manage_library is not None and bool(entries))
         if self._on_manage_library is not None:
             manage.triggered.connect(self._on_manage_library)
         return menu
