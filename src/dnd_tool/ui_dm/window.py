@@ -37,7 +37,17 @@ from PySide6.QtWidgets import (
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.grid import Calibration, grid_from_corners
-from dnd_tool.core.scene import NOTES_MAX, TOKEN_COLORS, TOKEN_SIZES, normalize_notes
+from dnd_tool.core.scene import (
+    LIGHT_BRIGHT,
+    LIGHT_DARK,
+    LIGHT_DIM,
+    LIGHT_LEVELS,
+    NOTES_MAX,
+    SIGHT_RANGES,
+    TOKEN_COLORS,
+    TOKEN_SIZES,
+    normalize_notes,
+)
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
@@ -698,6 +708,19 @@ class DmWindow(QMainWindow):
             self.brush_size_actions[size] = action
         self.brush_size_button.setMenu(size_menu)
         self.brush_size_button.setText(f"Pinsel: {BRUSH_SIZES[self.brush_size]}")
+        # Grundhelligkeit der Szene (F5, E-109 bis E-111), folgt der geladenen Szene (N2)
+        self.light_button = QToolButton(self)
+        self.light_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        light_menu = QMenu(self.light_button)
+        light_group = QActionGroup(light_menu)
+        self.light_actions: dict[str, QAction] = {}
+        for level in LIGHT_LEVELS:
+            action = light_menu.addAction(level)
+            action.setCheckable(True)
+            light_group.addAction(action)
+            action.triggered.connect(lambda _=False, lv=level: self.set_ambient_light(lv))
+            self.light_actions[level] = action
+        self.light_button.setMenu(light_menu)
         self._last_dab: tuple[float, float] | None = None
         self._axis_origin: tuple[float, float] | None = None
         self._axis: str | None = None
@@ -761,6 +784,8 @@ class DmWindow(QMainWindow):
         ):
             toolbar.addAction(action)
         toolbar.addWidget(self.brush_size_button)
+        # Direkt hinter "Automatische Sicht", nicht am Ende hinter dem Überlauf (N2)
+        toolbar.insertWidget(self.action_player_here, self.light_button)
         self._install_shortcuts()
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
@@ -928,6 +953,34 @@ class DmWindow(QMainWindow):
         self.action_auto_vision.blockSignals(True)
         self.action_auto_vision.setChecked(self.renderer.model.auto_vision)
         self.action_auto_vision.blockSignals(False)
+        self._update_light_button()
+
+    def _update_light_button(self) -> None:
+        level = self.renderer.model.ambient_light
+        self.light_button.setText(f"Licht: {level}")
+        for name, action in self.light_actions.items():
+            action.setChecked(name == level)
+
+    def set_ambient_light(self, level: str) -> None:
+        """Grundhelligkeit ändern (F5). Hinweis, wenn eine Spielerfigur in dieser Stufe
+        unbegrenzt sieht (N-e, E-111)."""
+        model = self.renderer.model
+        model.set_ambient_light(level)
+        self._update_light_button()
+        unlimited = model.figures_unlimited_in(level)
+        if unlimited:
+            self.statusBar().showMessage(
+                f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
+                f"(Rechtsklick auf die Figur, Sicht {level}).",
+                8000,
+            )
+
+    def ask_ambient_light(self) -> str:
+        """Grundhelligkeit einer neuen Karte (E-110). Abbrechen und Esc heißen hell (N1)."""
+        level, ok = QInputDialog.getItem(
+            self, "Neue Karte", "Grundhelligkeit:", list(LIGHT_LEVELS), 0, False
+        )
+        return level if ok and level in LIGHT_LEVELS else LIGHT_BRIGHT
 
     def _update_vision_hint(self) -> None:
         """Statuszeile nennt Spielerfiguren ohne Sicht und den Grund (E-071 bis E-073).
@@ -1771,10 +1824,34 @@ class DmWindow(QMainWindow):
         player.setCheckable(True)
         player.setChecked(token.gives_vision)
         player.triggered.connect(lambda checked: self.set_player_figure(token_id, checked))
+        if token.gives_vision:  # Sichtweiten nur bei Spielerfiguren (F5, N3)
+            self._add_sight_menu(menu, token_id, LIGHT_DIM)
+            self._add_sight_menu(menu, token_id, LIGHT_DARK)
         menu.addSeparator()
         delete = menu.addAction("Löschen (Entf)")
         delete.triggered.connect(lambda: self.renderer.model.remove_token(token_id))
         return menu
+
+    def _add_sight_menu(self, menu: QMenu, token_id: str, level: str) -> None:
+        """Untermenü "Sicht dämmrig" oder "Sicht dunkel" mit den erlaubten Werten."""
+        model = self.renderer.model
+        token = model.tokens[token_id]
+        current = token.sight_dim if level == LIGHT_DIM else token.sight_dark
+        sub = menu.addMenu(f"Sicht {level}")
+        group = QActionGroup(sub)
+        for value in (None, *SIGHT_RANGES):
+            label = "unbegrenzt" if value is None else f"{value} Felder ({value * 5} Fuß)"
+            action = sub.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(value == current and (value is None) == (current is None))
+            group.addAction(action)
+
+            def choose(_=False, v=value) -> None:
+                t = model.tokens[token_id]
+                dim, dark = (v, t.sight_dark) if level == LIGHT_DIM else (t.sight_dim, v)
+                model.set_token_sight(token_id, dim, dark)
+
+            action.triggered.connect(choose)
 
     def create_token(self, x: float, y: float, color: str) -> str:
         token = self.renderer.model.create_token(x, y, color)

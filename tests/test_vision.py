@@ -17,7 +17,7 @@ from dnd_tool.vision.footprint import (
     OUTSIDE,
     SEES,
 )
-from dnd_tool.vision.party import Figure, VisionCache
+from dnd_tool.vision.party import BRIGHT_NO_GRID, Figure, VisionCache
 from dnd_tool.vision.polygon import ray_hits
 from dnd_tool.vision.raster import ON_WALL, mask_shape
 from dnd_tool.vision.segments import prepare
@@ -32,7 +32,9 @@ def W(wall_id, x1, y1, x2, y2, door=False, is_open=False):  # noqa: N802
 
 def sight(walls, origin, width=400, height=300, diameter=40):
     cache = VisionCache(width, height)
-    result = cache.compute(walls, [Figure("f", *origin, diameter, True)])
+    result = cache.compute(
+        walls, [Figure("f", *origin, diameter, True, None, None)], BRIGHT_NO_GRID
+    )
     return result.mask, result.figures["f"], cache
 
 
@@ -300,12 +302,12 @@ def test_matches_reference_on_random_walls(seed):
     width, height = 400, 300
     walls = random_walls(rng, width, height, 15)
     cache = VisionCache(width, height)
-    cache.compute(walls, [])
+    cache.compute(walls, [], BRIGHT_NO_GRID)
     for _ in range(20):
         origin = (rng.uniform(20, width - 20), rng.uniform(20, height - 20))
         if cache.locate(*origin, 10).status == SEES:
             break
-    result = cache.compute(walls, [Figure("f", *origin, 10, True)])
+    result = cache.compute(walls, [Figure("f", *origin, 10, True, None, None)], BRIGHT_NO_GRID)
     vision = result.figures["f"]
     if vision.status != SEES:
         pytest.skip("kein freier Ursprung gefunden")
@@ -405,7 +407,7 @@ def test_rotation_by_90_degrees(seed):
 @pytest.mark.parametrize("cells", [0.5, 1, 2, 3, 4])
 def test_footprint_size_in_free_space(cells):
     cache = VisionCache(800, 800)
-    cache.compute([], [])
+    cache.compute([], [], BRIGHT_NO_GRID)
     diameter = 50 * cells
     placement = cache.locate(401, 401, diameter)
     side = round(diameter / S)
@@ -417,7 +419,7 @@ def test_standort_on_the_right_side_close_to_wall(offset):
     """Prüfbefund H2: Mitte 0,6 bis 2,8 px vor einer Wand liegt auf der richtigen Seite."""
     wall_x = 201.0
     cache = VisionCache(400, 300)
-    cache.compute([W("w", wall_x, 0, wall_x, 300)], [])
+    cache.compute([W("w", wall_x, 0, wall_x, 300)], [], BRIGHT_NO_GRID)
     placement = cache.locate(wall_x - offset, 150, 50)
     assert placement.status == SEES
     assert (placement.part[:, 1] * S + S / 2 < wall_x).all()
@@ -426,11 +428,11 @@ def test_standort_on_the_right_side_close_to_wall(offset):
 
 def test_center_on_wall_takes_larger_part_or_halved():
     cache = VisionCache(400, 300)
-    cache.compute([W("w", 200, 0, 200, 300)], [])
+    cache.compute([W("w", 200, 0, 200, 300)], [], BRIGHT_NO_GRID)
     assert cache.locate(200, 150, 50).status == HALVED  # gerade Wand durch die Mitte
     # Ecke mit Spitze in der Mitte: links ein Keil (ein Viertel), rechts drei Viertel
     corner = [W("a", 175, 125, 200, 150), W("b", 200, 150, 175, 175)]
-    cache.compute(corner, [])
+    cache.compute(corner, [], BRIGHT_NO_GRID)
     placement = cache.locate(200, 150, 50)
     assert placement.status == SEES
     assert len(placement.part) > 0.6 * (50 / S) ** 2
@@ -440,13 +442,13 @@ def test_center_on_wall_takes_larger_part_or_halved():
 def test_no_reachable_point_is_no_origin():
     """Mitte frei zwischen zwei Wänden unter 4 px: kein Punkt erreichbar."""
     cache = VisionCache(400, 300)
-    cache.compute([W("l", 198.6, 0, 198.6, 300), W("r", 201.4, 0, 201.4, 300)], [])
+    cache.compute([W("l", 198.6, 0, 198.6, 300), W("r", 201.4, 0, 201.4, 300)], [], BRIGHT_NO_GRID)
     assert cache.locate(200, 150, 4).status == NO_ORIGIN
 
 
 def test_status_precedence():
     cache = VisionCache(400, 300)
-    cache.compute([W("w", 200, 0, 200, 300)], [])
+    cache.compute([W("w", 200, 0, 200, 300)], [], BRIGHT_NO_GRID)
     assert cache.locate(-10, 150, 50, visible=False).status == HIDDEN
     assert cache.locate(-10, 150, 50).status == OUTSIDE
     assert cache.locate(200, 150, 50).status == HALVED
@@ -455,7 +457,7 @@ def test_status_precedence():
 def test_origin_in_non_convex_part():
     walls = [W("a", 180, 140, 240, 140), W("b", 180, 140, 180, 220)]  # Ecke im Fußabdruck
     cache = VisionCache(400, 300)
-    cache.compute(walls, [])
+    cache.compute(walls, [], BRIGHT_NO_GRID)
     placement = cache.locate(185, 145, 100)
     assert placement.status == SEES
     ox, oy = placement.origin
@@ -468,17 +470,20 @@ def test_origin_in_non_convex_part():
 def test_cache_recomputes_only_what_changed():
     cache = VisionCache(400, 300)
     walls = list(ROOM)
-    figs = [Figure("a", 150, 150, 40, True), Figure("b", 250, 200, 40, True)]
-    cache.compute(walls, figs)
+    figs = [
+        Figure("a", 150, 150, 40, True, None, None),
+        Figure("b", 250, 200, 40, True, None, None),
+    ]
+    cache.compute(walls, figs, BRIGHT_NO_GRID)
     assert cache.computed == 2
     prepared = cache._prepared
-    cache.compute(walls, [figs[0], Figure("b", 260, 200, 40, True)])
+    cache.compute(walls, [figs[0], Figure("b", 260, 200, 40, True, None, None)], BRIGHT_NO_GRID)
     assert cache.computed == 3  # nur b neu
     door_walls = [*walls, W("t", 150, 100, 200, 100, door=True)]
-    cache.compute(door_walls, figs)
+    cache.compute(door_walls, figs, BRIGHT_NO_GRID)
     prepared2 = cache._prepared
     opened = [*walls, W("t", 150, 100, 200, 100, door=True, is_open=True)]
-    cache.compute(opened, figs)
+    cache.compute(opened, figs, BRIGHT_NO_GRID)
     assert (
         cache._prepared is prepared2 and prepared2 is not prepared
     )  # Türklick: keine neue Vorbereitung
@@ -491,22 +496,23 @@ def test_union_and_hidden_figure_and_readonly():
     result = cache.compute(
         left,
         [
-            Figure("l", 100, 150, 40, True),
-            Figure("r", 300, 150, 40, True),
-            Figure("h", 350, 50, 40, False),
+            Figure("l", 100, 150, 40, True, None, None),
+            Figure("r", 300, 150, 40, True, None, None),
+            Figure("h", 350, 50, 40, False, None, None),
         ],
+        BRIGHT_NO_GRID,
     )
     assert seen(result.mask, 50, 150) and seen(result.mask, 350, 150)
     assert result.figures["h"].status == HIDDEN
     with pytest.raises(ValueError):
         result.mask[0, 0] = True
-    only_left = cache.compute(left, [Figure("l", 100, 150, 40, True)])
+    only_left = cache.compute(left, [Figure("l", 100, 150, 40, True, None, None)], BRIGHT_NO_GRID)
     assert not seen(only_left.mask, 350, 150)
 
 
 def test_hidden_figure_contributes_nothing():
     cache = VisionCache(400, 300)
-    result = cache.compute([], [Figure("h", 200, 150, 40, False)])
+    result = cache.compute([], [Figure("h", 200, 150, 40, False, None, None)], BRIGHT_NO_GRID)
     assert not result.mask.any()
 
 
@@ -537,15 +543,15 @@ def test_performance_1000_pieces():
     spots = [(1440, 1200), (3360, 1200), (1440, 2800), (3360, 2800)]
     cache = VisionCache(width, height)
     start = time.perf_counter()
-    cache.compute(walls, [])
+    cache.compute(walls, [], BRIGHT_NO_GRID)
     prep_ms = (time.perf_counter() - start) * 1000
-    figures = [Figure(f"f{i}", x, y, 100, True) for i, (x, y) in enumerate(spots)]
+    figures = [Figure(f"f{i}", x, y, 100, True, None, None) for i, (x, y) in enumerate(spots)]
     start = time.perf_counter()
-    cache.compute(walls, figures)
+    cache.compute(walls, figures, BRIGHT_NO_GRID)
     all_ms = (time.perf_counter() - start) * 1000
-    moved = [*figures[:3], Figure("f3", 3300, 2800, 100, True)]
+    moved = [*figures[:3], Figure("f3", 3300, 2800, 100, True, None, None)]
     start = time.perf_counter()
-    cache.compute(walls, moved)
+    cache.compute(walls, moved, BRIGHT_NO_GRID)
     one_ms = (time.perf_counter() - start) * 1000
     print(f"Vorbereitung {prep_ms:.0f} ms, alle {all_ms:.0f} ms, eine {one_ms:.0f} ms")
     assert prep_ms <= 300
@@ -568,7 +574,7 @@ def test_ray_exactly_through_single_wall_end_blocks_behind():
 
 def test_origin_keeps_two_pixels_from_wall():
     cache = VisionCache(400, 300)
-    cache.compute([W("w", 199.0, 0, 199.0, 300)], [])
+    cache.compute([W("w", 199.0, 0, 199.0, 300)], [], BRIGHT_NO_GRID)
     placement = cache.locate(197.5, 150, 30)  # nächster Punkt 198 liegt 1 px vor der Wand
     assert placement.status == SEES
     assert placement.origin[0] <= 197 and abs(placement.origin[0] - 194) < 1e-9
@@ -578,7 +584,7 @@ def test_map_edge_is_no_wall_for_standort():
     """Mitte 0,3 px vor dem Kartenrand ist nicht "auf der Wand" (E-072, N1): Es gilt der
     Teil, den die Mitte erreicht, nicht der größte."""
     cache = VisionCache(400, 300)
-    cache.compute([W("w", 6, 0, 6, 300)], [])
+    cache.compute([W("w", 6, 0, 6, 300)], [], BRIGHT_NO_GRID)
     placement = cache.locate(0.3, 150, 50)
     assert placement.status == SEES
     assert (placement.part[:, 1] * S + S / 2 < 6).all()  # kleiner Teil links der Wand

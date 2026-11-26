@@ -49,6 +49,21 @@ TOKEN_SIZES: dict[float, str] = {
     4.0: "Gigantisch",
 }
 
+# Lichtstufen und Sichtweiten (F5, E-109 bis E-111). Sichtweiten in Feldern, None heißt
+# unbegrenzt. Nur ganze Zahlen, kein bool (Prüfbefund M-c)
+LIGHT_BRIGHT = "hell"
+LIGHT_DIM = "dämmrig"
+LIGHT_DARK = "dunkel"
+LIGHT_LEVELS = (LIGHT_BRIGHT, LIGHT_DIM, LIGHT_DARK)
+SIGHT_RANGES = (0, 6, 12, 18, 24)
+
+
+def valid_sight(value: object) -> bool:
+    """Erlaubte Sichtweite: None oder eine ganze Zahl aus SIGHT_RANGES (kein bool, kein
+    float)."""
+    return value is None or (type(value) is int and value in SIGHT_RANGES)
+
+
 # Feste Palette bis T1 (eigene Bilder)
 TOKEN_COLORS: dict[str, str] = {
     "Rot": "#d03030",
@@ -85,6 +100,10 @@ class Token:
     # F2 (E-062, E-075): Spielerfigur, nur sie erzeugt Sicht. Im Snapshot nur als
     # Kennzeichen "player" an Tokens, die die Spieler ohnehin sehen (F8)
     gives_vision: bool = False
+    # F5 (E-109 bis E-111): Sichtweite in Feldern bei dämmrig und dunkel, None unbegrenzt.
+    # DM-Felder, nie im Snapshot, wirken nur über die Sichtmaske
+    sight_dim: int | None = None
+    sight_dark: int | None = None
 
 
 def normalize_notes(text: str) -> str:
@@ -287,6 +306,9 @@ class Scene:
         # Einmal Format 3, immer Format 3 (E-064): Eine alte Programmfassung würde
         # beim Speichern sonst die Wände verlieren
         self.keeps_format3 = False
+        # Grundhelligkeit (F5, E-109 bis E-111): richtet die Sichtweiten der Spielerfiguren
+        # aus. In jedem Szenenformat gespeichert (H1 der Prüfung), Standard hell
+        self.ambient_light = LIGHT_BRIGHT
         # Rückgängig im Wand-Werkzeug (E-064): ganze Wandstände, nicht gespeichert
         self._wall_undo: list[dict[str, Wall]] = []
         self._wall_redo: list[dict[str, Wall]] = []
@@ -444,23 +466,38 @@ class Scene:
         self.vision = None
         self._refresh_vision()
 
-    def vision_figures(self) -> list[tuple[str, float, float, float, bool]]:
-        """Spielerfiguren für die Sicht: (ID, x, y, Durchmesser, sichtbar). Bewegte
-        Figuren mit ihrer Startposition (E-067)."""
+    def vision_figures(self) -> list[tuple]:
+        """Spielerfiguren für die Sicht: (ID, x, y, Durchmesser, sichtbar, Sichtweite
+        dämmrig, Sichtweite dunkel). Bewegte Figuren mit ihrer Startposition (E-067)."""
         moving = self.moving or {}
         figures = []
         for token in self.tokens.values():
             if not token.gives_vision:
                 continue
             x, y = moving.get(token.id, (token.x, token.y))
-            figures.append((token.id, x, y, self.token_diameter(token), token.visible_to_players))
+            figures.append(
+                (
+                    token.id,
+                    x,
+                    y,
+                    self.token_diameter(token),
+                    token.visible_to_players,
+                    token.sight_dim,
+                    token.sight_dark,
+                )
+            )
         return figures
 
+    def vision_light(self) -> tuple[str, float | None]:
+        """Grundhelligkeit und Feldgröße in Kartenpixeln (None ohne Grid) für die Sicht."""
+        return (self.ambient_light, self.grid.cell_size if self.grid is not None else None)
+
     def _refresh_vision(self) -> None:
-        """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab)."""
+        """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab). Licht
+        und Feldgröße stehen ausdrücklich im Schlüssel (Prüfbefund H-b zu Plan 31)."""
         if self._vision_provider is None:
             return
-        key = (self.walls_version, tuple(self.vision_figures()))
+        key = (self.walls_version, tuple(self.vision_figures()), self.vision_light())
         if key == self._vision_key:
             return
         self._vision_key = key
@@ -497,6 +534,33 @@ class Scene:
         if gives_vision:
             self.keeps_format3 = True
         self._changed()
+
+    def set_token_sight(self, token_id: str, dim: int | None, dark: int | None) -> None:
+        """Sichtweiten einer Figur in Feldern (F5). Kein Ereignis: nur die aktuelle Sicht
+        rechnet neu, Gedächtnis erst beim nächsten Ereignis (E-109, wie E-065)."""
+        if not (valid_sight(dim) and valid_sight(dark)):
+            raise ValueError(f"Unbekannte Sichtweite: {dim!r}, {dark!r}")
+        token = self.tokens[token_id]
+        if (token.sight_dim, token.sight_dark) == (dim, dark):
+            return
+        token.sight_dim, token.sight_dark = dim, dark
+        self._changed()
+
+    def set_ambient_light(self, level: str) -> None:
+        """Grundhelligkeit (F5). Kein Ereignis, wie ``set_token_sight``."""
+        if level not in LIGHT_LEVELS:
+            raise ValueError(f"Unbekannte Lichtstufe: {level!r}")
+        if self.ambient_light == level:
+            return
+        self.ambient_light = level
+        self._changed()
+
+    def figures_unlimited_in(self, level: str) -> list[str]:
+        """Spielerfiguren, die in dieser Lichtstufe unbegrenzt sehen (Hinweis N-e)."""
+        if level == LIGHT_BRIGHT:
+            return []
+        field = "sight_dim" if level == LIGHT_DIM else "sight_dark"
+        return [t.id for t in self.tokens.values() if t.gives_vision and getattr(t, field) is None]
 
     def _changed(self) -> None:
         """Inhalt geändert: Zähler erhöhen und benachrichtigen."""
@@ -617,6 +681,9 @@ class Scene:
             image_path=source.image_path,
             image_sha256=source.image_sha256,
             notes=source.notes,  # Kopie übernimmt die Notiz (Emil, 2026-11-16)
+            # Sichtweiten wie Größe und Farbe (E-110), die Kopie ist keine Spielerfigur
+            sight_dim=source.sight_dim,
+            sight_dark=source.sight_dark,
         )
         self.add_token(copy)
         return copy

@@ -22,7 +22,7 @@ from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.library import TokenLibrary, template_from_token
 from dnd_tool.core.player_snapshot import project
-from dnd_tool.core.scene import TOKEN_COLORS, TOKEN_SIZES, Scene
+from dnd_tool.core.scene import LIGHT_BRIGHT, LIGHT_LEVELS, TOKEN_COLORS, TOKEN_SIZES, Scene
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
 from dnd_tool.storage.library import (
@@ -54,7 +54,7 @@ from dnd_tool.ui_dm.window import (
 from dnd_tool.ui_player.display import PlayerDisplay
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen
-from dnd_tool.vision.party import Figure, PartyVision, VisionCache
+from dnd_tool.vision.party import Figure, Light, PartyVision, VisionCache
 
 
 def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
@@ -65,7 +65,7 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
 
     def compute(target: Scene) -> PartyVision:
         figures = [Figure(*values) for values in target.vision_figures()]
-        return cache.compute(target.walls.values(), figures)
+        return cache.compute(target.walls.values(), figures, Light(*target.vision_light()))
 
     return compute
 
@@ -245,21 +245,37 @@ class App:
             self.open_map(map_path)
         except ValueError as error:
             self.dm_window.show_error("Karte öffnen", str(error))
+            return
+        self.ask_ambient_light_for_new_scene()  # neue Szene bleibt (E-110, M-d)
 
     def offer_start_choices(self) -> None:
         """Programmstart: zuerst die Sicherung einer ungespeicherten Szene, sonst
-        gespeicherte Szenen zur Startkarte (nie zwei Angebote hintereinander)."""
+        gespeicherte Szenen zur Startkarte (nie zwei Angebote hintereinander). Bleibt die
+        neue Szene, fragt das Tool nach der Grundhelligkeit (F5, E-110, Prüfbefunde H-a,
+        M-d zu Plan 31): auch ohne gespeicherte Szenen, nach abgelehnter oder gescheiterter
+        Wiederherstellung, bei Abbrechen, "Neue Szene" und gescheitertem Laden."""
         if self.offer_unsaved_restore():
             return
         names = scenes_for_map(self.scenes_dir, self.base_dir, self.map_path)
-        if not names:
-            return
-        choice = self.dm_window.ask_scene_for_map(names)
-        if choice:  # None (Abbrechen) und NEW_SCENE behalten die neue Szene
-            try:
-                self.load(choice)
-            except ValueError as error:
-                self.dm_window.show_error("Szene laden", str(error))
+        if names:
+            choice = self.dm_window.ask_scene_for_map(names)
+            if choice:  # None (Abbrechen) und NEW_SCENE behalten die neue Szene
+                try:
+                    self.load(choice)
+                    return
+                except ValueError as error:
+                    self.dm_window.show_error("Szene laden", str(error))
+        self.ask_ambient_light_for_new_scene()
+
+    def ask_ambient_light_for_new_scene(self) -> None:
+        """Grundhelligkeit einer neuen Szene abfragen (F5). Abbrechen und Esc heißen hell
+        (N1). Die frische Karte gilt danach nicht als ungespeichert (M2, H-a): Stand als
+        gespeichert markieren und den Autosave-Zähler nachziehen."""
+        level = self.dm_window.ask_ambient_light()
+        self.scene.set_ambient_light(level if level in LIGHT_LEVELS else LIGHT_BRIGHT)
+        self.scene.mark_saved()
+        self._autosaved_revision = self.scene.revision
+        self.dm_window.refresh_actions()
 
     # --- Token-Bilder (T1, E-048) ---
 

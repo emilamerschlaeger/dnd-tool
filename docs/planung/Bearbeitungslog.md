@@ -2543,3 +2543,84 @@ Umgesetzt (Claude, 2026-11-26):
 ## Aktueller Stand (2026-11-26, Nacharbeit 30: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-26): Praxischeck Punkte 1 bis 4 in Ordnung, Nachtrag in Features stimmt (Haken gesetzt), Commit freigegeben
 - Nächster Schritt: Plan F5 (Sichtradius je Spielerfigur)
+
+
+## Aktueller Stand (2026-11-26, Plan Einheit 31 F5: Sichtweiten und Grundhelligkeit, Vorschlag)
+- Entscheidungen Emil im Chat (2026-11-26): Drei Lichtstufen hell, dämmrig, dunkel. Jede Spielerfigur hat zwei Sichtweiten (dämmrig, dunkel) als Attribut, im Hellen unbegrenzt. Auswahl je Sichtweite 0, 6, 12, 18, 24 Felder und unbegrenzt (0: sieht dort nichts). Einstellung per Rechtsklick auf die Figur. Standard und bestehende Szenen: unbegrenzt. Bis F6 hat jede Szene eine Grundhelligkeit (Standard hell), nach der sich die Sichtweiten richten. Mit F6 begrenzt die Sichtweite nur in den beiden dunklen Stufen, beleuchtete Bereiche bleiben darüber hinaus sichtbar
+
+### Plan Einheit 31 (F5)
+Status: Vorschlag Claude, wartet auf Freigabe Emil.
+- Lage [Sicher]: `Scene.vision_figures` liefert (ID, x, y, Durchmesser, sichtbar), `VisionCache` rechnet je Figur Sichtpolygon und Maske, vereinigt alle Figuren. Die Szenendatei listet jedes gespeicherte Feld (TOKEN_SAVED, SCENE_SAVED), neue Felder optional wie `auto_vision` (E-076)
+- Ziel: Spielerfiguren sehen in dämmrig und dunkel nur bis zu ihrer Sichtweite, im Hellen unbegrenzt
+- `core/scene.py`: Token-Felder `sight_dim`, `sight_dark` (None = unbegrenzt, sonst 0, 6, 12, 18, 24 Felder), Szene `ambient_light` (hell, dämmrig, dunkel). Setzer lösen die Sicht neu aus. `vision_figures` gibt je Figur die wirksame Reichweite in Kartenpixeln mit (hell: None)
+- `vision/party.py`: `Figure` mit Reichweite. Maske der Figur geschnitten mit einem Kreis: Mittelpunkt der Figur, Radius Reichweite plus halbe Figur (gemessen vom Rand, Vorschlag). Maskenpunkt zählt, wenn seine Mitte im Kreis liegt. Reichweite im Schlüssel des Zwischenspeichers
+- `storage/scene_file.py`: optional `sight` am Token und `ambient_light` an der Szene, nur wenn vom Standard abweichend. Ältere Stände (Spielstand `phase2-vor-session1`) öffnen solche Szenen weiter (Prüfung im Worktree)
+- `ui_dm/window.py`: Rechtsklick auf eine Spielerfigur: Untermenüs "Sicht dämmrig" und "Sicht dunkel" mit den Werten. Werkzeugleiste: Knopf "Licht: hell" mit Auswahl hell, dämmrig, dunkel
+- Spielerbild: keine neuen Felder, nur die Maske wird kleiner (Whitelist unverändert)
+- Tests: Kreis schneidet richtig (Punkte knapp innen und außen, Reichweite 0 zeigt nur das eigene Feld), Wände wirken weiter innerhalb des Kreises, mehrere Figuren mit verschiedenen Reichweiten, Wechsel der Grundhelligkeit und der Sichtweite rechnen neu (Zwischenspeicher), hell immer unbegrenzt, Gedächtnis nach Regel (siehe Frage), Speichern und Laden mit und ohne neue Felder, Kennwort- und Whitelist-Tests, Menüs. Sabotage-Gegenprobe, Langfassung Dauertest (Sicht geändert), Messung der Sicht
+- Praxischeck: Grundhelligkeit dunkel, Figuren mit 12 und 0 Feldern, Wechsel auf dämmrig und hell, Speichern und Laden
+- Größtes Risiko: Die Sicht reicht im Dunkeln weiter als erlaubt (Leck), zum Beispiel weil die Reichweite im Schlüssel des Zwischenspeichers fehlt oder ein Wechsel der Grundhelligkeit nicht neu rechnet. Gegenmaßnahmen: Tests je Wechsel, Sabotage, Kennwort-Test mit Monster knapp außerhalb der Reichweite
+- Alternative: Reichweite von der Mitte der Figur statt vom Rand messen. Einfacher zu erklären, aber 0 Felder hieße dann gar keine Sicht, auch nicht im eigenen Feld
+
+
+## Aktueller Stand (2026-11-26, Plan 31 F5 freigegeben, Prüfung des Plans)
+- Entscheidungen Emil im Chat (2026-11-26): Plan F5 freigegeben. Sichtweite ab dem Rand der Figur gemessen (0 Felder: nur das eigene Feld). Änderung von Grundhelligkeit oder Sichtweite rechnet nur die aktuelle Sicht neu, Gedächtnis erst beim nächsten Ereignis (wie E-065). Grundhelligkeit: Abfrage beim Öffnen einer neuen Karte ohne gespeicherte Szene (Vorauswahl hell), danach jederzeit über einen Knopf in der Werkzeugleiste änderbar. Prüfung des Plans in frischer Sitzung vor dem Bau (E-109)
+- Ergänzung Plan 31: `ui_dm`/`app.py`: Abfrage der Grundhelligkeit beim Öffnen einer neuen Karte (Start und "Karte öffnen …", nicht beim Laden einer Szene), Abbrechen heißt hell. Test dazu
+- Wartet auf Emil: Befunde der Prüfung des Plans 31
+
+
+## Aktueller Stand (2026-11-26, Prüfung Plan 31 und Plan 31 überarbeitet, zweite Prüfung)
+Erste Prüfung des Plans 31: H1 (Grundhelligkeit geht in Format-2-Szenen verloren, Leck nach Neuladen), H2 (fehlerhafte Werte fallen still auf unbegrenzt), M1 (Kreis gegen Felder: Ecken des eigenen Felds fehlen, diagonal 12 Felder nur etwa 8,5), M2 (Abfrage beim Start an falscher Stelle, frische Karte würde ungespeichert), M3 (Zwischenspeicher, Leistung, Vorbereitung F6), M4 (Figur mit Standard "unbegrenzt" still gefährlich), M5 (ältere Stände), N1 bis N5, fehlende Tests und Sabotagen. Bestätigt: Bereich um die Mitte, nicht um den Ursprung. Ziehende Figuren mit Startposition. Neuberechnung über den Schlüssel in `_refresh_vision`. Gedächtnisregel. E-081 und F8 ohne Änderung.
+Eigene Fehler im Plan: Format der Grundhelligkeit offen gelassen (H1), keine Prüfung beim Laden (H2), "0 Felder: nur das eigene Feld" mit einem Kreis zugesagt (M1).
+
+Entscheidungen Emil im Chat (2026-11-26), alle ja (E-110):
+1. Sichtbereich als Quadrat nach D&D-Rasterregel: Fußabdruck der Figur um R Felder in jede Richtung erweitert, jede Diagonale zählt 1 Feld
+2. Abfrage der Grundhelligkeit auch bei "Neue Szene", wenn es zur Karte schon gespeicherte Szenen gibt
+3. Kein Format 4: Ältere Stände öffnen neue Szenen weiter, verlieren beim Speichern Sichtweiten und Grundhelligkeit (wie auto_vision, E-076). Hinweis hier: Den Spielstand `phase2-vor-session1` nicht für Szenen mit Licht oder Sichtweiten zum Speichern verwenden
+4. Übrige Befunde wie bewertet übernehmen
+5. Zweite Prüfung des überarbeiteten Plans vor dem Bau
+
+### Plan Einheit 31 (F5), überarbeitet (ersetzt die Abschnitte zu Modulen, Tests und Risiko im Vorschlag vom 2026-11-26)
+- `core/scene.py`: Token-Felder `sight_dim`, `sight_dark` (None = unbegrenzt, sonst 0, 6, 12, 18, 24 Felder), Szene `ambient_light` (hell, dämmrig, dunkel), Setzer über `_changed` ohne Ereignis (nur aktuelle Sicht, Gedächtnis beim nächsten Ereignis). `vision_figures` liefert je Figur Startposition, Durchmesser, Sichtbarkeit und beide Sichtweiten in Feldern, die Szene gibt Grundhelligkeit und Feldgröße getrennt an die Sicht. Duplizieren übernimmt die Sichtweiten (Kopie ist keine Spielerfigur)
+- `vision/party.py`: `Figure` mit beiden Sichtweiten, ohne Standardwerte (M4). `compute` bekommt Grundhelligkeit und Feldgröße. Zwischenspeicher hält die unbeschnittene Maske je Figur wie heute, der Bereich wird danach angewendet (Lichtwechsel rechnet kein Sichtpolygon neu). Bereich: Quadrat, Fußabdruck der Figur (Quadrat in Figurengröße um die Mitte, nicht um den Ursprung) um R Felder erweitert. Maskenpunkt zählt, wenn seine Mitte im Quadrat liegt (halboffen wie die Token-Regel). Nur im umschließenden Rechteck gerechnet. Wirksame Sichtweite je Grundhelligkeit: hell unbegrenzt, dämmrig `sight_dim`, dunkel `sight_dark`. F6 ersetzt später die Grundhelligkeit durch eine Lichtkarte: sichtbar = Sichtfeld ∩ (hell ∪ (dämmrig ∩ Bereich_dämmrig) ∪ (dunkel ∩ Bereich_dunkel))
+- `storage/scene_file.py`: `ambient_light` in jedem Format geschrieben und gelesen (H1), nur "hell", "dämmrig", "dunkel", sonst Abbruch. `sight` am Token immer mit beiden Schlüsseln `dim` und `dark` (Zahl aus 0, 6, 12, 18, 24 oder null), unbekannte Schlüssel und falsche Werte brechen das Laden ab (H2). Geschrieben nur bei Abweichung vom Standard
+- `app.py`, `ui_dm/window.py`: Abfrage der Grundhelligkeit erst, wenn die neue Szene bleibt (am Ende von `offer_start_choices` nach Wiederherstellen oder Szenenwahl, und in `open_map_interactive` nach der Wahl), auch bei "Neue Szene" mit vorhandenen Szenen, nie beim Laden. Vorauswahl hell, Abbrechen und Esc heißen hell (N1). Wert vor `_attach` setzen, die frische Karte gilt nicht als ungespeichert (M2). Knopf "Licht: …" in der Werkzeugleiste, an die geladene Szene gebunden (N2). Untermenüs "Sicht dämmrig", "Sicht dunkel" nur bei Spielerfiguren (N3)
+- Akzeptanz: Bei 0 Feldern sieht eine Figur nur ihren eigenen Fußabdruck (bei winzigen Figuren ein halbes Feld, N4). Wände wirken innerhalb des Bereichs. Im Hellen unbegrenzt. Wirkung nur bei eingeschalteter automatischer Sicht (N5)
+- Tests: Referenzvergleich mit zufälligen Sichtweiten (sichtbar genau dann, wenn Referenz sichtbar und Punktmitte im Quadrat), Ursprung neben der Mitte (Sabotage Bereich um den Ursprung), Ziehen mit Startposition (Sabotage token.x), 0 Felder genau der Fußabdruck, große und winzige Figuren, Diagonale gleich lang wie gerade, Wechsel von Grundhelligkeit, Sichtweite und Grid rechnet neu (ohne neues Sichtpolygon), Gedächtnis bei Licht- und Sichtweitenänderung nicht, beim nächsten Ablegen schon, Laden (fehlerhafte Werte, fehlende Felder, Format-2-Szene mit dunkel), Worktree beider Tags (`phase2-vor-session1`, `phase2-abgenommen`) öffnen neue Szenen, Oberfläche (Abfrage nach Wiederherstellen und Szenenwahl, bei "Karte öffnen" mit und ohne neue Szene, nie beim Laden, Esc, Szene danach nicht ungespeichert, Knopf folgt der geladenen Szene), Kennwort-Test mit Monster knapp außerhalb des Bereichs. Sabotagen: Reichweite im Schlüssel fehlt, Setzer ohne Benachrichtigung, Standardwert an Figure, Laden fällt auf hell zurück, Kreis statt Quadrat
+- Messung: Lichtwechsel mit 4 Figuren und 1000 Stücken, Ablegen bis Bild (Abnahme 200 ms), Langfassung Dauertest
+- Größtes Risiko: Leck im Dunkeln über einen nicht bedachten Weg (Laden, Zwischenspeicher, Abfrage). Gegenmaßnahmen wie oben, zweite Prüfung des Plans
+- Alternative: Kreis (verworfen, E-110)
+
+
+## Aktueller Stand (2026-11-26, zweite Prüfung Plan 31 und Freigabe)
+Zweite Prüfung des Plans 31: H-a (Abfrage beim Start wird im häufigsten Fall nicht erreicht, eigener Fehler), H-b (Grundhelligkeit und Feldgröße ausdrücklich im Schlüssel von `_refresh_vision`), M-a bis M-f, N-a bis N-g.
+- Entscheidungen Emil im Chat (2026-11-26), alle ja (E-111): H-a, H-b, M-b bis M-e, N-a, N-c, N-d, N-f, N-g wie bewertet. Ohne Grid zählt ein Feld so viel wie der Durchmesser der Figur (M-a). Figur neben dem Raster nach neuer Kalibrierung: Bereich folgt der Figur, hinnehmen (M-f). Hinweis in der Statuszeile beim Umschalten auf dämmrig oder dunkel, wenn eine Spielerfigur dort unbegrenzt sieht (N-e). Bau ohne dritte Prüfung, Prüfung nach dem Bau Pflicht
+- Zusatz beim Bau (Claude): Licht an `VisionCache.compute` als Pflichtangabe ohne Standard, aus demselben Grund wie M4. Bestehende Aufrufe in Tests werden angepasst
+
+
+## Übergabe an neue Sitzung (2026-11-26, mitten im Bau von Einheit 31 F5)
+Anlass: Abbruch wegen Kontextgrenze, Wunsch Emil: nichts darf verloren gehen.
+
+Stand Git: letzter Commit `f965727` (Nacharbeiten 30). Nicht committet, alles auf der Platte und geprüft: Bearbeitungslog, Entscheidungslog (E-109 bis E-111), `src/dnd_tool/app.py`, `core/scene.py`, `storage/scene_file.py`, `ui_dm/window.py`, `vision/party.py`, `tests/conftest.py`, `tests/test_player_sight.py`, `tests/test_unit28c.py`, `tests/test_vision.py`, neu `tests/test_unit31.py`. Ganze Suite 1683 grün, 1 übersprungen, Exit-Code 0, ruff sauber (2026-11-26, 21:45).
+
+Gebaut in Einheit 31 (Plan nach zwei Prüfungen, E-109 bis E-111):
+- `core/scene.py`: `LIGHT_BRIGHT/DIM/DARK`, `LIGHT_LEVELS`, `SIGHT_RANGES` (0, 6, 12, 18, 24), `valid_sight` (kein bool, kein float). Token `sight_dim`, `sight_dark` (None unbegrenzt). Szene `ambient_light` (Standard hell). `set_token_sight`, `set_ambient_light` mit Prüfung, ohne Ereignis. `figures_unlimited_in`. `vision_figures` mit beiden Sichtweiten, `vision_light` (Grundhelligkeit, Feldgröße). Schlüssel in `_refresh_vision` mit `vision_light` (H-b). Duplizieren übernimmt Sichtweiten
+- `vision/party.py`: `Figure` mit `sight_dim`, `sight_dark` ohne Standard (M4). `Light(ambient, cell)` mit `reach`. `compute(walls, figures, light)` Licht Pflicht. Zwischenspeicher mit unbeschnittener Maske, Bereich danach (`sight_area`: Quadrat Fußabdruck plus R Felder um die Mitte, Formel wie `token_seen`, geklemmt, ohne Grid Feld = Durchmesser). `BRIGHT_NO_GRID` für Tests
+- `storage/scene_file.py`: `ambient_light` in jedem Format (nur wenn nicht hell), `sight` mit genau `dim` und `dark`, strenge Prüfung (`_sight_from`), Feldlisten ergänzt
+- `app.py`: `vision_provider` übergibt `Light`. Abfrage `ask_ambient_light_for_new_scene` in `offer_start_choices` (alle Zweige, die die neue Szene behalten) und `open_map_interactive` (nach erfolgreichem `open_map`), Stand danach gespeichert, Autosave-Zähler nachgezogen
+- `ui_dm/window.py`: Knopf "Licht: …" hinter "Automatische Sicht", folgt der Szene in `refresh_actions`. `set_ambient_light` mit Hinweis N-e. `ask_ambient_light` (Abbrechen: hell). Untermenüs "Sicht dämmrig", "Sicht dunkel" nur bei Spielerfiguren
+- Tests: `conftest.py` automatische Antwort `ambient_light_answer`. Bestehende Aufrufe von `Figure(` und `.compute(` in test_vision, test_player_sight, test_unit28c bewusst um "unbegrenzt" und `BRIGHT_NO_GRID` ergänzt (M4). Neu `tests/test_unit31.py` (81): Quadrat je Größe und Feldgröße 50 und 70, 0 Felder genau eigenes Feld, winzige Figur drei Viertel, Referenzvergleich zufällig, Mitte statt Ursprung, vier Kartenränder, zwei Figuren am selben Ort, Lichtwechsel ohne neue Polygone, ohne Grid, Setter-Prüfung, Neuberechnung bei Licht, Sichtweite, Grid, Gedächtnis erst beim Ablegen, Ziehen, Duplizieren, Kennwort-Test mit Positivkontrolle, Format-2-Szene dunkel, Rundweg, 7 kaputte Sichtweiten, kaputte Lichtstufe, Abfrage in allen Start- und Öffnen-Zweigen, Knopf folgt geladener Szene mit Hinweis, Menüs
+- Eigene Fehler beim Bau: sechs falsche Testannahmen (Sichtweiten 1 und 2 im Setter, Signatur `scene_to_dict`, Grenze der Punktmitten, Ausschnitt Nachbarfeld, Mitte auf der Wand ohne Ursprung, Index der Diagonalecke, Positivkontrolle außerhalb). Alle korrigiert, im Code kein Fehler gefunden
+
+Noch offen in Einheit 31, in dieser Reihenfolge:
+1. Testliste des Plans abgleichen. Bekannte Lücken: Test für `ask_ambient_light` selbst (Abbrechen ergibt hell, mit gepatchtem `QInputDialog.getItem`), Test "Figur neben dem Raster" (M-f, Bereich folgt der Figur)
+2. Sabotage-Gegenprobe (Skript im Scratchpad neu schreiben): Grundhelligkeit fehlt im Schlüssel, Feldgröße fehlt im Schlüssel, Setzer ohne Benachrichtigung, Standardwert an Figure, Laden fällt auf hell zurück, Kreis statt Quadrat, Bereich um den Ursprung, `token.x` statt Startposition, ohne Klemmen, beschnittene Maske im Zwischenspeicher, Abfrage fehlt in einem Zweig, `mark_saved` fehlt
+3. Worktree-Prüfung: Tags `phase2-vor-session1` und `phase2-abgenommen` öffnen eine neue Szene mit `ambient_light` und `sight`
+4. Messung: Lichtwechsel mit 4 Figuren und 1000 Stücken, Abnahmetest abwechselnd gegen `f965727`, Langfassung Dauertest (Sicht geändert, Pflicht laut Regel 29c)
+5. Bearbeitungslog Bauabschnitt, Features-Nachtrag F5 mit offenem Haken (Wortlaut im Chat), Praxischeck im Chat (Sicht ausdrücklich einschalten N5, Hinweis Spielstand N-b), git status, Commit nach Freigabe, Prüfung nach dem Bau (Pflicht, E-111)
+
+Hinweis für Emil (N-b, E-110): Szenen mit Licht oder Sichtweiten nie mit dem Spielstand `phase2-vor-session1` speichern, er verliert beides beim Speichern still.
+
+
+## Aktueller Stand (2026-11-26, Einheit 31: Zwischenstand-Commit)
+- Freigabe Emil im Chat (2026-11-26): Zwischenstand von Einheit 31 als eigener Commit, bewusste Ausnahme von "ein fertiger Schritt je Commit", damit nach dem Abbruch nichts verloren geht. Offene Schritte unverändert wie in der Übergabe oben

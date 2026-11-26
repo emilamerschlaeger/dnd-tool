@@ -21,7 +21,7 @@ from dnd_tool.ui_player.renderer import (  # noqa: E402
     pad_edge,
     seen_region,
 )
-from dnd_tool.vision.party import Figure, VisionCache  # noqa: E402
+from dnd_tool.vision.party import BRIGHT_NO_GRID, Figure, VisionCache  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -218,7 +218,7 @@ def slit_view(gap: float) -> tuple[np.ndarray, np.ndarray]:
         Wall("b", 130 + h, 130 - h, 260, 0, "wall", False),
     ]
     cache = VisionCache(400, 400)
-    vision = cache.compute(walls, [Figure("f", 60, 60, 40, True)])
+    vision = cache.compute(walls, [Figure("f", 60, 60, 40, True, None, None)], BRIGHT_NO_GRID)
     mask = vision.mask.astype(np.uint8) * 2
     yy, xx = np.mgrid[0 : mask.shape[0], 0 : mask.shape[1]]
     return mask, (xx * S + 2) + (yy * S + 2) > 270

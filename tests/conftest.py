@@ -67,6 +67,22 @@ def format3_answer(monkeypatch):
     return answers
 
 
+@pytest.fixture(autouse=True)
+def ambient_light_answer(monkeypatch):
+    """Abfrage der Grundhelligkeit bei neuer Karte (F5, E-110) ohne Dialog. Standard
+    "hell", Tests setzen ``answers["level"]`` und lesen ``answers["asked"]``."""
+    from dnd_tool.ui_dm.window import DmWindow
+
+    answers = {"level": "hell", "asked": 0}
+
+    def ask(self):
+        answers["asked"] += 1
+        return answers["level"]
+
+    monkeypatch.setattr(DmWindow, "ask_ambient_light", ask)
+    return answers
+
+
 # Prüfschalter Winkelfilter (27e, E-096): in diesen Testdateien vergleicht jeder Aufruf
 # von visibility_polygon das Ergebnis mit der Prüfung gegen alle Strecken. Zeit- und
 # Abnahmetests sind ausgenommen, der doppelte Aufruf würde die Messung verfälschen.

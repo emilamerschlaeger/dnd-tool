@@ -34,12 +34,15 @@ import numpy as np
 
 from dnd_tool.core.grid import Grid
 from dnd_tool.core.scene import (
+    LIGHT_BRIGHT,
+    LIGHT_LEVELS,
     MASK_SCALE,
     NOTES_MAX,
     TOKEN_SIZES,
     Scene,
     Token,
     normalize_notes,
+    valid_sight,
 )
 from dnd_tool.core.walls import DOOR, Wall, check_wall
 
@@ -61,6 +64,8 @@ TOKEN_SAVED = {
     "image_sha256",
     "notes",
     "gives_vision",  # nur wenn gesetzt, macht die Szene zu Format 3
+    "sight_dim",  # F5: als "sight" mit beiden Schlüsseln, nur wenn nicht unbegrenzt
+    "sight_dark",
 }
 TOKEN_NOT_SAVED = {"diameter"}  # Überbleibsel ohne Grid, Tokens gibt es nur mit Grid
 SCENE_SAVED = {
@@ -75,6 +80,7 @@ SCENE_SAVED = {
     "_next_wall_number",  # Format 3
     "keeps_format3",  # als Formatversion 3 gespeichert
     "auto_vision",  # Format 3, optional (25b, E-076): nur wenn an
+    "ambient_light",  # F5: in jedem Format, nur wenn nicht hell (H1 zu Plan 31)
 }
 SCENE_NOT_SAVED = {
     "_listeners",
@@ -206,6 +212,11 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         ],
         "next_token_number": scene.next_token_number,
     }
+    if scene.ambient_light != LIGHT_BRIGHT:
+        # In jedem Format, nicht nur in Format 3: Sonst ginge "dunkel" in einer Szene ohne
+        # Wände beim Neuladen verloren (Leck, Prüfbefund H1 zu Plan 31). Ältere Stände
+        # ignorieren das Feld (E-110)
+        data["ambient_light"] = scene.ambient_light
     if scene.keeps_format3:
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number
@@ -274,6 +285,9 @@ def _token_to_dict(t: Token, base_dir: Path) -> dict[str, Any]:
         data["notes"] = t.notes
     if t.gives_vision:  # Spielerfigur (E-062), nur in Format 3 (keeps_format3)
         data["gives_vision"] = True
+    if t.sight_dim is not None or t.sight_dark is not None:
+        # F5: immer beide Schlüssel, null heißt unbegrenzt (Prüfbefund H2 zu Plan 31)
+        data["sight"] = {"dim": t.sight_dim, "dark": t.sight_dark}
     if t.image_path is not None:  # optionales Feld, Format bleibt 2 (Regel M2)
         data["image"] = {
             "path": map_reference(Path(t.image_path), base_dir),
@@ -405,6 +419,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         gives_vision = token_data.get("gives_vision", False)
         if not isinstance(gives_vision, bool):
             raise ValueError(f"Falscher Typ: {where}gives_vision")
+        sight_dim, sight_dark = _sight_from(token_data, where)
         scene.add_token(
             Token(
                 id=token_id,
@@ -415,6 +430,8 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
                 size_cells=size,
                 notes=notes,
                 gives_vision=gives_vision,
+                sight_dim=sight_dim,
+                sight_dark=sight_dark,
             )
         )
         if gives_vision:
@@ -443,6 +460,13 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         # ist nach dem Laden ohnehin gesperrt (E-042).
         scene.auto_vision = auto_vision
 
+    # Grundhelligkeit in jedem Format (H1 zu Plan 31), streng geprüft (H2). Direkt gesetzt,
+    # kein Ereignis, der geladene Stand gilt ohnehin als gespeichert
+    ambient = data.get("ambient_light", LIGHT_BRIGHT)
+    if ambient not in LIGHT_LEVELS:
+        raise ValueError(f"Unbekannte Lichtstufe: {ambient!r}")
+    scene.ambient_light = ambient
+
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
     scene.mark_saved()
@@ -452,6 +476,21 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         map_file_size=file_size,
         warnings=warnings,
     )
+
+
+def _sight_from(token_data: dict, where: str) -> tuple[int | None, int | None]:
+    """Sichtweiten eines Tokens (F5). Fehlt "sight": unbegrenzt. Sonst ein Objekt mit genau
+    den Schlüsseln "dim" und "dark", Werte ganze Zahlen aus SIGHT_RANGES oder null. Alles
+    andere bricht das Laden ab, nie still unbegrenzt (Prüfbefunde H2, M-c zu Plan 31)."""
+    if "sight" not in token_data:
+        return None, None
+    sight = token_data["sight"]
+    if not isinstance(sight, dict) or set(sight) != {"dim", "dark"}:
+        raise ValueError(f"Falscher Aufbau: {where}sight braucht genau dim und dark")
+    dim, dark = sight["dim"], sight["dark"]
+    if not (valid_sight(dim) and valid_sight(dark)):
+        raise ValueError(f"Unbekannte Sichtweite: {where}sight {dim!r}, {dark!r}")
+    return dim, dark
 
 
 def _load_token_image(

@@ -11,11 +11,13 @@ schreibgeschützt. Status und Ursprung sind DM-Daten und kommen nie in den Snaps
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
 
+from dnd_tool.core.scene import LIGHT_BRIGHT, LIGHT_DIM, LIGHT_LEVELS, MASK_SCALE
 from dnd_tool.core.walls import Wall
 from dnd_tool.vision.footprint import SEES, Placement, locate
 from dnd_tool.vision.polygon import visibility_polygon
@@ -32,6 +34,36 @@ class Figure:
     y: float
     diameter: float  # Kartenpixel
     visible: bool
+    # Sichtweiten in Feldern bei dämmrig und dunkel, None unbegrenzt (F5, E-109 bis
+    # E-111). Ohne Standardwert: Wer sie nicht durchreicht, bekommt einen Fehler statt
+    # still voller Sicht (Prüfbefund M4 zu Plan 31)
+    sight_dim: int | None
+    sight_dark: int | None
+
+
+@dataclass(frozen=True)
+class Light:
+    """Licht für die Sicht (F5): Grundhelligkeit der Szene und Feldgröße in Kartenpixeln
+    (None ohne Grid: ein Feld zählt dann so viel wie der Durchmesser der Figur, E-111).
+    F6 ersetzt die Grundhelligkeit später durch eine Lichtkarte je Maskenpunkt:
+    sichtbar = Vereinigung über Figuren f von Sichtfeld_f geschnitten mit
+    (hell oder dämmrig mit Bereich_dämmrig,f oder dunkel mit Bereich_dunkel,f)."""
+
+    ambient: str
+    cell: float | None
+
+    def __post_init__(self) -> None:
+        if self.ambient not in LIGHT_LEVELS:
+            raise ValueError(f"Unbekannte Lichtstufe: {self.ambient!r}")
+
+    def reach(self, figure: Figure) -> int | None:
+        """Wirksame Sichtweite in Feldern, None unbegrenzt."""
+        if self.ambient == LIGHT_BRIGHT:
+            return None
+        return figure.sight_dim if self.ambient == LIGHT_DIM else figure.sight_dark
+
+
+BRIGHT_NO_GRID = Light(LIGHT_BRIGHT, None)  # für Tests ohne Licht
 
 
 @dataclass(frozen=True)
@@ -97,7 +129,12 @@ class VisionCache:
         a, b = self.blocking_segments()
         return locate(x, y, diameter, visible, a, b, self._near, self.width, self.height)
 
-    def compute(self, walls: Iterable[Wall], figures: Iterable[Figure]) -> PartyVision:
+    def compute(
+        self, walls: Iterable[Wall], figures: Iterable[Figure], light: Light
+    ) -> PartyVision:
+        """Sicht aller Figuren. Licht ohne Standardwert (wie M4). Im Zwischenspeicher
+        liegt die unbeschnittene Maske je Figur, der Bereich der Sichtweite wird danach
+        angewendet: Ein Lichtwechsel rechnet kein Sichtpolygon neu (Prüfbefund M3)."""
         self._update_walls(list(walls))
         prepared = self._prepared
         union = np.zeros(mask_shape(self.width, self.height), dtype=bool)
@@ -112,7 +149,12 @@ class VisionCache:
             keep[key] = cached
             vision, mask, _ = cached
             result[figure.id] = vision
-            union |= mask
+            reach = light.reach(figure)
+            if reach is None:
+                union |= mask
+            else:
+                r0, r1, c0, c1 = sight_area(figure, reach, light.cell, mask.shape)
+                union[r0:r1, c0:c1] |= mask[r0:r1, c0:c1]
         self._figures = keep
         return PartyVision(mask=_frozen(union), figures=result)
 
@@ -124,3 +166,28 @@ class VisionCache:
         polygon = visibility_polygon(placement.origin, prepared, self._blocking)
         mask = polygon_mask(polygon, self.width, self.height) & ~self._near
         return FigureVision(SEES, placement.origin), _frozen(mask), placement
+
+
+def sight_area(
+    figure: Figure, reach: int, cell: float | None, shape: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """Bereich der Sichtweite als Maskenzeilen und -spalten (r0, r1, c0, c1), halboffen:
+    Quadrat nach D&D-Rasterregel (E-110), Fußabdruck der Figur (Quadrat in Figurengröße um
+    die Mitte, nicht um den Ursprung) um ``reach`` Felder in jede Richtung erweitert. Ein
+    Maskenpunkt zählt, wenn seine Mitte im Quadrat liegt, mit derselben Formel wie die
+    Token-Regel (``Scene.token_seen``, N-f). Ohne Punkt im Quadrat der Punkt unter der
+    Mitte. Indizes auf die Maske geklemmt (M-b)."""
+    rows, cols = shape
+    s = MASK_SCALE
+    field = cell if cell is not None else figure.diameter  # ohne Grid (E-111)
+    half = figure.diameter / 2 + reach * field
+    c0 = max(0, math.ceil((figure.x - half) / s - 0.5))
+    c1 = min(cols, math.ceil((figure.x + half) / s - 0.5))
+    r0 = max(0, math.ceil((figure.y - half) / s - 0.5))
+    r1 = min(rows, math.ceil((figure.y + half) / s - 0.5))
+    if c0 < c1 and r0 < r1:
+        return r0, r1, c0, c1
+    mx, my = math.floor(figure.x / s), math.floor(figure.y / s)
+    if 0 <= mx < cols and 0 <= my < rows:
+        return my, my + 1, mx, mx + 1
+    return 0, 0, 0, 0
