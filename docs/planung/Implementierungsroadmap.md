@@ -58,7 +58,7 @@ Features: W1, W2, W3, F2, F3, F4
 ## Phase 3: Komfort
 Features: F5, F6, W4, T4
 - Abnahme: Lichtquellen verändern die Sicht nachvollziehbar, Token-Bibliothek wird in Session genutzt
-- [ ] Phase 3 gestartet, freigegeben von Emil
+- [x] Phase 3 gestartet, freigegeben von Emil (Emil im Chat, 2026-11-26)
 - [ ] Phase 3 abgenommen (Emil)
 
 ## Später
@@ -130,3 +130,5 @@ Anlass: Plan Abnahme Phase 2, Entscheidung Emil im Chat (E-099). Ergänzt Phase 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-25)
 
 Umgesetzt (Claude, 2026-11-25): Phase 2 nach Teil A abgenommen (E-099, E-100). Teil B am Beamer als Ergänzung von M2. Folgearbeiten: 28c Punktartefakte (E-101), Türen von Ecke zu Ecke (E-102).
+
+Umgesetzt (Claude, 2026-11-26): Phase 3 gestartet (Phasenregel 1, Phase 2 abgenommen, E-100). Merkposten 28b, E-094 und E-090 bis nach dem Beamer-Test (E-107, E-108).

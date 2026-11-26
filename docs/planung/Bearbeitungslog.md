@@ -2467,3 +2467,35 @@ Umgesetzt (Claude, 2026-11-26):
 ## Aktueller Stand (2026-11-26, Nacharbeit 29b: Freigabe und Commit)
 - Freigabe Emil im Chat (2026-11-26): Commit freigegeben
 - Offen: Merkposten E-102 (Türen von Ecke zu Ecke), 28b (radiale Überblendung, mit Zusammenführen von `_mix_tile` und `_mix_blocks`, P-M4), E-090, E-094, Überblendungsbild zuschneiden, Kachelauswahl um 1 Block, P-N4. Teil B der Abnahme am Beamer in M2. Phase 3 nur nach Haken Emil
+
+
+## Aktueller Stand (2026-11-26, Merkposten: Reihenfolge)
+- Entscheidungen Emil im Chat (2026-11-26): Merkposten abarbeiten, danach Start Phase 3. Reihenfolge: E-090 (erst mit Vergleichsbild), dann Start Phase 3. 28b und E-094 bleiben bis nach dem Beamer-Test (wie E-089). Leistungs-Merkposten gestrichen (Überblendungsbild zuschneiden, Kachelauswahl um 1 Block, P-N4). E-102 (Türen von Ecke zu Ecke) gestrichen, "wird nicht benötigt, Denkfehler von mir" (E-107)
+
+
+## Aktueller Stand (2026-11-26, E-090 zurückgestellt, Phase 3 gestartet)
+- Probe E-090 (Skript und Vergleichsbilder im Scratchpad, Szene "Abnahme Phase 2" nur gelesen, Figur bei (2354, 1050)): sichtbare Fläche A heute (1 Block verkleinern) 96,0 Prozent der gesehenen Treppe, B 2 px (Linie durch die Blockmitten, ohne Verkleinern) 98,6 Prozent, C Verkleinern mit 4 statt 8 Nachbarn 97,2 Prozent. Alle drei ohne Pixel außerhalb der Treppe. Unterschied nur in einem schmalen Streifen an den Wänden, am Laptop kaum sichtbar. B großer Umbau (Karte und Token-Zuschnitt), C klein
+- Entscheidungen Emil im Chat (2026-11-26): E-090 bis nach dem Beamer-Test zurückgestellt (E-108). Phase 3 gestartet (Haken in der Roadmap)
+- Nächster Schritt: Reihenfolge der Phase 3 (F5, F6, W4, T4) und Plan der ersten Einheit
+
+
+## Aktueller Stand (2026-11-26, Phase 3: Reihenfolge, Plan Einheit 30 T4, Vorschlag)
+- Entscheidungen Emil im Chat (2026-11-26): Reihenfolge Phase 3: T4, F5, F6. W4 zurückgestellt, bis `.dd2vtt`-Dateien vorliegen (in `assets` keine vorhanden). T4: Vorlage mit Name, Größe, Farbe, Bild und Voreinstellung sichtbar oder versteckt, ohne Notiz und ohne "Spielerfigur (Sicht)". Eine gemeinsame Bibliothek für alle Szenen im Ordner `bibliothek/` neben `szenen/`, nicht in Git. Bedienung über Rechtsklick und einen kleinen Dialog zum Verwalten. Zwei doppeldeutige Antworten einzeln nachgefragt
+
+### Plan Einheit 30 (T4): Token-Bibliothek
+Status: Vorschlag Claude, wartet auf Freigabe Emil.
+- Lage [Sicher]: Tokens haben keinen Namen, nur eine ID. Bilder werden als Verweis (Pfad relativ zum Projektordner, sha256) gespeichert, die Bilddaten liegen in `scene.images`. Die Sicherung (S1) nimmt den ganzen Projektordner mit, also auch `bibliothek/`
+- Ziel: DM speichert ein Token als Vorlage und setzt Vorlagen in jeder Szene wieder ein
+- `core/library.py` (neu, ohne Qt): `TokenTemplate` (Name, Größe in Feldern, Farbe, sichtbar, Bildverweis). `Scene.create_from_template(x, y, vorlage, bilddaten)`: wie "Token hier anlegen" (Snap, neue ID), dazu Größe, Farbe, Sichtbarkeit und Bild. Keine Notiz, keine Spielerfigur
+- `storage/library.py` (neu, ohne Qt): `bibliothek/vorlagen.json` lesen und schreiben, sicheres Schreiben wie bei Szenen (`atomic_write_text`). Bild als Verweis wie in Szenen. Eine Datei, die sich nicht lesen lässt, wird nie überschrieben: Warnung, Bibliothek bleibt für die Sitzung gesperrt
+- `ui_dm`: Rechtsklick auf ein Token "In Bibliothek speichern …" (Name abfragen, gleicher Name fragt vor dem Ersetzen). Rechtsklick auf die Karte "Aus Bibliothek" mit den Vorlagen nach Namen, leer ausgegraut, nur mit Grid wie "Token hier anlegen". "Bibliothek verwalten …" mit Umbenennen und Löschen (Löschen fragt nach). `app.py` verbindet Pfad und Menüs
+- Whitelist: Name der Vorlage und Bildpfad nie im Spielerbild, eingesetztes Token wie jedes andere (versteckt oder sichtbar laut Vorlage)
+- Tests: Speichern und Laden, Reihenfolge, gleicher Name, Umbenennen, Löschen, beschädigte Datei (nicht überschrieben, Warnung), fehlendes Bild (Farbkreis, Warnung, Verweis bleibt), Einsetzen mit Größe, Farbe, Bild, Sichtbarkeit und Snap, ohne Notiz, Spielerfigur aus, Kennwort-Test (Vorlagenname nie im Snapshot), Menüs (ausgegraut ohne Grid und ohne Vorlagen), Neustart der App behält die Bibliothek, Modulregeln (`core`, `storage` ohne Qt). Sabotage-Gegenprobe
+- Praxischeck: Vorlage speichern, in anderer Szene einsetzen, umbenennen, löschen, Neustart
+- Größtes Risiko: Die Bibliothek geht durch einen Schreib- oder Lesefehler verloren (zum Beispiel leere Bibliothek nach Lesefehler überschreibt die Datei). Gegenmaßnahmen: sicheres Schreiben, nie nach einem Lesefehler schreiben, Test dazu, Sicherung S1
+- Alternative: keine eigene Bibliothek, sondern Tokens per Kopieren zwischen Szenen übertragen. Weniger Aufwand, aber ohne Namen und nur mit offener Quellszene
+- Feature-Nachtrag zu T4 mit offenem Haken (Akzeptanz)
+
+
+## Aktueller Stand (2026-11-26, Plan Einheit 30 freigegeben)
+- Freigabe Emil im Chat (2026-11-26): Plan T4 freigegeben, ohne Prüfung des Plans, Prüfung nach dem Bau. Planungsdateien als eigener Commit
