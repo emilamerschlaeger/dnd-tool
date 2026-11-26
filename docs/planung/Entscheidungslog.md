@@ -113,6 +113,8 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-102 | 2026-11-25 | Türen setzen mit Wahl: Tür beginnt frei irgendwo auf der Wand (wie heute) oder verläuft von Wandecke zu Wandecke und rastet dort ein | Abnahme Teil A, Wunsch Emil im Chat (W3). Nicht gebaut | Optimierung (Merkposten), Klärung offen |
 | E-103 | 2026-11-25 | 28c nach Prüfung: Bei flachen, schmalen Sichtkeilen bleiben kleine Flecken aus vollen 2 x 2-Quadraten (echte Sicht, kein Leck). Sie werden hingenommen, die Akzeptanz von E-101 wird eingeschränkt (Korrektur-Nachtrag in Features). Nacharbeit: Tests mit Überblendung, an Kachelgrenzen, mit breitem Spalt und Masken aus 1 Zeile oder 1 Spalte, Randstreifen in Reduced ohne np.pad. Flackern schmaler Streifen ohne Überblendung wird am Beamer geprüft (Teil B) | Prüfung nach dem Bau 28c (H1, M1, M2, N1, N3), Vorschläge Claude, Entscheidung Emil im Chat | gültig, präzisiert E-101 |
 | E-104 | 2026-11-25 | Einheit 29 (E-098): Spielerfenster entlasten in zwei Teilen. 29a Kleinoptimierungen in `_mix_tile`, bitgleich, ohne Prüfung des Plans. 29b Teil-Update: Grundbild je Kachel zwischenspeichern, beim Ablegen nur geänderte Blöcke samt Kantenumgebung neu mischen. Erst Probe im Scratchpad, Stopp-Punkt, Prüfung des Plans in frischer Sitzung. Speicher etwa 4 Byte je Kartenpixel erlaubt. Teilgrenze anheben abgelehnt | Messung: nur 11 bis 17 Prozent der Blöcke in neu gezeichneten Kacheln ändern sich beim Ablegen. Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-098 |
+| E-105 | 2026-11-25 | Plan 29b (Teil-Update): Je Kachel Grundbild und zuletzt gemischtes Kachelbild speichern, Speicher 8 Byte je Kartenpixel erlaubt (korrigiert die 4 Byte aus E-104). Neu gemischt werden nur Blöcke mit geänderter Roh- oder verkleinerter Stufe, um einen Block erweitert. Prüfung des Plans in frischer Sitzung vor dem Bau | Probe bitgleich auf 960 Bildern, Spielerfenster 89 bis 90 statt 116 bis 123 ms. Vorschlag Claude, Entscheidung Emil im Chat | gültig, präzisiert E-104 |
+| E-106 | 2026-11-25 | 29b gebaut: Speicher gemessen etwa 4 Byte je Kartenpixel zusätzlich (das angezeigte Pixmap teilt sich den Speicher mit dem gespeicherten Kachelbild), nicht 8 wie in E-105 angenommen. Invariante für 28b: Das gespeicherte Kachelbild ist immer der Endstand, die Überblendung ein eigenes Element, eine radiale Überblendung baut nur aus den ausgewählten Blöcken und übernimmt den Bitgleichheitstest. Merkposten: Überblendungsbild auf die Auswahl zuschneiden, Kachelauswahl um 1 statt 2 Blöcke. Speicher wird beim Zudecken nicht geleert | Bau 29b, Prüfung des Plans 29b, Entscheidung Emil im Chat | gültig, präzisiert E-105 |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -270,3 +272,7 @@ Umgesetzt (Claude, 2026-11-25): E-100 (Phase 2 abgenommen), E-101 (28c Punktarte
 Umgesetzt (Claude, 2026-11-25): E-103 (28c nach Prüfung, Flecken hingenommen) neu.
 
 Umgesetzt (Claude, 2026-11-25): E-104 (Einheit 29 in zwei Teilen) neu.
+
+Umgesetzt (Claude, 2026-11-25): E-105 (Plan 29b, Speicher und Auswahl) neu.
+
+Umgesetzt (Claude, 2026-11-25): E-106 (29b gebaut, Speicher, Invariante 28b) neu.

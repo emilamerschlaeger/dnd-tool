@@ -698,6 +698,18 @@ class PlayerRenderer:
         self._rendered_state: tuple | None = None  # Anzeige-Stand der Kacheln (M2)
         self._grid: PlayerGrid | None = None
         self.tiles_rendered = 0  # Zähler für Tests der Teil-Neuberechnung (M3)
+        # Teil-Update (29b, E-104, E-105): je Kachel das Grundbild (Karte, Helligkeit,
+        # Kontrast, Grid) als numpy-Kopie und das zuletzt gemischte Kachelbild als Qt-eigenes
+        # Bild. Das Kachelbild ist immer der Endstand, die Überblendung ein eigenes Element.
+        # Neu gemischt werden nur Blöcke mit geänderter Roh- oder verkleinerter Stufe, um
+        # einen Block erweitert. Speicher-Regel (Lehre 28a): numpy-Ansichten auf ein Qt-Bild
+        # nur innerhalb einer Kachel zwischen bits() und QPixmap.fromImage, nie speichern.
+        self._tile_base: dict[tuple[int, int], np.ndarray] = {}
+        self._tile_image: dict[tuple[int, int], QImage] = {}
+        self._tile_cache_state: tuple | None = None  # (Grid, Anzeige-Stand) der Speicher
+        self._changed_blocks: np.ndarray | None = None  # geänderte Blöcke des Abgleichs
+        self.partial_updates = True  # Schalter nur für Tests: False rechnet ganze Kacheln
+        self.partial_tiles = 0  # Zähler der Teil-Updates (Tests)
         # Überblendung (25c): laufende Überblendungen pro Kachel mit Startzeit und Dauer.
         # Ein Taktgeber für alle (M7), Uhr für Tests austauschbar.
         self.clock = time.monotonic
@@ -781,12 +793,18 @@ class PlayerRenderer:
         if mask is None:
             # Zugedeckt, gesperrt oder unpassend: zuerst jede Überblendung abräumen (M1)
             self._clear_fades()
+            # Speicher des Teil-Updates bleibt: Nach "zugedeckt" rechnet der nächste Abgleich
+            # jede Kachel ganz und überschreibt ihn (29b). Leeren ließe den Speicher pendeln.
             self._was_covered = True
             self._set_covered(True)
             return
         scale = snapshot.fog.mask_scale
         if self._display.tile_state != self._rendered_state:
             self._clear_fade(COVER_FADE)  # Fog-Fläche in alter Farbe: weg (N3, N9)
+        cache_state = (snapshot.grid, self._display.tile_state)
+        if cache_state != self._tile_cache_state:  # Anzeige oder Grid geändert (29b, M1)
+            self._clear_tile_cache()
+            self._tile_cache_state = cache_state
         dirty = self._dirty_tiles(mask, reduced, snapshot.grid, scale)
         old = (self._rendered_mask, self._rendered_reduced)
         fading_on = self._display.fade_ms > 0 and not self._disposed
@@ -805,20 +823,67 @@ class PlayerRenderer:
         grid = snapshot.grid
         fog_argb = opaque_argb(self._display.fog_rgb)
         dim = self._display.explored_dim
+        # Teil-Update nur, wenn der Stand davor ganz bekannt ist (29b, M1): nicht beim ersten
+        # Abgleich, nicht nach "zugedeckt", nicht nach Anzeige- oder Grid-Wechsel (dann sind
+        # die Speicher leer) und nicht, wenn ohnehin jede Kachel neu ist (zusätzliche Sicherung)
+        select = None
+        if (
+            self.partial_updates
+            and not self._was_covered
+            and old is not None
+            and self._changed_blocks is not None
+            and len(dirty) < len(self._tiles)
+        ):
+            select = _dilate(self._changed_blocks, 1)
         # Erst das Grundbild (Qt), dann das Mischen (numpy). Nacheinander im Hauptfaden: Mit
         # zwei Hilfsfäden für das Mischen gab es einen ungeklärten Absturz in 13 Testläufen,
         # Entscheidung Emil: ohne Hilfsfäden (E-095)
-        for key in dirty:
-            image, pixels = self._prepare_tile(key, grid)
-            fade_pixels = self._mix_tile(
-                key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
-            )
-            # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung (M2)
-            self._clear_fade(key)
-            self._tiles[key].setPixmap(QPixmap.fromImage(image))
-            self.tiles_rendered += 1
-            if fade_pixels is not None:
-                self._start_fade(key, QPixmap.fromImage(fade_pixels), now)
+        try:
+            for key in dirty:
+                # Speicher der Kachel erst nach setPixmap wieder eintragen: Bricht der
+                # Abgleich ab, bleibt nichts Halbfertiges als Grundlage stehen (29b, M2)
+                image = self._tile_image.pop(key, None)
+                base = self._tile_base.pop(key, None)
+                pixels = None
+                if select is not None and image is not None and base is not None:
+                    pixels = self._tile_pixels(image, scale)
+                if pixels is not None:
+                    fade_pixels = self._mix_blocks(
+                        key,
+                        pixels,
+                        base,
+                        select,
+                        mask,
+                        reduced,
+                        scale,
+                        fog_argb,
+                        dim,
+                        old if fade else None,
+                    )
+                    self.partial_tiles += 1
+                else:
+                    image, pixels = self._prepare_tile(key, grid)
+                    base = pixels.copy()  # Grundbild vor dem Mischen
+                    fade_pixels = self._mix_tile(
+                        key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
+                    )
+                del pixels  # keine numpy-Ansicht über fromImage hinaus (Speicher-Regel)
+                # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung
+                self._clear_fade(key)
+                self._tiles[key].setPixmap(QPixmap.fromImage(image))
+                self.tiles_rendered += 1
+                if fade_pixels is not None:
+                    self._start_fade(key, QPixmap.fromImage(fade_pixels), now)
+                if not self._disposed and base.shape[0] % scale == 0 and base.shape[1] % scale == 0:
+                    self._tile_image[key] = image
+                    self._tile_base[key] = base
+        except BaseException:
+            # Abbruch mitten im Abgleich: Speicher verwerfen und beim nächsten Abgleich jede
+            # Kachel ganz neu rechnen, kein Block bleibt auf einem halben Stand (29b, M2)
+            self._clear_tile_cache()
+            self._rendered_mask = None
+            self._rendered_reduced = None
+            raise
         if dirty or self._rendered_mask is None:
             self._rendered_mask = mask.copy()
             self._rendered_reduced = reduced
@@ -902,6 +967,12 @@ class PlayerRenderer:
         Die alte Szene kann ihn über ihre Listener noch erreichen (M7 zu 25c)."""
         self._disposed = True
         self._clear_fades()
+        self._clear_tile_cache()  # Speicher sofort frei, nicht erst beim nächsten gc (29b, M3)
+
+    def _clear_tile_cache(self) -> None:
+        """Grundbilder und Kachelbilder des Teil-Updates verwerfen (29b)."""
+        self._tile_base.clear()
+        self._tile_image.clear()
 
     def _reduce(self, mask: np.ndarray) -> Reduced:
         """Verkleinerte Stufen, nur neu bei geänderten Stufen (Ziehen, B-M7 nach Plan 28)."""
@@ -941,6 +1012,7 @@ class PlayerRenderer:
         Änderungen werden um zwei Blöcke in alle Richtungen erweitert (28a, H1)."""
         old = self._rendered_mask
         old_reduced = self._rendered_reduced
+        self._changed_blocks = None  # Vollweg, außer der Vergleich unten ist möglich (29b)
         if (
             old is None
             or old_reduced is None
@@ -950,6 +1022,7 @@ class PlayerRenderer:
         ):
             return list(self._tiles)
         diff = (old != mask) | (old_reduced.levels != reduced.levels)
+        self._changed_blocks = diff  # auch für das Teil-Update (29b), nur einmal gerechnet
         if not diff.any():
             return []
         return self.tiles_of_points(_dilate(diff, 2), scale)
@@ -1115,6 +1188,122 @@ class PlayerRenderer:
             blocks[ey, ex] = blend_levels(base, c1, c2, fog_argb, dim)
         if not exact:
             pixels[:, :] = work[:h, :w]
+        return fade_pixels
+
+    @staticmethod
+    def _tile_pixels(image: QImage, scale: int) -> np.ndarray | None:
+        """numpy-Ansicht auf ein gespeichertes Kachelbild für das Teil-Update, oder None,
+        wenn die Kachel nicht in ganzen Blöcken aufgeht (dann Vollweg, 29b). Die Ansicht
+        gilt nur bis zum QPixmap.fromImage dieser Kachel (Speicher-Regel)."""
+        h, w = image.height(), image.width()
+        if h % scale or w % scale:
+            return None
+        pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)[
+            :, :w
+        ]
+        return pixels if pixels.flags.c_contiguous else None
+
+    @staticmethod
+    def _edge_at(pads: tuple[np.ndarray, ...], by: np.ndarray, bx: np.ndarray) -> np.ndarray:
+        """Kantenblock wie ``edge_blocks``, nur für die Blöcke (by, bx): 3 x 3-Umgebung in
+        einem der Rand-Raster nicht einheitlich (29b, Zeit)."""
+        edge = np.zeros(len(by), dtype=bool)
+        for pad in pads:
+            low = np.ones(len(by), dtype=bool)
+            high = np.zeros(len(by), dtype=bool)
+            for dy in range(3):
+                for dx in range(3):
+                    n = pad[by + dy, bx + dx]
+                    low &= n
+                    high |= n
+            edge |= high & ~low
+        return edge
+
+    def _mix_blocks(
+        self,
+        key: tuple[int, int],
+        pixels: np.ndarray,
+        base: np.ndarray,
+        select: np.ndarray,
+        mask: np.ndarray,
+        reduced: Reduced,
+        scale: int,
+        fog_argb: int,
+        dim: int,
+        old: tuple[np.ndarray, Reduced] | None = None,
+    ) -> QImage | None:
+        """Teil-Update (29b): wie ``_mix_tile``, aber nur für die Blöcke in ``select``, in
+        das zuletzt gemischte Kachelbild ``pixels``, aus dem gespeicherten Grundbild
+        ``base``. Ein Block hängt nur von seiner Rohstufe (Gurt), seiner verkleinerten Stufe
+        und der 3 x 3-Umgebung der verkleinerten Stufen ab, die Überblendung ebenso. Blöcke
+        außerhalb von ``select`` sind deshalb unverändert richtig. Gleiches Ergebnis wie die
+        ganze Kachel (Pflichttest)."""
+        tx, ty = key
+        h, w = pixels.shape
+        r0, c0 = ty * TILE_SIZE // scale, tx * TILE_SIZE // scale
+        n_rows, n_cols = h // scale, w // scale
+        rows, cols = slice(r0, r0 + n_rows), slice(c0, c0 + n_cols)
+        sy, sx = np.nonzero(select[rows, cols])
+        if len(sy) == 0:
+            return None
+        blocks = pixels.reshape(n_rows, scale, n_cols, scale).transpose(0, 2, 1, 3)
+        base4 = base.reshape(n_rows, scale, n_cols, scale).transpose(0, 2, 1, 3)
+        src = base4[sy, sx]  # Grundbild der gewählten Blöcke (Kopie durch die Indexierung)
+        lev = reduced.levels[rows, cols][sy, sx]
+        ry, rx = sy + r0, sx + c0  # Blöcke in Kartenkoordinaten
+        pads = (reduced.pad1, reduced.pad2)
+        if old is not None:
+            pads += (old[1].pad1, old[1].pad2)  # Kanten des alten Stands wie im Vollweg
+        esel = self._edge_at(pads, ry, rx)
+        by, bx = ry[esel], rx[esel]
+        c1, c2 = self._edge_cover(mask, reduced, by, bx, scale)
+        fade_pixels = None
+        if old is not None:
+            old_mask, old_reduced = old
+            old_lev = old_reduced.levels[rows, cols][sy, sx]
+            brighter = lev > old_lev
+            dimmed = (old_lev == 2) & (lev == 1)
+            changed = self._neighbourhood_changed(old_mask, old_reduced, mask, reduced, by, bx)
+            o1, o2 = c1.copy(), c2.copy()
+            if changed.any():
+                o1[changed], o2[changed] = self._edge_cover(
+                    old_mask, old_reduced, by[changed], bx[changed], scale
+                )
+            new_sum = c1.astype(np.int16) + c2
+            old_sum = o1.astype(np.int16) + o2
+            edge_fade = (new_sum > old_sum) | ((old_sum > new_sum) & (c1 >= o1))
+            if brighter.any() or dimmed.any() or edge_fade.any():
+                # Qt-eigenes Bild wie im Vollweg (Absturz beim Bau von 28a)
+                fade_qimage = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+                fade_qimage.fill(0)  # durchsichtig
+                fade_view = np.frombuffer(fade_qimage.bits(), dtype=np.uint32).reshape(
+                    h, fade_qimage.bytesPerLine() // 4
+                )[:, :w]
+                faded = fade_view.reshape(n_rows, scale, n_cols, scale).transpose(0, 2, 1, 3)
+                values = np.zeros(src.shape, dtype=np.uint32)
+                values[brighter & (old_lev == 0)] = fog_argb
+                was_explored = brighter & (old_lev == 1)
+                if was_explored.any():
+                    values[was_explored] = mix_explored(src[was_explored], fog_argb, dim)
+                values[dimmed] = src[dimmed]  # Grundbild: Karte, wie eben noch gesehen
+                # Kantenblöcke überschreiben wie im Vollweg: altes Bild nur an überblendeten
+                # Kantenpixeln, sonst durchsichtig
+                edge_values = np.zeros((len(by), scale, scale), dtype=np.uint32)
+                if edge_fade.any():
+                    edge_values[edge_fade] = blend_levels(
+                        src[esel][edge_fade], o1[edge_fade], o2[edge_fade], fog_argb, dim
+                    )
+                values[esel] = edge_values
+                faded[sy, sx] = values
+                fade_pixels = fade_qimage
+        out = src.copy()
+        explored = lev == 1
+        if explored.any():
+            out[explored] = mix_explored(src[explored], fog_argb, dim)
+        out[lev == 0] = fog_argb
+        if len(by):
+            out[esel] = blend_levels(src[esel], c1, c2, fog_argb, dim)
+        blocks[sy, sx] = out
         return fade_pixels
 
     @staticmethod

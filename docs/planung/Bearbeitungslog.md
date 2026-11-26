@@ -2353,3 +2353,54 @@ Alternative: nur A und C. Kleinerer Eingriff, weniger Gewinn.
 
 ## Aktueller Stand (2026-11-25, 29a gestrichen)
 - Entscheidung Emil im Chat (2026-11-25): 29a gestrichen, direkt Probe zu 29b (Teil-Update) im echten Ablauf des Abnahmetests, danach Stopp-Punkt mit Messwerten und Plan zur Prüfung in frischer Sitzung. Planungsdateien als eigener Commit
+
+
+## Aktueller Stand (2026-11-25, Probe und Plan Einheit 29b: Teil-Update, Stopp-Punkt)
+Status: Vorschlag Claude, Stopp-Punkt nach der Probe (E-104), wartet auf Entscheidungen Emil, danach Prüfung des Plans in frischer Sitzung.
+
+Probe (Unterklasse des Renderers im Scratchpad, kein Code im Repo, Last 1 bis 3 Prozent):
+- Bitgleich mit dem heutigen Renderer: 960 Bilder (4 Anzeige-Einstellungen mit Helligkeit, Kontrast, Fog-Farbe, erkundet; Grid an und aus; 8 Folgen je mit Keilen, Rechtecken an Kachelgrenzen, Einzelblöcken, einmal ganz zugedeckt und wieder auf; Zwischenbilder der Überblendung bei 0,1 und 0,3 s und Endbild), 508 Teil-Updates. Gegenprobe ohne Erweiterung der Auswahl scheitert sofort
+- Zeit im Aufbau des Abnahmetests (abwechselnd, je 3 bis 4 Läufe): Spielerfenster heute 116 bis 123 ms, Teil-Update mit Auswahl um 2 Blöcke 92 bis 96 ms, um 1 Block 89 bis 90 ms. Ablegen bis Bild heute 148 bis 153 ms, mit Teil-Update 119 bis 126 ms
+- Rest nach dem Teil-Update je Ablegen: Deckungsgrade der Kantenblöcke 14 ms, Mischen 14 ms, Kantenblöcke über die ganze Kachel suchen 7 ms, Überblendungsbild leeren 4 ms, Zugriff auf die Bildpuffer 5 ms
+- Eigener Fehler: Im Plan 29 habe ich den Speicher mit etwa 4 Byte je Kartenpixel angegeben. Die Probe braucht 8 Byte (Grundbild und zuletzt gemischtes Kachelbild je Kachel), größte Karte im Bestand rund 136 MB statt 68 MB
+
+Plan 29b (F2, F3, F8, E-098, E-104):
+- Ziel: Spielerfenster beim Ablegen von etwa 120 auf etwa 90 ms, Ablegen bis Bild von etwa 150 auf etwa 120 ms. Teilgrenze bleibt 125 ms, Abnahme 200 ms
+- Modul: nur `ui_player/renderer.py`. Je Kachel Grundbild (Karte, Helligkeit, Kontrast, Grid, numpy) und zuletzt gemischtes Kachelbild (Qt-eigenes QImage, numpy schreibt nur während des Mischens hinein, Lehre aus 28a). Beim Abgleich werden in den ausgewählten Kacheln nur die Blöcke neu gemischt, deren Roh- oder verkleinerte Stufe sich geändert hat, um einen Block erweitert (ein Block hängt nur von der eigenen Stufe und der 3 x 3-Umgebung der verkleinerten Stufen ab). Überblendung nur aus diesen Blöcken. Ganze Kachel wie heute: erster Abgleich, nach "zugedeckt", Anzeige oder Grid geändert. Zwischenspeicher verworfen bei Anzeige- oder Grid-Wechsel, Kartenwechsel baut ohnehin einen neuen Renderer. Kachelauswahl unverändert
+- Tests: Bitgleichheit Teil-Update gegen ganze Kachel über einen Schalter im Renderer (nur für Tests), auf vielen Zufallsfolgen wie in der Probe, dazu Kartenrand-Kacheln, fester Fall an der Kachelgrenze aus 28c, Anzeige- und Grid-Wechsel mitten in einer Folge, Laden und Kartenwechsel. Alle bestehenden Lecktests, Überblendungs- und Kantentests unverändert. Speicher: Zwischenspeicher nach Anzeige-Wechsel neu, nicht doppelt. Sabotage-Gegenprobe (Auswahl ohne Erweiterung, ohne Rohstufen, ohne verkleinerte Stufen, Grundbild nach Anzeige-Wechsel nicht erneuert, Überblendung aus ganzer Kachel statt Auswahl, Kachelbild nicht gespeichert). Messung abwechselnd gegen den Stand vorher, Abnahmetest und Dauertest Phase 2
+- Größtes Risiko: Ein Teil-Update lässt alte Pixel stehen, die heller sind als erlaubt (Leck). Gegenmaßnahmen: Bitgleichheit mit der ganzen Kachel als Pflichttest, Gurt unverändert, Prüfung des Plans und nach dem Bau
+- Zweites Risiko: Speicher 8 Byte je Kartenpixel zusätzlich
+- Alternative: Auswahl um 2 statt 1 Block (mehr Sicherheitsabstand, etwa 5 ms langsamer)
+
+
+## Aktueller Stand (2026-11-25, Plan 29b: Entscheidungen, Prüfung läuft)
+- Entscheidungen Emil im Chat (2026-11-25): Speicher 8 Byte je Kartenpixel (größte Karte rund 136 MB) in Ordnung, Auswahl um einen Block, Plan 29b zur Prüfung in frischer Sitzung (E-105)
+- Wartet auf Emil: Befunde der Prüfung des Plans 29b
+
+
+## Aktueller Stand (2026-11-25, Prüfung Plan 29b und Einheit 29b gebaut)
+Prüfung des Plans 29b in frischer Sitzung: Kernfrage bestätigt (Auswahl um einen Block reicht für jedes Pixel und die Überblendung). Befunde H1, H2, M1 bis M4, N1. H1.1 (Probe nur mit Auswahl 2) trifft nicht zu, der Lauf mit 960 Bildern lief auch mit Auswahl 1 (Umgebungsvariable). Eigener Fehler: In der Probe war "ganz zugedeckt" nur Stufe 0, kein echtes Zudecken.
+- Entscheidungen Emil im Chat (2026-11-25): 1 bis 5 ja. Plan mit allen Ergänzungen, Speicher im Bau messen, Überblendungsbild zuschneiden und Kachelauswahl um 1 Block als Merkposten, keine zweite Prüfung des Plans, Prüfung nach dem Bau Pflicht. Antwort zu 4 (Neurechnen im Leerlauf) "ja" bei doppeldeutiger Frage: gebaut ohne Neurechnen im Leerlauf, Rückfrage an Emil offen
+
+Umgesetzt (Claude, 2026-11-25), nur `ui_player/renderer.py`:
+- Je Kachel Grundbild (numpy-Kopie) und zuletzt gemischtes Kachelbild (Qt-eigen). Teil-Update `_mix_blocks` für Blöcke mit geänderter Roh- oder verkleinerter Stufe, um einen Block erweitert, mit Überblendung. Kantenblöcke nur an den ausgewählten Blöcken (`_edge_at`). `diff` einmal in `_dirty_tiles` gerechnet
+- Vollweg ausdrücklich: erster Abgleich, nach "zugedeckt", Anzeige- oder Grid-Wechsel (Speicher geleert), Kachel ohne Speicher, Kachel geht nicht in ganzen Blöcken auf. Zusätzliche Sicherung "alle Kacheln neu". Folge: Karte mit einer Kachel nutzt nie das Teil-Update (wie von der Prüfung vorhergesagt, so getestet)
+- Speicher einer Kachel vor dem Mischen herausgenommen, nach setPixmap wieder eingetragen. Bei Abbruch Speicher verworfen und `_rendered_*` zurückgesetzt, der nächste Abgleich rechnet alles ganz. `dispose` leert den Speicher, ein abgelöster Renderer füllt ihn nicht neu. Speicher-Regel im Kommentar
+- Abweichung beim Bau: Leeren des Speichers beim Zudecken zuerst eingebaut (eigene Zutat), dann wieder entfernt, weil der Speicher im Dauertest um rund 80 MB pendelte (Grenze 50). Nach dem Zudecken rechnet der Vollweg ohnehin alles neu
+- Neue Tests `tests/test_unit29b.py` (22): Vergleich je Kachel-Pixmap, je Überblendungs-Pixmap und gespeichertes Kachelbild gleich Pixmap; Zufallsfolgen mit 4 Anzeige-Einstellungen, echtem Zudecken, Anzeige- und Grid-Wechsel mitten in der Folge, Abgleich während laufender Überblendung, Zwischenbilder; 100 Schritte; Karten 1101 x 701 und 1099 x 702; Karte mit einer Kachel; Abnahmeaufbau Teil gegen Voll; dispose; Zudecken; Abbruch mit künstlichem Fehler; Schreiben ins gespeicherte Bild ändert das Pixmap nicht; Anzeige-Wechsel rechnet ganze Kacheln. Zähler der Teil-Updates als Pflicht. Bestehende Tests unverändert
+- Testliste des Plans: alle umgesetzt
+
+Sabotage-Gegenprobe (13): 10 rot. Gleichwertig und begründet grün: Überblendung "sichtbar zu erkundet" aus dem gemischten Bild (dort steht noch das Grundbild), nur Prüfung in `_tile_pixels` weg (Randkacheln werden gar nicht gespeichert, beide Sicherungen zusammen weg: rot), Teil-Update auch nach Zudecken (apply setzt den alten Stand dann ohnehin auf None). Zwei eigene Sabotagen zuerst falsch gebaut (Einrückungsfehler, Bedingung griff nie), korrigiert.
+
+Messung (Last 1 bis 4 Prozent):
+- Abwechselnd gegen den Stand vor 29b, 5 Paare: Spielerfenster vorher 115 bis 121 ms, nachher 96 bis 100 ms; Ablegen bis Bild vorher 144 bis 151 ms, nachher 126 bis 131 ms. Abnahmetest danach 3 Läufe: 121 bis 127 ms, Spielerfenster 93 bis 96 ms
+- Speicher (Prüfbefund M3a bestätigt): vor 29b +86 MB, mit 29b +161 MB für Karte 4800 x 4000, also etwa 4,1 Byte je Kartenpixel zusätzlich. Das angezeigte Pixmap teilt sich den Speicher mit dem gespeicherten Kachelbild. dispose gibt die 75 MB frei. Zwei eigene Messfehler unterwegs (Schalter speichert trotzdem; Skript lud immer den neuen Code), korrigiert
+- Dauertest Phase 2, 8000 Aktionen: keine Ausnahme, Speicher stabil 900 bis 912 MB, Wachstum +16 MB (Grenze 50)
+- Ganze Suite: 1559 grün, 1 übersprungen, Exit-Code 0
+
+Befund außerhalb von 29b [Sicher]: Der Dauertest aus M1a (`test_soak_twenty_thousand_actions`, nur mit DND_LANGTEST=1) schlägt fehl, auch auf dem Stand vor 29b. Er prüft noch die Mittelpunkt-Regel (Token mit Mitte unter Fog nicht im Spielerfenster), seit E-081 gilt "ein Punkt des Felds gesehen". Kein Leck, Test veraltet. Bei einem Versuch, `assets` im Worktree zu verknüpfen, wurde nichts angelegt und nichts gelöscht (44 Dateien in `assets` unverändert)
+- Wartet auf Emil: Praxischeck 29b, Commit, Rückfrage zu 4, Entscheidung zum veralteten Dauertest M1a, Prüfung nach dem Bau
+
+
+## Aktueller Stand (2026-11-26, Einheit 29b: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-26): Praxischeck 29b Punkte 1 bis 6 in Ordnung, Commit freigegeben. Rückfrage zu 4 beantwortet: ohne Neurechnen im Leerlauf ist korrekt. Dauertest M1a auf die Regel aus E-081 umstellen (eigene kleine Einheit 29c). Prüfung nach dem Bau zu 29b läuft bei Emil
