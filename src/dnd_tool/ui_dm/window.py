@@ -1745,7 +1745,11 @@ class DmWindow(QMainWindow):
         rename: Callable[[str, str], str | None],
         remove: Callable[[str], str | None],
     ) -> None:
-        LibraryDialog(self, names, rename, remove).exec()
+        dialog = LibraryDialog(self, names, rename, remove)
+        dialog.exec()
+        # Blieb am Fenster hängend bis zum Programmende (Einheit 32, Gegenprobe). Die anderen
+        # Dialoge gibt PySide selbst frei, sobald kein Verweis mehr besteht (gemessen)
+        dialog.deleteLater()
 
     def ask_scene_name(self, suggestion: str) -> str | None:
         name, ok = QInputDialog.getText(self, "Speichern unter", "Name der Szene:", text=suggestion)

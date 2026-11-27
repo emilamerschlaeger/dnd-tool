@@ -228,6 +228,8 @@ def test_open_map_until_shown(table):
 
 SOAK_ACTIONS = 20_000
 SOAK_WARMUP = 2_000
+MEMORY_EVERY = 1_000  # Messpunkt Speicher ab dem Einschwingen (Einheit 32)
+MEMORY_SAMPLES_AVERAGED = 3  # je drei am Anfang und am Ende gemittelt
 # Kurzfassung in jeder Suite (29c, Entscheidung Emil 2026-11-26): Whitelist-Prüfung läuft
 # immer mit, damit sie nicht unbemerkt veraltet. Ohne Speichergrenze, dafür ist sie zu kurz
 SHORT_SOAK_ACTIONS = 2_000
@@ -430,6 +432,7 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
     actions = 0
     light_changes = sight_changes = feet_changes = 0
     memory_after_warmup = None
+    memory_samples: list[float] = []
     started = time.perf_counter()
     slowest = 0.0
     slowest_kind = None  # Zufallswert der langsamsten Aktion, zeigt die Art der Aktion
@@ -502,13 +505,24 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
             qapp.processEvents()
         if actions % check_every == 0:
             check_whitelist()
-        if actions == SOAK_WARMUP and total > SOAK_WARMUP:
+        if total > SOAK_WARMUP and actions >= SOAK_WARMUP and actions % MEMORY_EVERY == 0:
             gc.collect()
-            memory_after_warmup = private_memory_mb()
+            memory_samples.append(private_memory_mb())
     gc.collect()
+    # Speicher als Mittelwert der ersten und der letzten Messpunkte nach dem Einschwingen
+    # (Einheit 32, Entscheidung Emil 2026-11-27): Zwischen zwei Messpunkten schwankt der
+    # private Speicher um bis zu 100 MB ohne Trend, zwei Einzelwerte reichen nicht
+    if len(memory_samples) >= 2 * MEMORY_SAMPLES_AVERAGED:
+        memory_after_warmup = sum(memory_samples[:MEMORY_SAMPLES_AVERAGED]) / (
+            MEMORY_SAMPLES_AVERAGED
+        )
+        memory_end = sum(memory_samples[-MEMORY_SAMPLES_AVERAGED:]) / MEMORY_SAMPLES_AVERAGED
+    else:
+        memory_end = private_memory_mb()
     result = {
         "warm": memory_after_warmup,
-        "end": private_memory_mb(),
+        "end": memory_end,
+        "memory_samples": memory_samples,
         "minutes": (time.perf_counter() - started) / 60,
         "slowest": slowest,
         "checks": actions // check_every,
@@ -571,11 +585,17 @@ def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
         f"Dauertest mit Sicht: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, "
         f"Lichtwechsel {result['light_changes']}, Sichtweiten {result['sight_changes']}, "
         f"Fuß pro Feld {result['feet_changes']}, langsamste Aktion {result['slowest']:.0f} ms "
-        f"(Art {result['slowest_kind']:.3f}), Speicher nach Einschwingen "
+        f"(Art {result['slowest_kind']:.3f}), Speicher (Mittel aus je "
+        f"{MEMORY_SAMPLES_AVERAGED} Messpunkten) nach Einschwingen "
         f"{result['warm']:.0f} MB, am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
-        f"(Grenze {LIMIT_MEMORY_GROWTH_MB})"
+        f"(Grenze {LIMIT_MEMORY_GROWTH_MB}), Messpunkte {memory_text(result)}"
     )
+    assert len(result["memory_samples"]) == 19  # Aktionen 2000 bis 20000, je 1000
     assert growth < LIMIT_MEMORY_GROWTH_MB
+
+
+def memory_text(result) -> str:
+    return " ".join(f"{value:.0f}" for value in result["memory_samples"])
 
 
 @needs_map
@@ -587,6 +607,8 @@ def test_soak_twenty_thousand_actions(qapp, tmp_path):
         f"Dauertest: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, langsamste Aktion "
         f"{result['slowest']:.0f} ms, Speicher nach Einschwingen {result['warm']:.0f} MB, "
         f"am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
-        f"(Grenze {LIMIT_MEMORY_GROWTH_MB})"
+        f"(Grenze {LIMIT_MEMORY_GROWTH_MB}, Mittel aus je {MEMORY_SAMPLES_AVERAGED} Messpunkten), "
+        f"Messpunkte {memory_text(result)}"
     )
+    assert len(result["memory_samples"]) == 19
     assert growth < LIMIT_MEMORY_GROWTH_MB

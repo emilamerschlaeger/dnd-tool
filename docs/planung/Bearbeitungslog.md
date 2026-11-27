@@ -2807,3 +2807,46 @@ Befunde der Prüfung in frischer Sitzung (Commit 4501652, von Emil im Chat über
 - Antworten Emil im Chat (2026-11-27): Praxischeck mit allen 6 Schritten wie erwartet (Hinweis bei neuer Spielerfigur, Menü "Sicht dämmrig", Ladedialog mit Grund und vorbelegtem Licht, Abbrechen lässt "Feld: 5 Fuß?" offen ohne ungespeicherte Änderung, erneute Abfrage beim nächsten Laden). Commit freigegeben
 - Commit "Nacharbeiten nach Prüfung zu 31: Ladedialog mit Licht, offene Fuß-pro-Feld-Angabe, Hinweise, Speicherleck Rechtsklick-Menü"
 - Einheit 31 (F5) damit abgeschlossen. Nächster Schritt: Untersuchungseinheit (Ausreißer von 350 ms bis 1 s, Speicherwachstum +33 MB im Dauertest mit Sicht, Begrenzung der Zwischenspeicher, weitere Dialoge ohne Abräumen), Plan und Feature-Zuordnung offen
+
+
+## Aktueller Stand (2026-11-27, Plan Einheit 32: Untersuchung Ausreißer und Speicher, Vorschlag)
+- Entscheidung Emil im Chat (2026-11-27): Die Untersuchungseinheit läuft unter der Abnahme von M1a (Dauertest "3 Stunden stabil" und Leistungsgrenzen, E-014). Weiter in dieser Sitzung
+
+### Plan Einheit 32 (M1a, E-014): Ausreißer, Speicherwachstum, Abräumen
+Status: Vorschlag Claude, wartet auf Freigabe Emil.
+- Ziel: Ursachen der Ausreißer (langsamste Aktion 350 ms bis 1 s im Dauertest mit Sicht, einzeln 23 ms) und des Speicherwachstums (+33 MB mit Sicht, ohne Sicht -11 MB) finden. Kleine, eindeutige Ursachen beheben, alles andere als Befund mit Vorschlag melden
+- Teil A, Diagnose (nur Skripte im Scratchpad, kein Code im Projekt):
+  - Speicher: Lauf mit Sicht ohne die Vergleichsrechnung `reference_seen` (sie baut je Prüfung neue große Zwischenspeicher). Fällt das Wachstum weg, ist es ein Testeffekt. Sonst Zählung der Qt-Objekte am Fenster, der Elemente in beiden Renderern und der Python-Objekte nach Typ (gc) sowie tracemalloc-Vergleich nach dem Einschwingen und am Ende
+  - Ausreißer: Zeit je Aktion aufgeteilt nach Sicht (`_refresh_vision`), Spielerbild (`apply`), DM-Renderer und Speicherbereinigung (gc-Rückruf), die 20 langsamsten mit Art
+  - Ergebnis im Chat mit Vorschlägen, Umsetzung erst nach Freigabe
+- Teil B, Umsetzung (schon jetzt eindeutig):
+  - Abräumen nach dem Schließen auch bei Kürzelübersicht, Anzeige-Einstellungen, Bibliothek, Notizen und den drei Meldungsfenstern am DM-Fenster (`deleteLater` nach `exec`), wie beim Rechtsklick-Menü
+  - Test: Nach dem verzögerten Löschen hängt keiner dieser Dialoge mehr am Fenster. Test: Die Zwischenspeicher der Sicht (`_figures`, `_areas`) halten nach 50 Rechnungen mit wechselnden Positionen und Lichtstufen höchstens so viele Einträge wie Figuren (Prüfbefund M2 nach dem Bau 31)
+  - Sabotagen: Abräumen fehlt je Dialog, Zwischenspeicher wächst (`update` statt Ersetzen)
+- Betroffene Module: `ui_dm/window.py` (Teil B), Tests. `vision`, `core`, `ui_player` nur, wenn die Diagnose dort eine Ursache findet und Emil die Behebung freigibt
+- Messung: vor und nach Teil B Langfassung mit Sicht, Last vorher prüfen
+- Größtes Risiko: Die Diagnose findet für die Ausreißer keine eindeutige Ursache (zum Beispiel Speicherbereinigung oder Qt intern), dann bleibt es bei einem Befund ohne Behebung. Gegenmaßnahme: Aufteilung der Zeit je Aktion, damit wenigstens der Ort feststeht
+- Alternative: nur Teil B umsetzen und die Ausreißer am Beamer im Januar beobachten. Spart Zeit, lässt aber die Ursache bis zur Session offen
+- Prüfung: keine Architekturfrage, Vorschlag ohne Prüfung des Plans, Prüfung nach dem Bau nur, wenn Teil A eine Behebung außerhalb von `ui_dm` ergibt
+
+
+## Aktueller Stand (2026-11-27, Plan Einheit 32 freigegeben)
+- Entscheidung Emil im Chat (2026-11-27): Plan Einheit 32 freigegeben. Zur Prüfung des Plans fragte Emil, ob Claude sie für nötig hält. Antwort Claude: nein (Teil A ändert nichts am Projekt, Teil B nur Abräumen im DM-Fenster, Behebungen aus Teil A kommen ohnehin erst nach eigener Freigabe). Beginn mit Teil A
+
+
+## Aktueller Stand (2026-11-27, Einheit 32: Diagnose und Teil B)
+Teil A, Diagnose (Skript `diag32.py` im Scratchpad, Dauertest mit Sicht, 20000 Aktionen, ohne Vergleichsrechnung, Last 3 %):
+- Speicher: -2 MB statt +33 MB. Kachelspeicher des Spielerfensters ab Aktion 1000 voll (80 von 80 Kacheln, 148,6 MB) und danach gleich, kein Wachstum. Der private Speicher schwankt zwischen den Messpunkten um bis zu 100 MB (852 bis 960 MB), ohne Trend. Qt-Objekte am DM-Fenster (134) und Spielerfenster (7) gleich. Folgerung: Die +33 MB waren Vergleichsrechnung des Tests und Schwankung, kein Leck der App. Die Grenze von 50 MB aus zwei Einzelwerten liegt innerhalb der Schwankung
+- Ausreißer: Fast die ganze Zeit liegt im Spielerbild (`PlayerRenderer.apply`), nicht in der Sicht und nicht in der Speicherbereinigung (keine volle gc während Aktionen). Höchstwerte je Art: Entfernen (mit Nachfüllen, mehrere Änderungen in einer Aktion) bis 1,4 s, Bewegen bis 0,8 s (Sprünge quer über die Karte), Licht bis 0,6 s, Fog alles bis 0,56 s. Median Bewegen 3 ms, Licht 49 ms. Ursache: große Flächenänderungen zeichnen viele Kacheln neu (Spielerfenster 1920 x 1080, Town Square). Typisches Ablegen bleibt bei etwa 115 ms (Abnahmetest)
+Teil B:
+- `deleteLater` nach `exec` bei Kürzelübersicht, Anzeige, Bibliothek, Notizen und drei Meldungsfenstern (`window.py`), Tests `tests/test_unit32.py` (8, grün)
+- Gegenprobe: Nur bei der Bibliothek wird das fehlende Abräumen erkannt. Die anderen Dialoge gibt PySide selbst frei, sobald kein Verweis mehr besteht (gemessen mit `dialog_debug.py`: Meldungsfenster 0 übrig, eigene Menüs bleiben). Das Abräumen dort ist wirkungslos und nicht prüfbar. Zwischenspeicher-Test erkennt `update` statt Ersetzen (beide Zwischenspeicher)
+- Wartet auf Emil: Umfang des Abräumens, Messung der Speichergrenze, Umgang mit den Ausreißern
+- Entscheidungen Emil im Chat (2026-11-27), E-115: 1. Abräumen nur bei der Bibliothek, die sechs wirkungslosen Stellen zurückgenommen: ja. 2. Speichergrenze über Mittelwerte mehrerer Messpunkte, Grenze 50 MB: ja. 3. Ausreißer: "notieren als Merkposten" (E-115, Messung am Beamer im Januar)
+- Umgesetzt (Claude, 2026-11-27): `window.py` nur noch `manage_library` mit `deleteLater`. `test_unit32.py` prüft weiter alle sieben Dialoge auf Verhalten (Beschreibung angepasst). `run_soak` misst den Speicher ab dem Einschwingen alle 1000 Aktionen (`MEMORY_EVERY`), Wachstum = Mittel der letzten drei minus Mittel der ersten drei (`MEMORY_SAMPLES_AVERAGED`), beide Langfassungen prüfen 19 Messpunkte und geben sie aus
+- Gegenprobe Speichermessung: künstliches Leck (60 KB je Sichtbarkeitswechsel, etwa 80 MB im Lauf) macht die Langfassung ohne Sicht rot. `scene.py` danach unverändert
+- Ganze Suite 1767 grün, 2 übersprungen, Exit-Code 0, 2:20 min, ruff sauber
+- Langfassungen (Last 5 %): ohne Sicht -13 MB, Messpunkte 1134 bis 1216 MB ohne Trend. Mit Sicht +32 MB (Grenze 50), Messpunkte 897 855 914 901 878 859 861 865 867 908 849 876 859 857 869 884 898 936 928: in der Mitte kein Anstieg (Tiefstwert 849 bei Aktion 12000), die letzten zwei Punkte hoch. Die Mittelung hat den Abstand nicht verkleinert. Ohne Vergleichsrechnung waren es -2 MB (Diagnose), der Rest wird der Vergleichsrechnung des Tests zugeschrieben [Wahrscheinlich]
+- Testliste des Plans 32: alle umgesetzt (Dialogtests, Zwischenspeicher-Test, Sabotagen, Messung vor und nach Teil B)
+- Freigabe Emil im Chat (2026-11-27): Commit "Einheit 32 (M1a): Diagnose Ausreißer und Speicher, Speichergrenze über Mittelwerte, Bibliotheksdialog abgeräumt". Keine Prüfung nach dem Bau (nur DM-Fenster und Tests, wie im Plan)
+- Offen: Merkposten E-115 (Ausreißer am Beamer im Januar). Nächster Schritt laut Roadmap Phase 3, mit Emil abstimmen
