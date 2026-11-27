@@ -479,9 +479,11 @@ class Scene:
         self.vision = None
         self._refresh_vision()
 
-    def vision_figures(self) -> list[tuple]:
-        """Spielerfiguren für die Sicht: (ID, x, y, Durchmesser, sichtbar, Sichtweite
-        dämmrig, Sichtweite dunkel). Bewegte Figuren mit ihrer Startposition (E-067)."""
+    def vision_figures(self) -> list[dict[str, object]]:
+        """Spielerfiguren für die Sicht, je Figur mit Namen (Prüfbefund N4 nach dem Bau 31:
+        die beiden Sichtweiten dürfen nicht über die Reihenfolge vertauschbar sein): ID,
+        x, y, Durchmesser, sichtbar, Sichtweiten dämmrig und dunkel in Fuß. Bewegte Figuren
+        mit ihrer Startposition (E-067)."""
         moving = self.moving or {}
         figures = []
         for token in self.tokens.values():
@@ -489,15 +491,15 @@ class Scene:
                 continue
             x, y = moving.get(token.id, (token.x, token.y))
             figures.append(
-                (
-                    token.id,
-                    x,
-                    y,
-                    self.token_diameter(token),
-                    token.visible_to_players,
-                    token.sight_dim,
-                    token.sight_dark,
-                )
+                {
+                    "id": token.id,
+                    "x": x,
+                    "y": y,
+                    "diameter": self.token_diameter(token),
+                    "visible": token.visible_to_players,
+                    "sight_dim": token.sight_dim,
+                    "sight_dark": token.sight_dark,
+                }
             )
         return figures
 
@@ -518,7 +520,8 @@ class Scene:
         if self._vision_provider is None:
             return
         light = tuple(sorted(self.vision_light().items()))
-        key = (self.walls_version, tuple(self.vision_figures()), light)
+        figures = tuple(tuple(figure.items()) for figure in self.vision_figures())
+        key = (self.walls_version, figures, light)
         if key == self._vision_key:
             return
         self._vision_key = key

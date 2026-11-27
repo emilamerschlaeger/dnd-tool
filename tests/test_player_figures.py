@@ -95,11 +95,11 @@ def test_moving_uses_start_position_until_end():
     for x in range(180, 260, 10):
         scene.move_token(figure.id, x, 175)
     assert len(calls) == count  # während der Bewegung keine Rechnung
-    assert scene.vision_figures()[0][1:3] == (175, 175)
+    assert (scene.vision_figures()[0]["x"], scene.vision_figures()[0]["y"]) == (175, 175)
     moves = len(notified)
     scene.end_move()
     assert len(calls) == count + 1 and len(notified) == moves + 1
-    assert scene.vision_figures()[0][1:3] == (250, 175)
+    assert (scene.vision_figures()[0]["x"], scene.vision_figures()[0]["y"]) == (250, 175)
     scene.end_move()  # zweites Ende: nichts
     assert len(calls) == count + 1
 
@@ -251,7 +251,8 @@ def test_drag_recomputes_only_after_drop(app):
     QApplication.processEvents()
     QTest.qWait(GLIDE_MS + 150)
     assert app.scene.moving is None and app.scene.vision is not before
-    assert app.scene.vision_figures()[0][1:3] == (225, 225)
+    figure = app.scene.vision_figures()[0]
+    assert (figure["x"], figure["y"]) == (225, 225)
 
 
 def test_arrow_keys_recompute_after_glide(app):

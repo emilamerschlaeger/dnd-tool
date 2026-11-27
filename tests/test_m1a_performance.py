@@ -24,7 +24,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
-from PySide6.QtCore import QBuffer, QIODevice  # noqa: E402
+from PySide6.QtCore import QBuffer, QEvent, QIODevice  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -469,8 +469,17 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
             light_changes += 1
             check_now = True  # sofort: spätere Bewegungen würden einen Fehler überdecken
         elif vision and kind < 0.89:
+            # Über das Rechtsklick-Menü wie der DM (N3 nach dem Bau): Untermenü
+            # "Sicht dämmrig" oder "Sicht dunkel", ein Eintrag. Menü danach wieder weg
             figures = [t.id for t in scene.tokens.values() if t.gives_vision]
-            scene.set_token_sight(rng.choice(figures), random_sight(), random_sight())
+            menu = app.dm_window.token_menu(rng.choice(figures))
+            title = rng.choice(["Sicht dämmrig", "Sicht dunkel"])
+            sub = next(x.menu() for x in menu.actions() if x.text() == title)
+            rng.choice(sub.actions()).trigger()
+            # Wie _show_context_menu abräumen, das verzögerte Löschen führt in der App die
+            # Ereignisschleife aus, hier von Hand (Entscheidung Emil 2026-11-27)
+            menu.deleteLater()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             sight_changes += 1
             check_now = True
         elif vision and kind < 0.92:
@@ -553,7 +562,11 @@ def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
     """Langfassung mit Sicht (Einheit 31, 31b), Speichergrenze wie ohne Sicht."""
     result = run_soak(qapp, tmp_path, SOAK_ACTIONS, 500, vision=True)
     growth = result["end"] - result["warm"]
+    # Positivkontrollen wie in der Kurzfassung, auf die Länge angepasst (N2 nach dem Bau)
     assert result["area_removed"] > 0
+    assert result["shown_others"] > 0
+    assert result["vision_checks"] >= 1000
+    assert min(result["light_changes"], result["sight_changes"], result["feet_changes"]) >= 300
     print(
         f"Dauertest mit Sicht: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, "
         f"Lichtwechsel {result['light_changes']}, Sichtweiten {result['sight_changes']}, "

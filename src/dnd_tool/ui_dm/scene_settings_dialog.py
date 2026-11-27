@@ -1,7 +1,8 @@
-"""Dialog für Grundhelligkeit und Fuß pro Feld einer Szene (F5, E-113, Prüfbefund M6 zu
-Plan 31b). Bei neuer Szene mit beiden Auswahlen, beim Laden einer Szene ohne gespeicherte
-Fuß pro Feld nur mit dieser (H1). Abbrechen, Esc und das Schließkreuz heißen hell und
-5 Fuß."""
+"""Dialog für Grundhelligkeit und Fuß pro Feld einer Szene (F5, E-113, E-114, Prüfbefund
+M6 zu Plan 31b). Bei neuer Szene vorbelegt mit hell und 5 Fuß, Abbrechen, Esc und das
+Schließkreuz heißen hell und 5 Fuß. Beim Laden einer Szene ohne gespeicherte Fuß pro Feld
+(H1) vorbelegt mit der geladenen Grundhelligkeit, Abbrechen lässt den Wert unbestätigt
+(M3 nach dem Bau, E-114)."""
 
 from __future__ import annotations
 
@@ -22,24 +23,36 @@ from dnd_tool.core.scene import (
     LIGHT_LEVELS,
 )
 
+NEW_SCENE_TEXT = "Neue Szene: Wie hell ist es, und wie viel Fuß ist ein Gridfeld?"
+# M4 nach dem Bau (E-114): Fehlt die Angabe, hat vermutlich ein älterer Stand gespeichert
+LOAD_TEXT = (
+    "Diese Szene enthält keine Angabe, wie viel Fuß ein Gridfeld entspricht. Vermutlich "
+    "wurde sie mit einem älteren Stand gespeichert. Dabei gehen auch Grundhelligkeit und "
+    "Sichtweiten der Spielerfiguren verloren: bitte die Grundhelligkeit hier wählen und die "
+    "Sichtweiten per Rechtsklick auf die Figuren prüfen.\n\n"
+    "Abbrechen: vorerst 5 Fuß, die Angabe bleibt offen und wird beim nächsten Laden wieder "
+    "erfragt."
+)
+
 
 def feet_label(feet: int) -> str:
     return f"{feet} Fuß"
 
 
 class SceneSettingsDialog(QDialog):
-    def __init__(self, parent: QWidget | None, with_light: bool, text: str) -> None:
+    def __init__(self, parent: QWidget | None, text: str, light: str = LIGHT_BRIGHT) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Szene einrichten" if with_light else "Fuß pro Feld")
+        self.setWindowTitle("Szene einrichten")
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(text))
+        label = QLabel(text)
+        label.setWordWrap(True)
+        layout.addWidget(label)
         form = QFormLayout()
-        self.light_box: QComboBox | None = None
-        if with_light:
-            self.light_box = QComboBox(self)
-            self.light_box.addItems(list(LIGHT_LEVELS))
-            self.light_box.setCurrentIndex(LIGHT_LEVELS.index(LIGHT_BRIGHT))
-            form.addRow("Grundhelligkeit:", self.light_box)
+        self.light_box = QComboBox(self)
+        for level in LIGHT_LEVELS:
+            self.light_box.addItem(level, level)  # Wert über itemData (N6 nach dem Bau)
+        self.light_box.setCurrentIndex(LIGHT_LEVELS.index(light) if light in LIGHT_LEVELS else 0)
+        form.addRow("Grundhelligkeit:", self.light_box)
         self.feet_box = QComboBox(self)
         for feet in FEET_PER_CELL_CHOICES:
             self.feet_box.addItem(feet_label(feet), feet)
@@ -53,9 +66,8 @@ class SceneSettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
-    def chosen(self) -> tuple[str, int]:
-        """Gewählte Werte. Nach Abbrechen gelten hell und 5 Fuß (N1, E-113)."""
+    def chosen(self) -> tuple[str, int] | None:
+        """Gewählte Werte, None nach Abbrechen, Esc oder Schließkreuz."""
         if self.result() != QDialog.DialogCode.Accepted:
-            return LIGHT_BRIGHT, DEFAULT_FEET_PER_CELL
-        level = self.light_box.currentText() if self.light_box is not None else LIGHT_BRIGHT
-        return level, int(self.feet_box.currentData())
+            return None
+        return str(self.light_box.currentData()), int(self.feet_box.currentData())

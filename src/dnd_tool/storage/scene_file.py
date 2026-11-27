@@ -83,7 +83,7 @@ SCENE_SAVED = {
     "keeps_format3",  # als Formatversion 3 gespeichert
     "auto_vision",  # Format 3, optional (25b, E-076): nur wenn an
     "ambient_light",  # F5: in jedem Format, nur wenn nicht hell (H1 zu Plan 31)
-    "feet_per_cell",  # F5: in jedem Format, immer (E-113, H1 zu Plan 31b)
+    "feet_per_cell",  # F5: in jedem Format, sobald bestätigt (E-113, E-114)
 }
 SCENE_NOT_SAVED = {
     "_listeners",
@@ -106,7 +106,7 @@ SCENE_NOT_SAVED = {
     "_levels_key",  # Zwischenspeicher der Spielerstufen
     "_levels",
     "_levels_bytes",
-    "feet_per_cell_known",  # ergibt sich beim Laden: False, wenn feet_per_cell fehlt (H1)
+    "feet_per_cell_known",  # über feet_per_cell: fehlt es in der Datei, unbestätigt (H1)
 }
 
 REPLACE_ATTEMPTS = 5
@@ -221,10 +221,12 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         # Wände beim Neuladen verloren (Leck, Prüfbefund H1 zu Plan 31). Ältere Stände
         # ignorieren das Feld (E-110)
         data["ambient_light"] = scene.ambient_light
-    # In jedem Format wie die Grundhelligkeit (E-113, N4 zu Plan 31b) und immer, auch bei 5:
-    # Eine Datei ohne das Feld gilt beim Laden als unbestätigt und fragt nach (H1). Nur
-    # bei Abweichung geschrieben, fragte eine bestätigte 5 bei jedem Laden erneut
-    data["feet_per_cell"] = scene.feet_per_cell
+    # In jedem Format wie die Grundhelligkeit (E-113, N4 zu Plan 31b), sobald bestätigt, auch
+    # bei 5 (E-114): Nur bei Abweichung geschrieben, fragte eine bestätigte 5 bei jedem
+    # Laden erneut. Ein unbestätigter Wert (Abbrechen im Ladedialog, M3 nach dem Bau) wird
+    # nicht geschrieben, das nächste Laden fragt wieder
+    if scene.feet_per_cell_known:
+        data["feet_per_cell"] = scene.feet_per_cell
     if scene.keeps_format3:
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number

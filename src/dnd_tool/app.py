@@ -72,7 +72,7 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
     cache = VisionCache(scene.map_width, scene.map_height)
 
     def compute(target: Scene) -> PartyVision:
-        figures = [Figure(*values) for values in target.vision_figures()]
+        figures = [Figure(**values) for values in target.vision_figures()]  # mit Namen (N4)
         # Mit Namen, nicht über die Reihenfolge (Prüfbefund M2 zu Plan 31b)
         return cache.compute(target.walls.values(), figures, Light(**target.vision_light()))
 
@@ -287,6 +287,7 @@ class App:
         self.scene.mark_saved()
         self._autosaved_revision = self.scene.revision
         self.dm_window.refresh_actions()
+        self.dm_window.hint_unlimited_sight()  # M1 nach dem Bau (E-114)
 
     # --- Token-Bilder (T1, E-048) ---
 
@@ -601,11 +602,21 @@ class App:
         if restored:
             # Die Sicherung bleibt gültig, bis gespeichert oder verworfen wird
             self._autosaved_revision = scene.revision
+        unconfirmed = False
         if not scene.feet_per_cell_known:
             # Datei ohne Fuß pro Feld (vor 31b oder von einem älteren Stand gespeichert):
-            # einmal nachfragen, die Szene gilt danach als geändert (H1 zu Plan 31b, E-113)
-            feet = self.dm_window.ask_feet_per_cell()
-            scene.set_feet_per_cell(feet if valid_feet_per_cell(feet) else DEFAULT_FEET_PER_CELL)
+            # nachfragen, mit Grundhelligkeit (M4 nach dem Bau). Die Szene gilt danach als
+            # geändert (H1 zu Plan 31b, E-113). Abbrechen lässt den Wert unbestätigt, das
+            # nächste Laden fragt wieder (M3 nach dem Bau, E-114)
+            answer = self.dm_window.ask_load_settings(scene.ambient_light)
+            if answer is None:
+                unconfirmed = True
+            else:
+                level, feet = answer
+                scene.set_ambient_light(level if level in LIGHT_LEVELS else scene.ambient_light)
+                scene.set_feet_per_cell(
+                    feet if valid_feet_per_cell(feet) else DEFAULT_FEET_PER_CELL
+                )
             self.dm_window.refresh_actions()
         if scene.grid is not None:
             self.dm_renderer.set_grid_visible(True)
@@ -615,7 +626,11 @@ class App:
         ) + ", für Spieler gesperrt. Prüfen, dann „Szene zeigen“."
         if moved:
             text += " Neuer Kartenort wird beim nächsten Speichern übernommen."
-        self.dm_window.statusBar().showMessage(text)
+        if unconfirmed:
+            text += " Fuß pro Feld noch offen (Knopf „Feld“)."
+        # Hinweis auf unbegrenzte Sicht an die Ladezeile angehängt (M1 nach dem Bau, E-114)
+        if not self.dm_window.hint_unlimited_sight(prefix=text):
+            self.dm_window.statusBar().showMessage(text)
         if warnings:
             self.dm_window.show_warning("Szene laden", "\n\n".join(warnings))
 

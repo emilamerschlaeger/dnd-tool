@@ -9,10 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QContextMenuEvent, QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QMenu  # noqa: E402
 
 from dnd_tool.app import App, vision_provider  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
@@ -26,7 +26,7 @@ from dnd_tool.storage.scene_file import (  # noqa: E402
     scene_to_dict,
 )
 from dnd_tool.ui_dm import window as window_module  # noqa: E402
-from dnd_tool.ui_dm.scene_settings_dialog import SceneSettingsDialog  # noqa: E402
+from dnd_tool.ui_dm.scene_settings_dialog import LOAD_TEXT, SceneSettingsDialog  # noqa: E402
 from dnd_tool.ui_dm.window import NEW_SCENE, DmWindow, sight_label  # noqa: E402
 from dnd_tool.vision.party import (  # noqa: E402
     BRIGHT_NO_GRID,
@@ -42,7 +42,7 @@ W, H = 600, 400
 # Echte Abfragen, bevor die automatischen Antworten aus conftest sie ersetzen (Import vor
 # den Fixtures)
 REAL_ASK_SCENE_SETTINGS = DmWindow.ask_scene_settings
-REAL_ASK_FEET_PER_CELL = DmWindow.ask_feet_per_cell
+REAL_ASK_LOAD_SETTINGS = DmWindow.ask_load_settings
 
 
 @pytest.fixture(scope="module")
@@ -398,25 +398,31 @@ def test_duplicate_copies_sight_and_unlimited_hint():
     assert scene.figures_unlimited_in("hell") == []
 
 
-@pytest.mark.parametrize(("centre", "shown"), [(430, False), (426, True)])
-def test_monster_diagonal_outside_hidden_inside_shown(centre, shown):
-    """Kennwort-Test diagonal (N2 zu Plan 31b): Figur p mit 30 Fuß (6 Felder, 240 px),
-    Fußabdruck [200, 240). Entscheidend ist die nächste Punktmitte im Feld des Monsters:
-    bei Mitte 430 liegt sie bei (410, 410), Abstand 240,4 (außerhalb), bei 426 bei
-    (406, 406), Abstand 234,8 (innerhalb, Positivkontrolle)."""
+@pytest.mark.parametrize(
+    ("mx", "my", "shown"),
+    [(430, 430, False), (426, 426, True), (500, 220, False), (497, 220, True)],
+    ids=["diagonal_aussen", "diagonal_innen", "gerade_aussen", "gerade_innen"],
+)
+def test_monster_outside_hidden_inside_shown(mx, my, shown):
+    """Kennwort-Test diagonal (N2 zu Plan 31b) und gerade (N1 nach dem Bau): Figur p mit
+    30 Fuß (6 Felder, 240 px), Fußabdruck [200, 240). Entscheidend ist die nächste
+    Punktmitte im Feld des Monsters. Diagonal: Mitte 430 → (410, 410), Abstand 240,4
+    (außerhalb), 426 → (406, 406), Abstand 234,8 (innerhalb). Gerade: Mitte 500 → 482,
+    Abstand 242 (außerhalb), 497 → 478, Abstand 238 (innerhalb)."""
     scene = scene_with_vision("dunkel", 800, 800)
     scene.set_token_sight("p", None, 30)
     scene.reveal_all()
     scene.release_to_players()
     scene.set_auto_vision(True)
-    scene.add_token(Token("SECRET", centre, centre, "#202020", True, size_cells=1.0))
+    scene.add_token(Token("SECRET", mx, my, "#202020", True, size_cells=1.0))
     reference = own_area(220, 220, 40, 240, scene.vision.mask.shape)
-    s0 = math.ceil((centre - 20) / S - 0.5)
-    assert bool(reference[s0 : s0 + 10, s0 : s0 + 10].any()) is shown  # eigene Rechnung
+    c0, r0 = math.ceil((mx - 20) / S - 0.5), math.ceil((my - 20) / S - 0.5)
+    assert bool(reference[r0 : r0 + 10, c0 : c0 + 10].any()) is shown  # eigene Rechnung
     snapshot = project(scene)
     assert ("SECRET" in {t.id for t in snapshot.tokens}) is shown
     assert "p" in {t.id for t in snapshot.tokens}  # Spielerfigur immer (E-064)
     text = repr(snapshot)
+    assert ("SECRET" in text) is shown  # auch nicht an anderer Stelle im Spielerbild
     assert "feet" not in text and "sight" not in text and "ambient" not in text
 
 
@@ -462,6 +468,15 @@ def test_feet_per_cell_always_written(tmp_path):
     data, loaded = roundtrip(scene_with_vision(), tmp_path)
     assert data["feet_per_cell"] == 5 and "ambient_light" not in data
     assert loaded.scene.feet_per_cell_known and loaded.scene.ambient_light == "hell"
+
+
+def test_unconfirmed_feet_per_cell_not_written(tmp_path):
+    """M3 nach dem Bau (E-114): Ein unbestätigter Wert kommt nicht in die Datei, das nächste
+    Laden fragt wieder."""
+    scene = scene_with_vision()
+    scene.feet_per_cell_known = False
+    data, loaded = roundtrip(scene, tmp_path)
+    assert "feet_per_cell" not in data and not loaded.scene.feet_per_cell_known
 
 
 def test_missing_fields_load_bright_and_unconfirmed_five(tmp_path):
@@ -689,6 +704,83 @@ def test_load_without_feet_same_value_still_marks_changed(setup, ambient_light_a
     assert ambient_light_answer["feet_asked"] == 1 and b.scene.has_unsaved_changes
 
 
+def test_load_without_feet_cancel_stays_unconfirmed(setup, ambient_light_answer):
+    """M3 nach dem Bau (E-114): Abbrechen im Ladedialog lässt den Wert unbestätigt. Die
+    Szene bleibt gespeichert, der Knopf zeigt "?", die Statuszeile nennt die offene Angabe.
+    Auch nach dem Speichern steht der Wert nicht in der Datei, das nächste Laden fragt."""
+    new_app, goblin, _, base = setup
+    a = saved_scene(new_app, goblin)
+    strip_feet(scene_file(a.scenes_dir, "Hinterhalt"))
+    ambient_light_answer["load_cancel"] = True
+    b = new_app()
+    b.load("Hinterhalt")
+    assert ambient_light_answer["feet_asked"] == 1
+    assert b.scene.feet_per_cell == 5 and not b.scene.feet_per_cell_known
+    assert not b.scene.has_unsaved_changes
+    assert b.dm_window.feet_button.text() == "Feld: 5 Fuß?"
+    assert not any(action.isChecked() for action in b.dm_window.feet_actions.values())
+    assert "Fuß pro Feld noch offen" in b.dm_window.statusBar().currentMessage()
+    b.scene.set_ambient_light("dunkel")  # eine andere Änderung, dann speichern
+    assert b.save()
+    data = json.loads(scene_file(b.scenes_dir, "Hinterhalt").read_text(encoding="utf-8"))
+    assert "feet_per_cell" not in data
+    c = new_app()
+    c.load("Hinterhalt")
+    assert ambient_light_answer["feet_asked"] == 2
+    b.dm_window.set_feet_per_cell(5)  # Knopf bestätigt
+    assert b.scene.feet_per_cell_known and b.dm_window.feet_button.text() == "Feld: 5 Fuß"
+
+
+def test_load_dialog_asks_light_preset_with_loaded_value(setup, ambient_light_answer):
+    """M4 nach dem Bau (E-114): Der Ladedialog ist mit der geladenen Grundhelligkeit
+    vorbelegt und setzt die gewählte Stufe."""
+    new_app, goblin, _, base = setup
+    a = saved_scene(new_app, goblin)
+    a.scene.set_ambient_light("dämmrig")
+    assert a.save()
+    strip_feet(scene_file(a.scenes_dir, "Hinterhalt"))
+    ambient_light_answer["load_level"] = "dunkel"
+    ambient_light_answer["feet"] = 10
+    b = new_app()
+    b.load("Hinterhalt")
+    assert ambient_light_answer["load_light"] == "dämmrig"
+    assert (b.scene.ambient_light, b.scene.feet_per_cell) == ("dunkel", 10)
+    assert b.dm_window.light_button.text() == "Licht: dunkel"
+
+
+def test_hint_when_token_becomes_player_figure(setup):
+    """M1 nach dem Bau (E-114): Im Dunkeln nennt die Statuszeile eine neue Spielerfigur mit
+    unbegrenzter Sicht, im Hellen nicht."""
+    new_app, goblin, _, _ = setup
+    a = new_app()
+    a.scene.set_grid(Grid(0, 0, 50))
+    a.scene.set_walls([Wall("w", 0, 0, 1, 0)])  # Format 3: keine Rückfrage beim Markieren
+    t = a.scene.create_token(125, 125, "#d03030")
+    a.dm_window.statusBar().clearMessage()
+    assert a.dm_window.set_player_figure(t.id, True)
+    assert "unbegrenzt" not in a.dm_window.statusBar().currentMessage()  # hell
+    a.dm_window.set_player_figure(t.id, False)
+    a.scene.set_ambient_light("dunkel")
+    a.dm_window.statusBar().clearMessage()
+    assert a.dm_window.set_player_figure(t.id, True)
+    assert "1 Spielerfigur(en) sehen hier unbegrenzt" in a.dm_window.statusBar().currentMessage()
+
+
+def test_hint_after_loading_dark_scene(setup, ambient_light_answer):
+    """M1 nach dem Bau (E-114): Nach dem Laden einer dunklen Szene mit unbegrenzter
+    Spielerfigur hängt der Hinweis an der Ladezeile."""
+    new_app, goblin, _, _ = setup
+    a = saved_scene(new_app, goblin)
+    t = a.scene.create_token(125, 125, "#d03030")
+    a.scene.set_gives_vision(t.id, True)
+    a.scene.set_ambient_light("dunkel")
+    assert a.save()
+    b = new_app()
+    b.load("Hinterhalt")
+    message = b.dm_window.statusBar().currentMessage()
+    assert message.startswith("Szene geladen") and "sehen hier unbegrenzt" in message
+
+
 def test_restore_without_feet_asks(setup, ambient_light_answer):
     """Auch die Wiederherstellung einer Sicherung ohne Fuß pro Feld fragt (H1)."""
     new_app, goblin, _, base = setup
@@ -766,6 +858,17 @@ def test_sight_menus_only_for_player_figures(setup):
     labels = [x.text() for x in sub.actions()]
     assert "60 Fuß (0,9 Felder)" in labels
     assert next(x for x in sub.actions() if x.text() == "60 Fuß (0,9 Felder)").isChecked()
+    # "Sicht dämmrig" setzt nur die dämmrige Sichtweite (N3 nach dem Bau)
+    dim_menu = next(
+        x.menu() for x in a.dm_window.token_menu(t.id).actions() if x.text() == "Sicht dämmrig"
+    )
+    assert dim_menu.actions()[0].isChecked()  # dämmrig noch unbegrenzt
+    next(x for x in dim_menu.actions() if x.text().startswith("30 Fuß")).trigger()
+    assert (token.sight_dim, token.sight_dark) == (30, 60)
+    dim_menu = next(
+        x.menu() for x in a.dm_window.token_menu(t.id).actions() if x.text() == "Sicht dämmrig"
+    )
+    assert next(x for x in dim_menu.actions() if x.text().startswith("30 Fuß")).isChecked()
 
 
 @pytest.mark.parametrize(
@@ -776,10 +879,14 @@ def test_sight_menus_only_for_player_figures(setup):
         (60, 70, "60 Fuß (0,9 Felder)"),
         (90, 20, "90 Fuß (4,5 Felder)"),
         (0, 100, "0 Fuß (0 Felder)"),
+        (90, 40, "90 Fuß (2,3 Felder)"),  # 2,25 kaufmännisch (N5 nach dem Bau)
+        (30, 40, "30 Fuß (0,8 Felder)"),  # 0,75
+        (120, 80, "120 Fuß (1,5 Felder)"),
     ],
 )
 def test_sight_label(feet, per_cell, text):
-    """N1 zu Plan 31b: Umrechnung mit der aktuellen Angabe, Komma bei krummen Werten."""
+    """N1 zu Plan 31b: Umrechnung mit der aktuellen Angabe, Komma bei krummen Werten,
+    kaufmännisch gerundet (N5 nach dem Bau)."""
     assert sight_label(feet, per_cell) == text
 
 
@@ -787,8 +894,8 @@ def test_sight_label(feet, per_cell, text):
 
 
 def test_dialog_preselection_and_choice(qapp):
-    dialog = SceneSettingsDialog(None, True, "Text")
-    assert dialog.light_box.currentText() == "hell"
+    dialog = SceneSettingsDialog(None, "Text")
+    assert dialog.light_box.currentData() == "hell"
     assert dialog.feet_box.currentData() == 5
     assert [dialog.feet_box.itemData(i) for i in range(dialog.feet_box.count())] == [
         5,
@@ -810,9 +917,11 @@ def test_dialog_preselection_and_choice(qapp):
 
 
 @pytest.mark.parametrize("how", ["abbrechen", "esc", "kreuz"])
-def test_dialog_cancel_means_bright_and_five(qapp, how):
-    dialog = SceneSettingsDialog(None, True, "Text")
-    dialog.light_box.setCurrentText("dunkel")
+def test_dialog_cancel_gives_nothing(qapp, how):
+    """Abbrechen, Esc und Kreuz: keine Werte (None). Die neue Szene macht daraus hell und
+    5 Fuß, das Laden lässt den Wert unbestätigt (E-114)."""
+    dialog = SceneSettingsDialog(None, "Text")
+    dialog.light_box.setCurrentIndex(2)
     dialog.feet_box.setCurrentIndex(3)
     dialog.show()
     if how == "abbrechen":
@@ -822,31 +931,93 @@ def test_dialog_cancel_means_bright_and_five(qapp, how):
     else:
         dialog.close()
     assert dialog.result() == QDialog.DialogCode.Rejected
-    assert dialog.chosen() == ("hell", 5)
+    assert dialog.chosen() is None
 
 
-def test_dialog_feet_only(qapp):
-    dialog = SceneSettingsDialog(None, False, "Text")
-    assert dialog.light_box is None
-    dialog.feet_box.setCurrentIndex(2)
+@pytest.mark.parametrize("light", ["hell", "dämmrig", "dunkel"])
+def test_dialog_preset_with_loaded_light(qapp, light):
+    """M4 nach dem Bau: Beim Laden vorbelegt mit der geladenen Grundhelligkeit, Wert über
+    itemData (N6)."""
+    dialog = SceneSettingsDialog(None, "Text", light)
+    assert dialog.light_box.currentData() == light
+    assert dialog.feet_box.currentData() == 5
     dialog.accept()
-    assert dialog.chosen() == ("hell", 20)
+    assert dialog.chosen() == (light, 5)
 
 
-@pytest.mark.parametrize(("accept", "expected"), [(True, ("dämmrig", 40)), (False, ("hell", 5))])
-def test_window_asks_with_real_dialog(setup, monkeypatch, accept, expected):
+def test_load_text_names_older_version(qapp):
+    """M4 nach dem Bau: Der Ladedialog nennt den vermutlichen Grund und die Folgen."""
+    assert "älteren Stand" in LOAD_TEXT and "Sichtweiten" in LOAD_TEXT
+    assert "Abbrechen" in LOAD_TEXT
+
+
+@pytest.mark.parametrize(
+    ("accept", "new_scene", "load"),
+    [(True, ("dämmrig", 40), ("dämmrig", 40)), (False, ("hell", 5), None)],
+)
+def test_window_asks_with_real_dialog(setup, monkeypatch, accept, new_scene, load):
     """Die echten Abfragen des Fensters bedienen den Dialog (ohne die Antworten aus
-    conftest)."""
+    conftest). Abbrechen: neue Szene hell und 5 Fuß, Laden None (M3 nach dem Bau)."""
     new_app, _, _, _ = setup
     a = new_app()
+    presets = []
 
     def exec_(dialog):
-        if dialog.light_box is not None:
-            dialog.light_box.setCurrentText("dämmrig")
+        presets.append(dialog.light_box.currentData())
+        dialog.light_box.setCurrentIndex(1)
         dialog.feet_box.setCurrentIndex(4)
         dialog.accept() if accept else dialog.reject()
         return dialog.result()
 
     monkeypatch.setattr(window_module.SceneSettingsDialog, "exec", exec_)
-    assert REAL_ASK_SCENE_SETTINGS(a.dm_window) == expected
-    assert REAL_ASK_FEET_PER_CELL(a.dm_window) == expected[1]
+    assert REAL_ASK_SCENE_SETTINGS(a.dm_window) == new_scene
+    assert REAL_ASK_LOAD_SETTINGS(a.dm_window, "dunkel") == load
+    assert presets == ["hell", "dunkel"]
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not a.dm_window.findChildren(SceneSettingsDialog)  # Dialoge abgeräumt
+
+
+# --- Speicherleck Rechtsklick-Menü (Nacharbeit 31, Entscheidung Emil 2026-11-27) ---
+
+
+@pytest.mark.parametrize("on_token", [True, False], ids=["token", "karte"])
+def test_context_menu_is_removed_after_use(setup, monkeypatch, on_token):
+    """Jedes Rechtsklick-Menü (etwa 160 KB) blieb am Fenster bis zum Programmende. Nach dem
+    Schließen wird es abgeräumt, der gewählte Eintrag wirkt trotzdem (er löst noch während
+    exec aus)."""
+    new_app, _, _, _ = setup
+    a = new_app()
+    a.scene.set_grid(Grid(0, 0, 50))
+    t = a.scene.create_token(125, 125, "#d03030")
+    window = a.dm_window
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    before = len(window.findChildren(QMenu))
+    chosen = None  # erst Menüs ohne Auswahl schließen, beim letzten einen Eintrag wählen
+
+    # Ersatz am erzeugten Menü: Ein Ersatz auf der Klasse QMenu greift bei PySide nicht
+    original = window.context_menu
+
+    def context_menu(*args):
+        menu = original(*args)
+
+        def fake_exec(*_):
+            if chosen is None:
+                return
+            actions = [x for x in menu.actions() if x.text().startswith(chosen)]
+            if actions and actions[0].menu() is None:
+                actions[0].trigger()
+
+        menu.exec = fake_exec
+        return menu
+
+    monkeypatch.setattr(window, "context_menu", context_menu)
+    event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5), QPoint(5, 5))
+    for i in range(5):
+        if i == 4:
+            chosen = "Löschen (Entf)" if on_token else "Token anlegen"
+        window._show_context_menu(125, 125, t.id if on_token else None, event)
+    # Die Ereignisschleife der App führt das verzögerte Löschen aus, im Test von Hand
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert len(window.findChildren(QMenu)) == before
+    if on_token:
+        assert t.id not in a.scene.tokens  # Eintrag hat gewirkt

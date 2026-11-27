@@ -2766,3 +2766,44 @@ Befunde der Prüfung in frischer Sitzung (von Emil im Chat übergeben), Bewertun
 - Antworten Emil im Chat (2026-11-27), "1. bis 5. ja" auf vier Fragen: 1. Praxischeck mit allen 10 Schritten wie erwartet (auch alte Szene aus Session 1 fragt nach Fuß pro Feld, Szene aus dem ersten Praxischeck bricht ab). 2. Nachtrag F5 stimmt, Haken gesetzt. 3. Gemeinsamer Commit von 31 und 31b. 4. Speicherwachstum +34 MB (Dauertest mit Sicht) kommt zusammen mit den Ausreißern von 350 ms bis 1 s in die nächste Untersuchungseinheit
 - Commit "Einheit 31 und 31b (F5): Sichtweiten in Fuß, runder Sichtbereich, Grundhelligkeit und Fuß pro Feld"
 - Offen: Prüfung nach dem Bau für 31 und 31b (Pflicht, E-113), danach Untersuchungseinheit Ausreißer und Speicher
+
+
+## Aktueller Stand (2026-11-27, Prüfung nach dem Bau 31 und 31b, Bewertung)
+Befunde der Prüfung in frischer Sitzung (Commit 4501652, von Emil im Chat übergeben), keine hohen. Bewertung Claude:
+- M1 Hinweis auf unbegrenzte Sicht greift im Normalablauf nie (nur beim Umschalten über den Knopf): berechtigt. Vorschlag: Hinweis auch, wenn eine Figur zur Spielerfigur wird, nach der Abfrage bei neuer Szene und nach dem Laden, jeweils wenn die Stufe nicht hell ist
+- M2 Begrenzung der Zwischenspeicher ungetestet, +34 MB nicht zuzuordnen (Vergleichsrechnung baut je Prüfung neue große Zwischenspeicher): berechtigt. Vorschlag: Test "höchstens so viele Bereiche wie Figuren" und getrennte Speichermessung in der Untersuchungseinheit
+- M3 Abbrechen im Ladedialog bestätigt 5 Fuß dauerhaft (H1 mit einem Klick): berechtigt, eigener Fehler. Vorschlag: Abbrechen lässt den Wert unbestätigt, Knopf zeigt "Feld: 5 Fuß?", beim nächsten Laden wird wieder gefragt
+- M4 Rundweg über einen älteren Stand: nur Fuß pro Feld wird nachgefragt, Licht und Sichtweiten still verloren: berechtigt. Vorschlag: Ladedialog nennt den vermutlichen Grund und fragt die Grundhelligkeit mit ab, vorbelegt mit dem geladenen Wert
+- N1 Kennwort-Test gerade Richtung und repr wieder aufnehmen, N2 Positivkontrollen der 20000er ergänzen, N3 Sichtweite im Dauertest über das Menü und Menütest "Sicht dämmrig", N4 `Figure` mit Namen bauen, N5 kaufmännisch runden in `sight_label`, N6 Lichtstufe über itemData, N7 Eintrag zu "feet_per_cell immer schreiben" im Entscheidungslog: alle übernehmen
+- Leistungshinweise (große Matrix in `sight_area`, Neuberechnung beim Hin- und Herschalten): in die Untersuchungseinheit
+- Wartet auf Emil: Entscheidungen
+
+
+## Aktueller Stand (2026-11-27, Nacharbeiten nach Prüfung zu 31 freigegeben)
+- Entscheidungen Emil im Chat (2026-11-27), alle ja (E-114): 1. Hinweis auf unbegrenzte Sicht auch, wenn ein Token zur Spielerfigur wird, nach dem Dialog der neuen Szene und nach dem Laden, jeweils wenn nicht hell (M1). 2. Abbrechen im Ladedialog lässt Fuß pro Feld unbestätigt, Knopf "Feld: 5 Fuß?", erneute Abfrage beim nächsten Laden (M3). 3. Ladedialog nennt den vermutlichen Grund und fragt die Grundhelligkeit mit ab, vorbelegt mit dem geladenen Wert (M4). 4. M2 und Leistungshinweise in die Untersuchungseinheit. 5. N1 bis N7 wie bewertet. 6. Bau ohne eigenen Plan und ohne weitere Prüfung, Commit "Nacharbeiten nach Prüfung zu 31" nach Freigabe
+- Bau beginnt
+
+
+## Aktueller Stand (2026-11-27, Nacharbeiten nach Prüfung zu 31 gebaut, Langfassung mit Sicht rot)
+- Gebaut: M1 Hinweis über `DmWindow.hint_unlimited_sight` (Umschalten, `set_player_figure`, nach dem Dialog der neuen Szene, nach dem Laden an der Ladezeile). M3 `scene_to_dict` schreibt `feet_per_cell` nur bestätigt, Abbrechen im Ladedialog lässt den Wert offen, Knopf "Feld: 5 Fuß?", Statuszeile "Fuß pro Feld noch offen". M4 `ask_load_settings(Licht)` mit Text `LOAD_TEXT` und Lichtauswahl, vorbelegt. N1 Kennwort-Test gerade und diagonal mit `repr`. N2 Positivkontrollen der 20000er. N3 Sichtweiten im Dauertest über `token_menu`, Menütest "Sicht dämmrig". N4 `vision_figures` als Wörterbücher, `Figure(**…)`, drei Zeilen in `test_player_figures.py` angepasst. N5 kaufmännisch runden (Decimal). N6 Lichtstufe über itemData. N7 E-114. Dazu: die beiden neuen Dialoge werden nach dem Schließen abgeräumt (`deleteLater`)
+- Ganze Suite 1757 grün, 2 übersprungen, Exit-Code 0, ruff sauber. 12 Sabotagen gegen die Nacharbeit, alle erkannt, Prüfsummen gleich
+- Langfassungen: ohne Sicht -8 MB, grün. Mit Sicht +142 MB, rot (Grenze 50)
+- Ursache gemessen (Skript `menu_speicher.py` im Scratchpad): Jedes Rechtsklick-Menü (`token_menu`) kostet etwa 160 KB und wird in der App nach `exec` nie abgeräumt (`window.py`, Kontextmenü), es hängt am Fenster bis zum Programmende. Älter als Einheit 31. Im Test greift `deleteLater` mit `processEvents` nicht, erst das Ausführen der verzögerten Löschung gibt den Speicher frei. N3 (etwa 770 Menüs im Lauf) hat das Leck sichtbar gemacht
+- Nicht behoben, wartet auf Entscheidung Emil. Die Grenze wird nicht angehoben
+- Entscheidungen Emil im Chat (2026-11-27): 1. Leck jetzt beheben (Menü nach dem Schließen abräumen, eigener Test): ja. 2. Dauertest führt das Abräumen nach jedem Menü aus wie die Ereignisschleife der App: ja. 3. Kein eigener Commit, die Behebung kommt in den Commit der Nacharbeit (bewusste Ausnahme von "eine Änderung pro Commit")
+
+
+## Aktueller Stand (2026-11-27, Speicherleck Rechtsklick-Menü behoben, Langfassungen grün)
+- `ui_dm/window.py` `_show_context_menu`: Menü nach `exec` mit `deleteLater` abgeräumt (der gewählte Eintrag löst noch während `exec` aus)
+- Test `test_context_menu_is_removed_after_use` (Token und Karte): fünf Rechtsklicks, nach dem verzögerten Löschen hängt kein zusätzliches Menü am Fenster, "Löschen" hat gewirkt. `test_window_asks_with_real_dialog` prüft zusätzlich, dass die Dialoge abgeräumt sind. Dauertest führt nach jedem Menü das verzögerte Löschen aus
+- Eigene Fehler: Ersatz für `QMenu.exec` auf der Klasse greift bei PySide nicht, der Test hing im echten modalen Menü (beide hängenden Testprozesse beendet, Emils Programmfenster nicht angefasst). Danach Rechtsklick auf ein schon gelöschtes Token. Beides im Test korrigiert
+- Gegenproben: ohne Abräumen des Menüs und ohne Abräumen des Ladedialogs je rot
+- Ganze Suite 1759 grün, 2 übersprungen, Exit-Code 0, 2:20 min, ruff sauber
+- Langfassungen: mit Sicht 20000 Aktionen in 11,1 min, 762 Licht-, 772 Sichtweiten- (über das Menü), 600 Fuß-pro-Feld-Wechsel, langsamste Aktion 935 ms, +33 MB (Grenze 50), grün. Ohne Sicht 2,2 min, langsamste Aktion 292 ms, -11 MB, grün. Die verbleibenden +33 MB (wie +34 MB vor N3) bleiben in der Untersuchungseinheit
+- Offen: Freigabe und Commit "Nacharbeiten nach Prüfung zu 31", danach Untersuchungseinheit (Ausreißer, +33 MB, weitere Dialoge ohne Abräumen wie Notizen, Bibliothek, Kürzel)
+
+
+## Aktueller Stand (2026-11-27, Nacharbeiten nach Prüfung zu 31: Praxischeck, Freigabe und Commit)
+- Antworten Emil im Chat (2026-11-27): Praxischeck mit allen 6 Schritten wie erwartet (Hinweis bei neuer Spielerfigur, Menü "Sicht dämmrig", Ladedialog mit Grund und vorbelegtem Licht, Abbrechen lässt "Feld: 5 Fuß?" offen ohne ungespeicherte Änderung, erneute Abfrage beim nächsten Laden). Commit freigegeben
+- Commit "Nacharbeiten nach Prüfung zu 31: Ladedialog mit Licht, offene Fuß-pro-Feld-Angabe, Hinweise, Speicherleck Rechtsklick-Menü"
+- Einheit 31 (F5) damit abgeschlossen. Nächster Schritt: Untersuchungseinheit (Ausreißer von 350 ms bis 1 s, Speicherwachstum +33 MB im Dauertest mit Sicht, Begrenzung der Zwischenspeicher, weitere Dialoge ohne Abräumen), Plan und Feature-Zuordnung offen

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable, Iterable
+from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from html import escape
 from pathlib import Path
@@ -38,7 +39,9 @@ from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import (
+    DEFAULT_FEET_PER_CELL,
     FEET_PER_CELL_CHOICES,
+    LIGHT_BRIGHT,
     LIGHT_DARK,
     LIGHT_DIM,
     LIGHT_LEVELS,
@@ -52,7 +55,12 @@ from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
-from dnd_tool.ui_dm.scene_settings_dialog import SceneSettingsDialog, feet_label
+from dnd_tool.ui_dm.scene_settings_dialog import (
+    LOAD_TEXT,
+    NEW_SCENE_TEXT,
+    SceneSettingsDialog,
+    feet_label,
+)
 from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
     BY_NAME,
@@ -529,11 +537,13 @@ def image_filter(suffixes: Iterable[str]) -> str:
 def sight_label(feet: int, feet_per_cell: int) -> str:
     """Menüeintrag einer Sichtweite: "60 Fuß (12 Felder)" mit der aktuellen Umrechnung
     (E-113). Krumme Werte mit einer Nachkommastelle und deutschem Komma (N1 zu Plan 31b)."""
-    cells = feet / feet_per_cell
-    if cells == int(cells):
+    # Kaufmännisch gerundet: 2,25 wird 2,3 (N5 nach dem Bau, Python rundet sonst zur geraden
+    # Ziffer). Rechnung mit Dezimalzahlen, damit 0,75 nicht als 0,7499… ankommt
+    cells = Decimal(feet) / Decimal(feet_per_cell)
+    if cells == cells.to_integral_value():
         count = str(int(cells))
     else:
-        count = f"{cells:.1f}".replace(".", ",")
+        count = str(cells.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)).replace(".", ",")
     unit = "Feld" if cells == 1 else "Felder"
     return f"{feet} Fuß ({count} {unit})"
 
@@ -987,10 +997,13 @@ class DmWindow(QMainWindow):
         self.light_button.setText(f"Licht: {level}")
         for name, action in self.light_actions.items():
             action.setChecked(name == level)
-        feet = self.renderer.model.feet_per_cell
-        self.feet_button.setText(f"Feld: {feet_label(feet)}")
+        model = self.renderer.model
+        feet = model.feet_per_cell
+        # Unbestätigt (Abbrechen im Ladedialog, M3 nach dem Bau, E-114): mit Fragezeichen
+        mark = "" if model.feet_per_cell_known else "?"
+        self.feet_button.setText(f"Feld: {feet_label(feet)}{mark}")
         for value, action in self.feet_actions.items():
-            action.setChecked(value == feet)
+            action.setChecked(value == feet and model.feet_per_cell_known)
 
     def set_feet_per_cell(self, feet: int) -> None:
         """Fuß pro Gridfeld ändern (E-113). Die Sicht rechnet sofort neu."""
@@ -1000,36 +1013,48 @@ class DmWindow(QMainWindow):
     def set_ambient_light(self, level: str) -> None:
         """Grundhelligkeit ändern (F5). Hinweis, wenn eine Spielerfigur in dieser Stufe
         unbegrenzt sieht (N-e, E-111)."""
-        model = self.renderer.model
-        model.set_ambient_light(level)
+        self.renderer.model.set_ambient_light(level)
         self._update_light_button()
+        self.hint_unlimited_sight()
+
+    def hint_unlimited_sight(self, prefix: str = "") -> bool:
+        """Statuszeile nennt Spielerfiguren, die in der aktuellen Stufe unbegrenzt sehen
+        (N-e, E-111). Aufgerufen beim Umschalten, wenn ein Token zur Spielerfigur wird, nach
+        dem Dialog der neuen Szene und nach dem Laden (M1 nach dem Bau, E-114), dort hinter
+        ``prefix``. Im Hellen sehen alle unbegrenzt, dann kein Hinweis. Rückgabe: gezeigt."""
+        model = self.renderer.model
+        level = model.ambient_light
         unlimited = model.figures_unlimited_in(level)
-        if unlimited:
-            self.statusBar().showMessage(
-                f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
-                f"(Rechtsklick auf die Figur, Sicht {level}).",
-                8000,
-            )
+        if not unlimited:
+            return False
+        hint = (
+            f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
+            f"(Rechtsklick auf die Figur, Sicht {level})."
+        )
+        if prefix:
+            self.statusBar().showMessage(f"{prefix} {hint}")
+        else:
+            self.statusBar().showMessage(hint, 8000)
+        return True
 
     def ask_scene_settings(self) -> tuple[str, int]:
         """Grundhelligkeit und Fuß pro Feld einer neuen Szene in einem Dialog (E-110,
         E-113). Abbrechen, Esc und Kreuz heißen hell und 5 Fuß (N1, M6 zu Plan 31b)."""
-        dialog = SceneSettingsDialog(
-            self, True, "Neue Szene: Wie hell ist es, und wie viel Fuß ist ein Gridfeld?"
-        )
+        dialog = SceneSettingsDialog(self, NEW_SCENE_TEXT)
         dialog.exec()
-        return dialog.chosen()
+        chosen = dialog.chosen()
+        dialog.deleteLater()  # am Fenster hängend, sonst bliebe er bis zum Schließen
+        return chosen or (LIGHT_BRIGHT, DEFAULT_FEET_PER_CELL)
 
-    def ask_feet_per_cell(self) -> int:
-        """Fuß pro Feld für eine geladene Szene ohne gespeicherten Wert (H1 zu Plan 31b).
-        Abbrechen heißt 5 Fuß."""
-        dialog = SceneSettingsDialog(
-            self,
-            False,
-            "Diese Szene kennt noch keine Angabe, wie viel Fuß ein Gridfeld entspricht.",
-        )
+    def ask_load_settings(self, light: str) -> tuple[str, int] | None:
+        """Grundhelligkeit und Fuß pro Feld für eine geladene Szene ohne gespeicherte Fuß
+        pro Feld (H1 zu Plan 31b, M4 nach dem Bau), vorbelegt mit der geladenen
+        Grundhelligkeit. None bei Abbrechen: der Wert bleibt unbestätigt (M3, E-114)."""
+        dialog = SceneSettingsDialog(self, LOAD_TEXT, light)
         dialog.exec()
-        return dialog.chosen()[1]
+        chosen = dialog.chosen()
+        dialog.deleteLater()
+        return chosen
 
     def _update_vision_hint(self) -> None:
         """Statuszeile nennt Spielerfiguren ohne Sicht und den Grund (E-071 bis E-073).
@@ -1503,6 +1528,8 @@ class DmWindow(QMainWindow):
         if on and not model.keeps_format3 and not self.ask_format3():
             return False
         model.set_gives_vision(token_id, on)
+        if on:
+            self.hint_unlimited_sight()  # M1 nach dem Bau (E-114)
         return True
 
     def ask_format3(self) -> bool:
@@ -1781,7 +1808,11 @@ class DmWindow(QMainWindow):
     def _show_context_menu(
         self, x: float, y: float, token_id: str | None, event: QContextMenuEvent
     ) -> None:
-        self.context_menu(x, y, token_id).exec(event.globalPos())
+        menu = self.context_menu(x, y, token_id)
+        menu.exec(event.globalPos())  # der gewählte Eintrag löst noch während exec aus
+        # Abräumen: am Fenster hängend blieb jedes Menü (etwa 160 KB) bis zum Programmende
+        # (Langfassung des Dauertests mit Sicht, 2026-11-27)
+        menu.deleteLater()
 
     def context_menu(self, x: float, y: float, token_id: str | None) -> QMenu:
         """Menü für Token oder Karte, oben "Tür öffnen/schließen", wenn eine Tür nah ist."""
