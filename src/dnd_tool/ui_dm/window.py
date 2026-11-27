@@ -25,14 +25,17 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFormLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QSpinBox,
     QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from dnd_tool.core.camera import PlayerCamera
@@ -44,17 +47,21 @@ from dnd_tool.core.scene import (
     LIGHT_BRIGHT,
     LIGHT_DARK,
     LIGHT_DIM,
+    LIGHT_KINDS,
     LIGHT_LEVELS,
+    LIGHT_RANGE_MAX,
+    LIGHT_RANGE_STEP,
     NOTES_MAX,
     SIGHT_RANGES,
     TOKEN_COLORS,
     TOKEN_SIZES,
     normalize_notes,
+    valid_light_values,
 )
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
-from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
+from dnd_tool.ui_dm.renderer import DmLightItem, DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.scene_settings_dialog import (
     LOAD_TEXT,
     NEW_SCENE_TEXT,
@@ -322,10 +329,13 @@ class DmView(CameraView):
         super().mousePressEvent(event)
 
     def _token_at(self, pos: QPoint) -> bool:
-        """Liegt ein Token unter dem Mauszeiger? Es hat Vorrang vor der Tür (W3)."""
+        """Liegt ein Token oder ein sichtbares Lichtsymbol unter dem Mauszeiger? Beide haben
+        Vorrang vor der Tür (W3, F6 E-118)."""
         for item in self.items(pos):
             while item is not None:
                 if isinstance(item, DmTokenItem):
+                    return True
+                if isinstance(item, DmLightItem) and item.isVisible():
                     return True
                 item = item.parentItem()
         return False
@@ -565,6 +575,51 @@ LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
 SHOW_HINT = f"Rechtsklick oder {keys_text('toggle_visibility')} zum Zeigen"
 
 
+class LightValuesDialog(QDialog):
+    """Lichtwerte einer Quelle (F6, E-116): hell und dämmrig dahinter in Fuß, 0 bis 120 in
+    5er-Schritten. OK ist bei 0 und 0 gesperrt (E-117)."""
+
+    def __init__(self, parent: QWidget | None, bright: int, dim: int) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Lichtwerte")
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.bright_box = self._box(bright)
+        self.dim_box = self._box(dim)
+        form.addRow("Hell (Fuß):", self.bright_box)
+        form.addRow("Dämmrig dahinter (Fuß):", self.dim_box)
+        layout.addLayout(form)
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
+        )
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        self.bright_box.valueChanged.connect(self._check)
+        self.dim_box.valueChanged.connect(self._check)
+        self._check()
+
+    def _box(self, value: int) -> QSpinBox:
+        box = QSpinBox(self)
+        box.setRange(0, LIGHT_RANGE_MAX)
+        box.setSingleStep(LIGHT_RANGE_STEP)
+        box.setStepType(QSpinBox.StepType.DefaultStepType)
+        box.setValue(value)
+        return box
+
+    def _check(self) -> None:
+        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        ok.setEnabled(valid_light_values(*self.values()))
+
+    def values(self) -> tuple[int, int]:
+        """Werte auf 5er-Schritte gerundet (eingetippte Zwischenwerte)."""
+        step = LIGHT_RANGE_STEP
+        return (
+            int(round(self.bright_box.value() / step) * step),
+            int(round(self.dim_box.value() / step) * step),
+        )
+
+
 class ShortcutsDialog(QDialog):
     """Übersicht aller Kürzel (F1), nach Gruppen, aus der zentralen Liste."""
 
@@ -781,6 +836,12 @@ class DmWindow(QMainWindow):
         self.action_vision.setCheckable(True)
         self.action_vision.setChecked(True)
         self.action_vision.toggled.connect(lambda on: self.renderer.set_vision_preview(on))
+        # Lichtquellen (F6): Symbole und Kreise nur im DM-Fenster, abschaltbar (E-116),
+        # nicht gespeichert (N4 der Prüfung zu Plan 33)
+        self.action_lights = QAction("Lichter zeigen", self)
+        self.action_lights.setCheckable(True)
+        self.action_lights.setChecked(True)
+        self.action_lights.toggled.connect(lambda on: self.renderer.set_lights_visible(on))
         self.action_doors = QAction("Türen setzen", self)
         self.action_doors.setCheckable(True)
         self.action_doors.toggled.connect(lambda on: self._wall_toggled(DOOR_PLACE, on))
@@ -812,6 +873,7 @@ class DmWindow(QMainWindow):
             self.action_doors,
             self.action_vision,
             self.action_auto_vision,
+            self.action_lights,
             self.action_player_here,
             self.action_player_all,
             self.action_player_fullscreen,
@@ -1138,6 +1200,7 @@ class DmWindow(QMainWindow):
         self.renderer = renderer
         self.view.setScene(renderer.scene)
         renderer.set_vision_preview(self.action_vision.isChecked())
+        renderer.set_lights_visible(self.action_lights.isChecked())
         self._watch_model()
         self.refresh_actions()
 
@@ -1819,9 +1882,110 @@ class DmWindow(QMainWindow):
         menu.deleteLater()
 
     def context_menu(self, x: float, y: float, token_id: str | None) -> QMenu:
-        """Menü für Token oder Karte, oben "Tür öffnen/schließen", wenn eine Tür nah ist."""
+        """Menü für Token, Lichtsymbol oder Karte, oben "Tür öffnen/schließen", wenn eine Tür
+        nah ist. Das Token hat Vorrang vor einem Lichtsymbol darunter (E-118), dessen
+        Einträge stehen dann im Token-Menü (E-119)."""
         door = self._door_near(x, y)
-        return self.token_menu(token_id, door) if token_id else self.map_menu(x, y, door)
+        if token_id:
+            return self.token_menu(token_id, door, x, y)
+        light_id = self.renderer.light_at(x, y)
+        if light_id is not None:
+            return self.light_menu(light_id)
+        return self.map_menu(x, y, door)
+
+    # --- Lichtquellen (F6, E-116 bis E-119) ---
+
+    def light_menu(self, light_id: str) -> QMenu:
+        """Rechtsklick auf ein Lichtsymbol: An/Aus, Werte, Löschen."""
+        menu = QMenu(self)
+        self._fill_light_actions(menu, light_id, "Löschen")
+        return menu
+
+    def _fill_light_actions(self, menu: QMenu, light_id: str, remove_label: str) -> None:
+        model = self.renderer.model
+        light = model.lights[light_id]
+        switch = menu.addAction("Licht an")
+        switch.setCheckable(True)
+        switch.setChecked(light.on)
+        switch.triggered.connect(lambda checked: model.set_light_on(light_id, checked))
+        values = menu.addAction("Lichtwerte …")
+        values.triggered.connect(lambda: self.edit_light_values(light_id))
+        remove = menu.addAction(remove_label)
+        remove.triggered.connect(lambda: model.remove_light(light_id))
+
+    def _add_light_section(self, menu: QMenu, token_id: str, x, y) -> None:
+        """Licht im Token-Menü: tragen, und für ein getragenes Licht An/Aus, Werte, Ablegen,
+        Abnehmen. Dazu die freien Lichter unter dem Mauszeiger (E-119)."""
+        model = self.renderer.model
+        carry = menu.addMenu("Licht tragen")
+        for kind, (name, bright, dim) in LIGHT_KINDS.items():
+            action = carry.addAction(f"{name} ({bright} / {dim} Fuß)")
+            action.triggered.connect(lambda _=False, k=kind: self.carry_light(token_id, k))
+        carried = model.carried_light(token_id)
+        if carried is not None:
+            self._fill_light_actions(menu, carried.id, "Licht abnehmen")
+            drop = menu.addAction("Licht ablegen")
+            drop.triggered.connect(lambda: model.drop_light(carried.id))
+        if x is None or y is None:
+            return
+        for light_id in self.renderer.lights_at(x, y):
+            name = LIGHT_KINDS.get(model.lights[light_id].kind, ("Licht",))[0]
+            self._fill_light_actions(menu.addMenu(f"Licht hier: {name}"), light_id, "Löschen")
+
+    def set_light(self, kind: str, x: float, y: float) -> str:
+        """Freies Licht setzen (nur mit Grid, frei ohne Einrasten). Die Anzeige der Lichter
+        geht dabei wieder an (N7 der zweiten Prüfung)."""
+        light = self.renderer.model.add_light(kind, x, y)
+        self.action_lights.setChecked(True)
+        self._light_hint()
+        return light.id
+
+    def carry_light(self, token_id: str, kind: str) -> None:
+        """Token trägt ein Licht. Trägt es schon eins, fragt das Tool (E-118)."""
+        model = self.renderer.model
+        if model.carried_light(token_id) is not None and not self.ask_replace_light():
+            return
+        model.carry_light(token_id, kind, replace=True)
+        self.action_lights.setChecked(True)
+        self._light_hint()
+
+    def _light_hint(self) -> None:
+        """Hinweis, wenn ein Licht gerade nichts bewirkt (N3 der Prüfung zu Plan 33)."""
+        model = self.renderer.model
+        if model.ambient_light == LIGHT_BRIGHT:
+            self.statusBar().showMessage(
+                "Licht gesetzt. Es wirkt erst bei Licht dämmrig oder dunkel.", 8000
+            )
+        elif not model.auto_vision:
+            self.statusBar().showMessage(
+                "Licht gesetzt. Es wirkt nur bei eingeschalteter automatischer Sicht.", 8000
+            )
+
+    def edit_light_values(self, light_id: str) -> None:
+        light = self.renderer.model.lights[light_id]
+        values = self.ask_light_values(light.bright, light.dim)
+        if values is not None:
+            self.renderer.model.set_light_values(light_id, *values)
+
+    def ask_replace_light(self) -> bool:
+        """Token trägt schon ein Licht: ersetzen? Standard ist "Nein" (E-118)."""
+        answer = QMessageBox.question(
+            self,
+            "Licht tragen",
+            "Das Token trägt schon ein Licht. Ersetzen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def ask_light_values(self, bright: int, dim: int) -> tuple[int, int] | None:
+        """Dialog "Lichtwerte": hell und dämmrig in Fuß, 0 bis 120 in 5er-Schritten. None
+        bei Abbrechen."""
+        dialog = LightValuesDialog(self, bright, dim)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        values = dialog.values() if accepted else None
+        dialog.deleteLater()
+        return values
 
     def map_menu(self, x: float, y: float, door_id: str | None = None) -> QMenu:
         """Rechtsklick auf die Karte: Token anlegen (nur mit Grid, T2)."""
@@ -1830,11 +1994,17 @@ class DmWindow(QMainWindow):
         if self.renderer.model.grid is None:
             hint = menu.addAction("Token anlegen: erst Grid kalibrieren")
             hint.setEnabled(False)
+            light_hint = menu.addAction("Licht setzen: erst Grid kalibrieren")
+            light_hint.setEnabled(False)
             return menu
         create = menu.addMenu("Token hier anlegen")
         for name, color in TOKEN_COLORS.items():
             action = create.addAction(name)
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
+        lights = menu.addMenu("Licht hier setzen")  # F6, frei ohne Einrasten (E-117)
+        for kind, (name, bright, dim) in LIGHT_KINDS.items():
+            action = lights.addAction(f"{name} ({bright} / {dim} Fuß)")
+            action.triggered.connect(lambda _=False, k=kind: self.set_light(k, x, y))
         # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut. Gesperrt:
         # ein eigener ausgegrauter Eintrag, damit der Grund erkennbar bleibt (N4 nach 30)
         if self._library_problem() is not None:
@@ -1856,8 +2026,10 @@ class DmWindow(QMainWindow):
             manage.triggered.connect(self._on_manage_library)
         return menu
 
-    def token_menu(self, token_id: str, door_id: str | None = None) -> QMenu:
-        """Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Löschen."""
+    def token_menu(
+        self, token_id: str, door_id: str | None = None, x: float | None = None, y=None
+    ) -> QMenu:
+        """Rechtsklick auf ein Token: Größe, Farbe, Sichtbarkeit, Licht, Löschen."""
         model = self.renderer.model
         token = model.tokens[token_id]
         menu = QMenu(self)
@@ -1911,6 +2083,9 @@ class DmWindow(QMainWindow):
         if token.gives_vision:  # Sichtweiten nur bei Spielerfiguren (F5, N3)
             self._add_sight_menu(menu, token_id, LIGHT_DIM)
             self._add_sight_menu(menu, token_id, LIGHT_DARK)
+        if model.grid is not None:  # Lichter nur mit Grid (E-117)
+            menu.addSeparator()
+            self._add_light_section(menu, token_id, x, y)
         menu.addSeparator()
         delete = menu.addAction("Löschen (Entf)")
         delete.triggered.connect(lambda: self.renderer.model.remove_token(token_id))

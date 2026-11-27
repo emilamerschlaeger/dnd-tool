@@ -2971,3 +2971,55 @@ Vorschläge Claude:
 - Weiterer Wunsch Emil im Chat: "aufgrund der Länge sollen die Langtests ab sofort nur noch laufen, wenn sie aufgrund von zentralen Eingriffen nötig sind". Rückfrage Claude zur Abgrenzung von "zentral" (Regel aus 29c), noch offen
 - Umgesetzt (Claude): `run_soak` vergleicht `np.median` der ersten mit der zweiten Hälfte der Messpunkte (`MEMORY_MIN_HALF` = 3). Nachgerechnet mit den aufgezeichneten Messpunkten: 33a mit Sicht +8 statt +49 MB, 32 mit Sicht +9 statt +32 MB, 33a ohne Sicht -9 statt -17 MB. Gegenprobe künstliches Leck (60 KB je Sichtbarkeitswechsel) weiter erkannt. Kein neuer Langlauf (Wunsch Emil)
 - Commit "Einheit 33a (F6): Lichtquellen in Sicht und Speicher", mit Plan F6 und E-116 bis E-119
+
+
+## Aktueller Stand (2026-11-27, Regel Langfassungen, Plan Einheit 33b, Vorschlag)
+- Entscheidungen Emil im Chat (2026-11-27), alle ja (E-120): Langfassungen fest vor Abnahme und Beamer-Termin, bei Commits nur bei Änderungen an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`. Nötige Langläufe im Hintergrund. Weiter mit Plan 33b
+
+### Plan Einheit 33b (F6): Lichtquellen im DM-Fenster
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: Plan 33 überarbeitet, E-116 bis E-119.
+- `ui_dm/renderer.py`: Ebene für Lichter, nur im DM-Fenster. Freie Quelle: Symbol (Kreis mit Flamme in der Farbe der Art, Größe ein Viertel Feld) und zwei Reichweitenkreise (hell gestrichelt, dämmrig gepunktet). Getragene Quelle: nur die zwei Kreise um das Token, kein eigenes Symbol. Kreise fangen keine Maus. Z-Ebene über Karte und Tokens-Schatten, unter Tokens und unter dem DM-Fog-Overlay. Status "wirkt nicht" (an Wand, Träger versteckt, Träger ohne Ursprung, aus) als graues Symbol und Text im Tooltip (nur DM-Fenster)
+- `ui_dm/window.py`:
+  - Klick und Ziehen: Token hat Vorrang vor einem Lichtsymbol darunter (E-118), Lichtsymbol hat Vorrang vor einer Tür (Klick auf ein Lichtsymbol schaltet keine Tür). Ziehen eines freien Symbols mit `begin_light_move`/`move_light`/`end_light_move`, ohne Einrasten, Ende auch bei Moduswechsel, Szenenwechsel und Fokusverlust
+  - Rechtsklick Karte (nur mit Grid, sonst ausgegraut mit Hinweis): "Licht setzen" mit den Arten aus E-116
+  - Rechtsklick Token: "Licht tragen" (trägt es schon eins: Rückfrage "ersetzen?", E-118), bei getragenem Licht "Licht an/aus", "Lichtwerte …", "Licht ablegen", "Licht abnehmen". Dazu je freies Licht unter dem Mauszeiger ein Untermenü mit An/Aus, Werte, Löschen (E-119)
+  - Rechtsklick Lichtsymbol: An/Aus, "Lichtwerte …", Löschen
+  - Dialog "Lichtwerte": hell und dämmrig je 0 bis 120 in 5er-Schritten, OK gesperrt bei 0/0, nach dem Schließen abgeräumt
+  - Knopf "Lichter zeigen" in der Werkzeugleiste (nicht gespeichert). Aus: Symbole und Kreise unsichtbar und nicht klickbar, ein neu gesetztes Licht schaltet die Anzeige wieder ein
+  - Statuszeile beim Setzen eines Lichts: Hinweis, wenn die Szene hell ist oder die automatische Sicht aus (N3)
+- Planungsdateien: Nachtrag F6 in der Feature-Datei mit offenem Haken
+- Dauertest mit Sicht: Lichtaktionen (setzen, an/aus, Werte, tragen, ablegen, abnehmen, Ziehen mit Zwischenstand), `reference_seen` liest `scene.lights`, Tokens, `moving` und `light_moving` direkt und rechnet die Lichtkarte selbst, Positivkontrolle "Licht fügt Punkte hinzu", Gedächtnis nach reinen Lichtaktionen unverändert
+- Tests: Symbole und Kreise je Quelle, getragen ohne Symbol, Status grau mit Tooltip, Kreise ohne Maus, Vorrang Token vor Licht und Licht vor Tür, Ziehen (Startposition bis Loslassen, Ende bei Moduswechsel und Szenenwechsel), alle Menüs und Einträge, Rückfrage beim Ersetzen, Lichter unter dem Token im Token-Menü, Dialog (Schritte, 0/0 gesperrt, Abbrechen ändert nichts, abgeräumt), Knopf (aus: unsichtbar und nicht klickbar, neues Licht schaltet ein), Hinweise, keine Lichtelemente im Spielerfenster
+- Sabotagen: Token-Vorrang fehlt, Tür schaltet unter Lichtsymbol, Kreise fangen Maus, Ziehen ohne Startposition, Ziehen endet nicht beim Moduswechsel, Ersetzen ohne Rückfrage, Knopf aus lässt Symbole klickbar, 0/0 im Dialog möglich, Lichtsymbol im Spielerfenster
+- Langfassung: nicht nötig (E-120, keine Änderung an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`)
+- Praxischeck im Fenstermodus
+- Größtes Risiko: Bedienfehler durch Klick-Vorrang (Licht unter Token, Licht auf Tür) und volles DM-Fenster. Gegenmaßnahmen: Vorrang-Tests, Knopf "Lichter zeigen", Praxischeck
+- Alternative: Lichter nur über Menüs bedienen, ohne Ziehen. Einfacher, aber unbequem am Tisch
+- Prüfung: keine Prüfung des Plans (nur DM-Fenster und Tests). Prüfung nach dem Bau für 33a und 33b gemeinsam (Pflicht, E-118)
+
+
+## Aktueller Stand (2026-11-27, Plan 33b freigegeben, Bau)
+- Entscheidungen Emil im Chat (2026-11-27): Plan 33b freigegeben, Bau ohne Prüfung des Plans
+- Hinweis Emil im Chat: "Du musst nicht jedes Detail von mir bestätigen lassen. Es reicht, wenn du nächste Schritte erwähnst bzw. Vorschläge zum weiteren Vorgehen machst, wenn ich anderer Meinung bin, schreite ich ein." Widerspricht CLAUDE.md ("Ohne ausdrückliche Freigabe nichts umsetzen"). Vorschlag einer Änderung an CLAUDE.md mit Diff im Chat, CLAUDE.md bleibt bis zur Freigabe unverändert
+- Bau 33b beginnt
+
+
+## Aktueller Stand (2026-11-27, Einheit 33b gebaut: Lichtquellen im DM-Fenster)
+### Bauabschnitt 33b
+- `ui_dm/renderer.py`: `DmLightItem` (Symbol freier Quellen, ziehbar ohne Einrasten, Z 9 unter den Tokens), vier Pfade für Reichweiten (hell gestrichelt, dämmrig gepunktet, wirksam gelb, unwirksam grau, Z 8, ohne Maus, Form wie der Bereich der Sicht: Fußabdruck um R erweitert). Farbe je Art, grau mit Grund im Tooltip bei "aus" oder Status "wirkt nicht". `set_lights_visible`, `light_at`, `lights_at`, Ziehen über `light_drag_started`/`light_drag_finished`, Ende bei Moduswechsel (`end_motion`), Szenenwechsel (`set_renderer` ruft `end_motion`) und losgelassener Maustaste (Sicherheitsprüfung)
+- `ui_dm/window.py`: Knopf "Lichter zeigen" (nicht gespeichert, folgt beim Szenenwechsel). `context_menu`: Token vor Lichtsymbol vor Karte. Kartenmenü "Licht hier setzen" (ohne Grid ausgegrauter Hinweis). Token-Menü (nur mit Grid): "Licht tragen", bei getragenem Licht "Licht an", "Lichtwerte …", "Licht abnehmen", "Licht ablegen", dazu "Licht hier: …" für freie Lichter unter dem Mauszeiger. `light_menu`. `set_light`, `carry_light` (Rückfrage `ask_replace_light`, Standard Nein), `_light_hint` (helle Szene, Sicht aus), `edit_light_values`, `LightValuesDialog` (0 bis 120 in 5er-Schritten, OK bei 0/0 gesperrt, eingetippte Werte gerundet, abgeräumt). `_token_at` zählt sichtbare Lichtsymbole mit: kein Türklick unter einem Licht
+- `tests/test_ui_dm.py`: Erwartung im Kartenmenü ohne Grid um den Licht-Hinweis ergänzt (beide Einträge ausgegraut)
+- Dauertest mit Sicht: zwei freie und eine getragene Quelle zum Start, Lichtaktionen (3 % der Aktionen: setzen, an/aus, Werte, tragen mit Ersetzen, ablegen, abnehmen, Ziehen mit Prüfung des Zwischenstands), Gedächtnis nach jeder Lichtaktion unverändert, `reference_seen` rechnet die Lichtkarte selbst (Hilfen aus `test_unit33a`), Positivkontrollen Lichtaktionen und "Licht macht Punkte sichtbar"
+- Tests: `tests/test_unit33b.py` (19): Symbol und Kreise, getragen ohne Symbol, grau mit Grund, Spielerfenster ohne Lichtelemente, Knopf (unsichtbar, nicht klickbar, neues Licht schaltet ein), Hinweise, Token-Vorrang mit "Licht hier", Lichtsymbol vor Tür, Ziehen (Startposition bis Loslassen, Klemmen, Ende bei Moduswechsel und Szenenwechsel), alle Menüs, Rückfrage beim Ersetzen, ohne Grid keine Einträge, Dialog (Schritte, 0/0, Rundung, Abbrechen, abgeräumt)
+- Sabotagen: 15 gegen `tests/test_unit33b.py`, alle erkannt, Prüfsummen gleich. Gegen die kurze Fassung des Dauertests 4 Licht-Sabotagen aus 33a: 2 erkannt (Wand, aus), 2 nicht (versteckter Träger, Startposition beim Lichtziehen: in 300 Aktionen zu selten), beide erkennt `test_unit33a.py`
+- "Lichtsymbol im Spielerfenster" nicht als eigene Sabotage: Das Spielerfenster hat einen eigenen Renderer ohne Lichtebene, der Test prüft seine Elemente
+- Ganze Suite: 1871 grün, 2 übersprungen, Exit-Code 0, 2:29 min, ruff sauber
+- Langfassung: nach E-120 nicht nötig (keine Änderung an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`). Die um Lichter erweiterte Langfassung läuft damit zum ersten Mal bei der nächsten Abnahme
+- Nachtrag F6 in der Feature-Datei mit offenem Haken
+- Testliste des Plans 33b: alle umgesetzt
+
+
+## Aktueller Stand (2026-11-27, Einheit 33b: Praxischeck, Freigabe, Commit, CLAUDE.md)
+- Antworten Emil im Chat (2026-11-27): 1. Praxischeck mit allen 11 Schritten in Ordnung, "die Engine funktioniert". Merkposten: Darstellung im DM-Fenster noch anpassen, "aber nur wann Token zu sehen sind und welche Farbe hell / dämmrig haben" (E-121). 2. Nachtrag F6 stimmt, Haken gesetzt. 3. Commit 33b. 4. CLAUDE.md wie vorgeschlagen ändern
+- Commits: "Einheit 33b (F6): Lichtquellen im DM-Fenster", danach "CLAUDE.md: Freigaben auf Pläne, Commits, Haken und Richtungsfragen beschränkt" (eine Änderung pro Commit)
+- Nächster Schritt: Prüfprompt für die Pflichtprüfung nach dem Bau zu 33a und 33b

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from dnd_tool.core.grid import Grid, grid_lines
-from dnd_tool.core.scene import Scene, Token
+from dnd_tool.core.scene import LIGHT_KINDS, Scene, Token
 from dnd_tool.core.walls import WallIndex, open_ends
 from dnd_tool.ui_common.images import TokenImageCache
 
@@ -54,6 +54,21 @@ SNAP_MARK_PX = 6  # Radius der Fangpunkt-Markierung in Bildschirmpixeln
 OPEN_END_COLOR = "#ff2020"
 OPEN_END_PX = 10  # Durchmesser in Bildschirmpixeln
 OPEN_END_STUB = 1e-3  # Kartenpixel, unsichtbar kurz, aber nicht null
+
+# Lichtquellen (F6, E-116 bis E-119): nur im DM-Fenster. Symbole knapp unter den Tokens
+# (das Token hat beim Klicken Vorrang, E-118), Reichweiten darunter und ohne Maus
+Z_LIGHT_RANGES = 8
+Z_LIGHT_SYMBOLS = 9
+LIGHT_SYMBOL_CELLS = 0.25  # Durchmesser des Symbols in Feldern
+LIGHT_COLORS = {
+    "candle": "#fff2a0",
+    "lamp": "#ffd27a",
+    "lantern_hooded": "#ffb347",
+    "lantern_hood_down": "#c08040",
+    "torch": "#ff7a1a",
+}
+LIGHT_RANGE_COLOR = "#ffcc33"
+LIGHT_INACTIVE_COLOR = "#909090"
 
 HIDDEN_OPACITY = 0.5
 # Deckkraft des Fogs nur im DM-Fenster. Im Spielerfenster deckt er immer voll (E-040).
@@ -176,6 +191,43 @@ class DmTokenItem(QGraphicsEllipseItem):
             self._renderer.drag_finished()
 
 
+class DmLightItem(QGraphicsEllipseItem):
+    """Symbol einer freien Lichtquelle (F6). Ziehbar ohne Einrasten, meldet die Position
+    ans Modell. Getragene Quellen haben kein eigenes Symbol (E-117)."""
+
+    def __init__(self, light_id: str, renderer: DmRenderer) -> None:
+        super().__init__()
+        self.light_id = light_id
+        self._renderer = renderer
+        self.setZValue(Z_LIGHT_SYMBOLS)
+        self.setFlags(
+            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+
+    def itemChange(self, change, value):  # noqa: N802 (Qt-Name)
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            pos = self.pos()
+            self._renderer.light_moved(self.light_id, pos.x(), pos.y())
+        return super().itemChange(change, value)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._renderer.light_drag_started(self.light_id)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._renderer.light_drag_finished()
+
+
+def light_status_text(model: Scene, light_id: str) -> str:
+    """Status einer Lichtquelle aus der Sicht (DM-Daten). Ohne Sicht: leer."""
+    status = getattr(model.vision, "lights", {}).get(light_id)
+    return getattr(status, "status", "")
+
+
 class DmRenderer:
     """Hält die DM-Szene synchron mit dem Modell."""
 
@@ -283,6 +335,28 @@ class DmRenderer:
         self.open_end_points: list[tuple[float, float]] = []
         self._open_ends_version: int | None = None
         self.items: dict[str, DmTokenItem] = {}
+        # Lichtquellen (F6): Symbole freier Quellen, Reichweiten als vier Pfade (hell und
+        # dämmrig, wirksam und nicht wirksam), alle ohne Maus außer den Symbolen
+        self.light_items: dict[str, DmLightItem] = {}
+        self.light_ranges: dict[str, QGraphicsPathItem] = {}
+        for name, color, style in (
+            ("bright", LIGHT_RANGE_COLOR, Qt.PenStyle.DashLine),
+            ("dim", LIGHT_RANGE_COLOR, Qt.PenStyle.DotLine),
+            ("bright_off", LIGHT_INACTIVE_COLOR, Qt.PenStyle.DashLine),
+            ("dim_off", LIGHT_INACTIVE_COLOR, Qt.PenStyle.DotLine),
+        ):
+            path_item = QGraphicsPathItem()
+            pen = QPen(QColor(color), 2)
+            pen.setCosmetic(True)
+            pen.setStyle(style)
+            path_item.setPen(pen)
+            path_item.setBrush(Qt.BrushStyle.NoBrush)
+            path_item.setZValue(Z_LIGHT_RANGES)
+            path_item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+            self.scene.addItem(path_item)
+            self.light_ranges[name] = path_item
+        self.lights_visible = True  # Knopf "Lichter zeigen", nicht gespeichert (N4, N7)
+        self.light_dragging: str | None = None
         self.images = TokenImageCache()
         # Während des Ziehens bewegt sich das Token live, auch bei den Spielern
         # (Wunsch Emil). Eingerastet wird erst beim Loslassen (T5).
@@ -354,6 +428,94 @@ class DmRenderer:
             self._draw_open_ends()
         if self.model.vision is not self._drawn_vision:
             self._draw_vision()
+        self._sync_lights()
+
+    # --- Lichtquellen (F6, E-116 bis E-119) ---
+
+    def _sync_lights(self) -> None:
+        model = self.model
+        free = {lid: li for lid, li in model.lights.items() if li.token_id is None}
+        for light_id in [i for i in self.light_items if i not in free]:
+            self.scene.removeItem(self.light_items.pop(light_id))
+        cell = model.grid.cell_size if model.grid is not None else None
+        paths = {name: QPainterPath() for name in self.light_ranges}
+        for light_id, light in model.lights.items():
+            status = light_status_text(model, light_id)
+            active = light.on and status in ("", "leuchtet")
+            name, _, _ = LIGHT_KINDS.get(light.kind, (light.kind, 0, 0))
+            if light.token_id is None:
+                x, y, half = light.x, light.y, 0.0
+                item = self.light_items.get(light_id)
+                if item is None:
+                    item = DmLightItem(light_id, self)
+                    self.scene.addItem(item)
+                    self.light_items[light_id] = item
+                r = (cell or 0) * LIGHT_SYMBOL_CELLS / 2
+                item.setRect(-r, -r, 2 * r, 2 * r)
+                color = (
+                    LIGHT_COLORS.get(light.kind, LIGHT_RANGE_COLOR)
+                    if active
+                    else (LIGHT_INACTIVE_COLOR)
+                )
+                item.setBrush(QBrush(QColor(color)))
+                pen = QPen(QColor("black"), 1)
+                pen.setCosmetic(True)
+                item.setPen(pen)
+                state = "aus" if not light.on else (status or "leuchtet")
+                item.setToolTip(f"{name}: {light.bright} / {light.dim} Fuß, {state}")
+                item.setVisible(self.lights_visible)
+                item.setPos(x, y)  # gleiche Position: Qt tut nichts
+            else:
+                token = model.tokens[light.token_id]
+                x, y = token.x, token.y
+                half = model.token_diameter(token) / 2
+            if cell is None:
+                continue
+            suffix = "" if active else "_off"
+            for kind, feet in (("bright", light.bright), ("dim", light.bright + light.dim)):
+                reach = feet / model.feet_per_cell * cell
+                if reach <= 0:
+                    continue
+                # Bereich wie in der Sicht: Fußabdruck (frei ein Punkt) um R erweitert
+                size = 2 * (half + reach)
+                paths[kind + suffix].addRoundedRect(
+                    x - half - reach, y - half - reach, size, size, reach, reach
+                )
+        for name, path in paths.items():
+            self.light_ranges[name].setPath(path)
+            self.light_ranges[name].setVisible(self.lights_visible)
+
+    def set_lights_visible(self, visible: bool) -> None:
+        """Knopf "Lichter zeigen" (E-116): aus heißt unsichtbar und nicht klickbar."""
+        self.lights_visible = visible
+        self._sync_lights()
+
+    def light_at(self, x: float, y: float) -> str | None:
+        """Oberstes sichtbares Lichtsymbol an der Kartenstelle."""
+        hits = self.lights_at(x, y)
+        return hits[0] if hits else None
+
+    def lights_at(self, x: float, y: float) -> list[str]:
+        """Alle sichtbaren Lichtsymbole an der Kartenstelle (für das Token-Menü, E-119)."""
+        found = []
+        for light_id, item in self.light_items.items():
+            if item.isVisible() and item.contains(item.mapFromScene(x, y)):
+                found.append(light_id)
+        return sorted(found)
+
+    def light_moved(self, light_id: str, x: float, y: float) -> None:
+        if light_id in self.model.lights:
+            self.model.move_light(light_id, x, y)
+
+    def light_drag_started(self, light_id: str) -> None:
+        """Ziehen eines Lichts: Licht bis zum Loslassen an der Startposition (E-117)."""
+        self.light_dragging = light_id
+        self.model.begin_light_move([light_id])
+        self._motion_timer.start()
+
+    def light_drag_finished(self) -> None:
+        self.light_dragging = None
+        self.model.end_light_move()
 
     # --- Sicht-Vorschau (F2b) ---
 
@@ -394,7 +556,10 @@ class DmRenderer:
         self.model.end_move()
 
     def end_motion(self) -> None:
-        """Moduswechsel: Ziehen und Gleiten sofort beenden (E-067, M-C)."""
+        """Moduswechsel: Ziehen und Gleiten sofort beenden (E-067, M-C), auch das Ziehen
+        eines Lichts (M2 der zweiten Prüfung zu Plan 33)."""
+        if self.light_dragging is not None:
+            self.light_drag_finished()
         if self.dragging:
             self.drag_finished()
         self.finish_glide()
@@ -403,9 +568,12 @@ class DmRenderer:
 
     def _check_motion(self) -> None:
         """Sicherheitsnetz: keine Maustaste mehr gedrückt, aber das Ende kam nicht an."""
-        if self.dragging and not (QGuiApplication.mouseButtons() & Qt.MouseButton.LeftButton):
+        released = not (QGuiApplication.mouseButtons() & Qt.MouseButton.LeftButton)
+        if self.light_dragging is not None and released:
+            self.light_drag_finished()  # auch nach Fokusverlust mitten im Ziehen
+        if self.dragging and released:
             self.drag_finished()
-        if not self.dragging and self._glide is None:
+        if not self.dragging and self._glide is None and self.light_dragging is None:
             self._end_motion()
 
     def set_open_ends_visible(self, visible: bool) -> None:
