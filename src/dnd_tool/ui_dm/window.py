@@ -38,7 +38,7 @@ from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.grid import Calibration, grid_from_corners
 from dnd_tool.core.scene import (
-    LIGHT_BRIGHT,
+    FEET_PER_CELL_CHOICES,
     LIGHT_DARK,
     LIGHT_DIM,
     LIGHT_LEVELS,
@@ -52,6 +52,7 @@ from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
 from dnd_tool.ui_dm.renderer import DmRenderer, DmTokenItem
+from dnd_tool.ui_dm.scene_settings_dialog import SceneSettingsDialog, feet_label
 from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
     BY_NAME,
@@ -525,6 +526,18 @@ def image_filter(suffixes: Iterable[str]) -> str:
 
 
 # Auswahl "Neu beginnen" beim Angebot gespeicherter Szenen (Nachtrag K7)
+def sight_label(feet: int, feet_per_cell: int) -> str:
+    """Menüeintrag einer Sichtweite: "60 Fuß (12 Felder)" mit der aktuellen Umrechnung
+    (E-113). Krumme Werte mit einer Nachkommastelle und deutschem Komma (N1 zu Plan 31b)."""
+    cells = feet / feet_per_cell
+    if cells == int(cells):
+        count = str(int(cells))
+    else:
+        count = f"{cells:.1f}".replace(".", ",")
+    unit = "Feld" if cells == 1 else "Felder"
+    return f"{feet} Fuß ({count} {unit})"
+
+
 NEW_SCENE = ""
 NEW_SCENE_LABEL = "Neu beginnen (leere Szene)"
 
@@ -721,6 +734,19 @@ class DmWindow(QMainWindow):
             action.triggered.connect(lambda _=False, lv=level: self.set_ambient_light(lv))
             self.light_actions[level] = action
         self.light_button.setMenu(light_menu)
+        # Fuß pro Gridfeld der Szene (E-113), folgt der geladenen Szene wie das Licht
+        self.feet_button = QToolButton(self)
+        self.feet_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        feet_menu = QMenu(self.feet_button)
+        feet_group = QActionGroup(feet_menu)
+        self.feet_actions: dict[int, QAction] = {}
+        for feet in FEET_PER_CELL_CHOICES:
+            action = feet_menu.addAction(feet_label(feet))
+            action.setCheckable(True)
+            feet_group.addAction(action)
+            action.triggered.connect(lambda _=False, f=feet: self.set_feet_per_cell(f))
+            self.feet_actions[feet] = action
+        self.feet_button.setMenu(feet_menu)
         self._last_dab: tuple[float, float] | None = None
         self._axis_origin: tuple[float, float] | None = None
         self._axis: str | None = None
@@ -786,6 +812,7 @@ class DmWindow(QMainWindow):
         toolbar.addWidget(self.brush_size_button)
         # Direkt hinter "Automatische Sicht", nicht am Ende hinter dem Überlauf (N2)
         toolbar.insertWidget(self.action_player_here, self.light_button)
+        toolbar.insertWidget(self.action_player_here, self.feet_button)
         self._install_shortcuts()
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
@@ -960,6 +987,15 @@ class DmWindow(QMainWindow):
         self.light_button.setText(f"Licht: {level}")
         for name, action in self.light_actions.items():
             action.setChecked(name == level)
+        feet = self.renderer.model.feet_per_cell
+        self.feet_button.setText(f"Feld: {feet_label(feet)}")
+        for value, action in self.feet_actions.items():
+            action.setChecked(value == feet)
+
+    def set_feet_per_cell(self, feet: int) -> None:
+        """Fuß pro Gridfeld ändern (E-113). Die Sicht rechnet sofort neu."""
+        self.renderer.model.set_feet_per_cell(feet)
+        self._update_light_button()
 
     def set_ambient_light(self, level: str) -> None:
         """Grundhelligkeit ändern (F5). Hinweis, wenn eine Spielerfigur in dieser Stufe
@@ -975,12 +1011,25 @@ class DmWindow(QMainWindow):
                 8000,
             )
 
-    def ask_ambient_light(self) -> str:
-        """Grundhelligkeit einer neuen Karte (E-110). Abbrechen und Esc heißen hell (N1)."""
-        level, ok = QInputDialog.getItem(
-            self, "Neue Karte", "Grundhelligkeit:", list(LIGHT_LEVELS), 0, False
+    def ask_scene_settings(self) -> tuple[str, int]:
+        """Grundhelligkeit und Fuß pro Feld einer neuen Szene in einem Dialog (E-110,
+        E-113). Abbrechen, Esc und Kreuz heißen hell und 5 Fuß (N1, M6 zu Plan 31b)."""
+        dialog = SceneSettingsDialog(
+            self, True, "Neue Szene: Wie hell ist es, und wie viel Fuß ist ein Gridfeld?"
         )
-        return level if ok and level in LIGHT_LEVELS else LIGHT_BRIGHT
+        dialog.exec()
+        return dialog.chosen()
+
+    def ask_feet_per_cell(self) -> int:
+        """Fuß pro Feld für eine geladene Szene ohne gespeicherten Wert (H1 zu Plan 31b).
+        Abbrechen heißt 5 Fuß."""
+        dialog = SceneSettingsDialog(
+            self,
+            False,
+            "Diese Szene kennt noch keine Angabe, wie viel Fuß ein Gridfeld entspricht.",
+        )
+        dialog.exec()
+        return dialog.chosen()[1]
 
     def _update_vision_hint(self) -> None:
         """Statuszeile nennt Spielerfiguren ohne Sicht und den Grund (E-071 bis E-073).
@@ -1840,7 +1889,7 @@ class DmWindow(QMainWindow):
         sub = menu.addMenu(f"Sicht {level}")
         group = QActionGroup(sub)
         for value in (None, *SIGHT_RANGES):
-            label = "unbegrenzt" if value is None else f"{value} Felder ({value * 5} Fuß)"
+            label = "unbegrenzt" if value is None else sight_label(value, model.feet_per_cell)
             action = sub.addAction(label)
             action.setCheckable(True)
             action.setChecked(value == current and (value is None) == (current is None))

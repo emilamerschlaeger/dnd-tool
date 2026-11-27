@@ -1,4 +1,5 @@
-"""Tests für Einheit 31: Sichtweiten und Grundhelligkeit (F5, E-109 bis E-111)."""
+"""Tests für Einheit 31 und 31b: Sichtweiten in Fuß, runder Bereich, Grundhelligkeit und
+Fuß pro Feld (F5, E-109 bis E-113)."""
 
 import json
 import math
@@ -8,20 +9,40 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
 from dnd_tool.app import App, vision_provider  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.player_snapshot import project  # noqa: E402
-from dnd_tool.core.scene import MASK_SCALE, Scene, Token  # noqa: E402
+from dnd_tool.core.scene import FEET_PER_CELL_CHOICES, MASK_SCALE, Scene, Token  # noqa: E402
 from dnd_tool.core.walls import Wall  # noqa: E402
-from dnd_tool.storage.scene_file import scene_from_dict, scene_to_dict  # noqa: E402
-from dnd_tool.ui_dm.window import NEW_SCENE  # noqa: E402
-from dnd_tool.vision.party import Figure, Light, VisionCache  # noqa: E402
+from dnd_tool.storage.scene_file import (  # noqa: E402
+    autosave_file,
+    scene_file,
+    scene_from_dict,
+    scene_to_dict,
+)
+from dnd_tool.ui_dm import window as window_module  # noqa: E402
+from dnd_tool.ui_dm.scene_settings_dialog import SceneSettingsDialog  # noqa: E402
+from dnd_tool.ui_dm.window import NEW_SCENE, DmWindow, sight_label  # noqa: E402
+from dnd_tool.vision.party import (  # noqa: E402
+    BRIGHT_NO_GRID,
+    Figure,
+    Light,
+    VisionCache,
+    sight_area,
+)
 
 S = MASK_SCALE
 W, H = 600, 400
+
+# Echte Abfragen, bevor die automatischen Antworten aus conftest sie ersetzen (Import vor
+# den Fixtures)
+REAL_ASK_SCENE_SETTINGS = DmWindow.ask_scene_settings
+REAL_ASK_FEET_PER_CELL = DmWindow.ask_feet_per_cell
 
 
 @pytest.fixture(scope="module")
@@ -29,16 +50,23 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def own_area(x, y, diameter, reach, field, shape):
-    """Eigene Rechnung: Maskenpunkte, deren Mitte im Quadrat (Fußabdruck um reach Felder
-    erweitert) liegt, halboffen. Ohne Punkt der Punkt unter der Mitte."""
+def light(ambient, cell, feet_per_cell=5):
+    return Light(ambient=ambient, cell=cell, feet_per_cell=feet_per_cell)
+
+
+def own_area(x, y, diameter, reach, shape):
+    """Eigene Rechnung des Bereichs (E-113): Punktmitte im Fußabdruck (halboffen) oder
+    Abstand zum Fußabdruck kleiner als ``reach`` Pixel. Abstand über das Klemmen auf das
+    Rechteck, nicht wie im Code getrennt nach Seiten. Ohne Punkt der Punkt unter der Mitte."""
     rows, cols = shape
-    half = diameter / 2 + reach * field
+    half = diameter / 2
     cx = (np.arange(cols) + 0.5) * S
     cy = (np.arange(rows) + 0.5) * S
-    inside = ((cy >= y - half) & (cy < y + half))[:, None] & ((cx >= x - half) & (cx < x + half))[
-        None, :
-    ]
+    in_x = (cx >= x - half) & (cx < x + half)
+    in_y = (cy >= y - half) & (cy < y + half)
+    dx = cx - np.clip(cx, x - half, x + half)
+    dy = cy - np.clip(cy, y - half, y + half)
+    inside = (in_y[:, None] & in_x[None, :]) | (dy[:, None] ** 2 + dx[None, :] ** 2 < reach**2)
     if not inside.any():
         mx, my = math.floor(x / S), math.floor(y / S)
         if 0 <= mx < cols and 0 <= my < rows:
@@ -51,8 +79,7 @@ def fig(fid, x, y, diameter, dim=None, dark=None, visible=True):
 
 
 def full_mask(walls, figure, w=W, h=H):
-    cache = VisionCache(w, h)
-    return cache.compute(walls, [figure], Light("hell", None)).mask.copy()
+    return VisionCache(w, h).compute(walls, [figure], BRIGHT_NO_GRID).mask.copy()
 
 
 # --- Bereich der Sichtweite ---
@@ -60,29 +87,42 @@ def full_mask(walls, figure, w=W, h=H):
 
 @pytest.mark.parametrize("cell", [50.0, 70.0])
 @pytest.mark.parametrize("size", [0.5, 1, 2, 3])
-@pytest.mark.parametrize("reach", [0, 1, 6])
-def test_area_is_square_around_footprint(cell, size, reach):
-    """Quadrat nach D&D-Rasterregel, um die Mitte, Diagonale gleich lang wie gerade.
-    Zelle 70 mit Ursprung 0: Kanten treffen Maskenmitten genau (M-e)."""
+@pytest.mark.parametrize("feet", [0, 30, 60])
+def test_area_is_round_around_footprint(cell, size, feet):
+    """Rund um den Fußabdruck (E-113), um die Mitte, je Größe und Feldgröße. Zelle 70 mit
+    Ursprung 0: Kanten treffen Maskenmitten genau (M-e)."""
     diameter = size * cell
-    x = y = 3.5 * cell if size != 2 else 4 * cell  # Mitte der Figur auf dem Raster
-    f = fig("f", x, y, diameter, dark=reach)
+    x = y = 3.5 * cell if size != 2 else 4 * cell
+    reach = feet / 5 * cell
+    f = fig("f", x, y, diameter, dark=feet)
     full = full_mask([], f, 1000, 1000)
-    got = VisionCache(1000, 1000).compute([], [f], Light("dunkel", cell)).mask
-    expected = full & own_area(x, y, diameter, reach, cell, full.shape)
-    assert np.array_equal(got, expected)
-    # Diagonale: Ecke des Quadrats sichtbar, wenn im Bild (gleiche Weite wie gerade)
-    half = diameter / 2 + reach * cell
-    # letzter Punkt mit Mitte echt vor der Kante (halboffen)
-    corner = (math.ceil((y + half) / S - 0.5) - 1, math.ceil((x + half) / S - 0.5) - 1)
-    if corner[0] < got.shape[0] and corner[1] < got.shape[1]:
-        assert got[corner]
+    got = VisionCache(1000, 1000).compute([], [f], light("dunkel", cell)).mask
+    assert np.array_equal(got, full & own_area(x, y, diameter, reach, full.shape))
 
 
-def test_zero_reach_shows_exactly_the_own_field():
+def test_diagonal_shorter_than_straight():
+    """Rund statt Quadrat (N9): gerade reicht die Sicht bis R hinter den Fußabdruck,
+    diagonal nur bis R/√2 je Achse."""
+    f = fig("f", 500, 500, 40, dark=60)  # 60 Fuß, 5 Fuß pro Feld, Feld 40: R = 480
+    got = VisionCache(1200, 1200).compute([], [f], light("dunkel", 40.0)).mask
+    assert got[125, 249]  # gerade: Mitte 998, Abstand 478
+    assert not got[249, 249]  # Quadrat-Ecke: Abstand je Achse 478, zusammen 676
+    assert got[214, 214]  # diagonal: je Achse 338, zusammen 478
+    assert not got[215, 215]  # je Achse 342, zusammen 483,7
+
+
+def test_point_exactly_on_reach_is_not_visible():
+    """M1 zu Plan 31b: Ein Punkt genau im Abstand R zählt nicht (kleiner als R)."""
+    f = fig("f", 301, 400, 50, dark=120)  # 120 Fuß, 10 Fuß pro Feld, Feld 50: R = 600
+    got = VisionCache(1200, 800).compute([], [f], light("dunkel", 50.0, 10)).mask
+    assert got[100, 230]  # Mitte 922, Abstand 596
+    assert not got[100, 231]  # Mitte 926, Abstand genau 600
+
+
+def test_zero_feet_shows_exactly_the_own_field():
     cell = 50.0
     f = fig("f", 175, 175, cell, dark=0)
-    got = VisionCache(W, H).compute([], [f], Light("dunkel", cell)).mask
+    got = VisionCache(W, H).compute([], [f], light("dunkel", cell)).mask
     rows, cols = np.nonzero(got)
     assert (rows.min() * S, rows.max() * S + S, cols.min() * S, cols.max() * S + S) == (
         148,
@@ -90,22 +130,32 @@ def test_zero_reach_shows_exactly_the_own_field():
         148,
         200,
     )  # Punkte mit Mitte in [150, 200): erster Punkt 148..152 (Mitte 150)
+    assert got.sum() == 13 * 13
 
 
-def test_tiny_figure_field_at_distance_three_quarters():
-    """N-c: Winzige Figur (halbes Feld), Sichtweite 1: das Nachbarfeld liegt nur zu drei
-    Vierteln im Bereich."""
-    cell = 40.0
-    f = fig("f", 100, 100, 20, dark=1)
-    got = VisionCache(W, H).compute([], [f], Light("dunkel", cell)).mask
-    neighbour = got[(80 // S) : (120 // S), (120 // S) : (160 // S)]  # Feld rechts daneben
-    assert 0.6 < neighbour.mean() < 0.9
+def test_tiny_figure_matches_reference():
+    """Winzige Figur (halbes Feld), 30 Fuß bei 30 Fuß pro Feld: ein Feld (40 px)."""
+    f = fig("f", 100, 100, 20, dark=30)
+    got = VisionCache(W, H).compute([], [f], light("dunkel", 40.0, 30)).mask
+    assert np.array_equal(got, full_mask([], f) & own_area(100, 100, 20, 40, got.shape))
+
+
+def test_fallback_point_under_centre():
+    """N7: Winzige Figur ohne Punktmitte im Fußabdruck: der Punkt unter der Mitte. Direkt
+    am Bereich geprüft, denn eine so kleine Figur findet in der Sicht keinen Ursprung."""
+    # Fußabdruck [98,4, 101,4): keine Mitte (98, 102), Reichweite 0
+    r0, r1, c0, c1, inside = sight_area(99.9, 99.9, 3, 0.0, (100, 150))
+    assert (r0, r1, c0, c1) == (24, 25, 24, 25) and inside.tolist() == [[True]]
+    assert np.array_equal(own_area(99.9, 99.9, 3, 0.0, (100, 150)).nonzero(), ([24], [24]))
+    # Mit Reichweite gibt es Punkte, der Rückfall greift nicht
+    r0, r1, c0, c1, inside = sight_area(99.9, 99.9, 3, 6.0, (100, 150))
+    assert inside.sum() > 1
 
 
 @pytest.mark.parametrize("seed", range(12))
-def test_matches_reference_with_random_reaches(seed):
-    """Sichtbar genau dann, wenn ohne Sichtweite sichtbar und Punktmitte im Quadrat einer
-    Figur (je Figur, dann vereinigt)."""
+def test_matches_reference_with_random_values(seed):
+    """Sichtbar genau dann, wenn ohne Sichtweite sichtbar und im Bereich einer Figur (je
+    Figur, dann vereinigt). Zufällige Feldgröße, Fuß pro Feld und Sichtweiten."""
     rng = np.random.default_rng(seed)
     walls = []
     for i in range(10):
@@ -113,92 +163,119 @@ def test_matches_reference_with_random_reaches(seed):
         a = rng.uniform(0, math.pi)
         walls.append(Wall(f"w{i}", x, y, x + 80 * math.cos(a), y + 80 * math.sin(a)))
     cell = float(rng.choice([40.0, 50.0, 70.0]))
+    feet_per_cell = int(rng.choice(FEET_PER_CELL_CHOICES))
     ambient = str(rng.choice(["dämmrig", "dunkel"]))
     figures = []
     expected = np.zeros((math.ceil(H / S), math.ceil(W / S)), bool)
     for i in range(3):
         size = float(rng.choice([0.5, 1.0, 2.0]))
-        dim, dark = (rng.choice([None, 0, 1, 2, 4]) for _ in range(2))
+        dim, dark = (rng.choice([None, 0, 30, 60, 90, 120]) for _ in range(2))
         dim = None if dim is None else int(dim)
         dark = None if dark is None else int(dark)
         f = fig(f"f{i}", rng.uniform(40, W - 40), rng.uniform(40, H - 40), size * cell, dim, dark)
         figures.append(f)
-        reach = dim if ambient == "dämmrig" else dark
+        feet = dim if ambient == "dämmrig" else dark
         full = full_mask(walls, f)
         expected |= (
             full
-            if reach is None
-            else full & own_area(f.x, f.y, f.diameter, reach, cell, full.shape)
+            if feet is None
+            else full & own_area(f.x, f.y, f.diameter, feet / feet_per_cell * cell, full.shape)
         )
-    got = VisionCache(W, H).compute(walls, figures, Light(ambient, cell)).mask
+    got = VisionCache(W, H).compute(walls, figures, light(ambient, cell, feet_per_cell)).mask
     assert np.array_equal(got, expected)
 
 
 def test_area_around_centre_not_origin():
     """Mitte auf der Wand: Der Ursprung liegt daneben. Der Bereich gilt um die Mitte."""
-    cell = 40.0
     walls = [Wall("w", 201, 0, 201, 400)]  # Mitte 1 px vor der Wand: Ursprung weicht aus
-    f = fig("f", 200, 200, cell, dark=1)
-    result = VisionCache(W, H).compute(walls, [f], Light("dunkel", cell))
+    f = fig("f", 200, 200, 40, dark=30)
+    result = VisionCache(W, H).compute(walls, [f], light("dunkel", 40.0, 30))
     ox, _ = result.figures["f"].origin
     assert ox != 200
-    rows, cols = np.nonzero(result.mask)
     assert np.array_equal(
-        result.mask, full_mask(walls, f) & own_area(200, 200, cell, 1, cell, result.mask.shape)
+        result.mask, full_mask(walls, f) & own_area(200, 200, 40, 40, result.mask.shape)
     )
 
 
 @pytest.mark.parametrize("corner", [(10, 10), (590, 10), (10, 390), (590, 390)])
-def test_map_edges_do_not_wrap(corner):
-    """M-b: Bereich an allen vier Rändern geklemmt, nichts erscheint am Gegenrand."""
-    cell = 40.0
-    f = fig("f", *corner, cell, dark=2)
-    got = VisionCache(W, H).compute([], [f], Light("dunkel", cell)).mask
-    assert np.array_equal(got, full_mask([], f) & own_area(*corner, cell, 2, cell, got.shape))
+def test_map_edges_point_by_point(corner):
+    """M-b, M3 zu Plan 31b: Bereich an allen vier Rändern geklemmt, Punkt für Punkt gleich
+    der Referenz (Versatz des Ausschnitts)."""
+    f = fig("f", *corner, 40, dark=60)
+    got = VisionCache(W, H).compute([], [f], light("dunkel", 40.0, 30)).mask
+    assert np.array_equal(got, full_mask([], f) & own_area(*corner, 40, 80, got.shape))
 
 
 def test_two_figures_same_place_different_reach():
     """Zwischenspeicher hält die unbeschnittene Maske, je Figur eigener Bereich (M-e)."""
-    cell = 40.0
-    near, far = fig("a", 300, 200, cell, dark=0), fig("b", 300, 200, cell, dark=3)
+    near, far = fig("a", 300, 200, 40, dark=0), fig("b", 300, 200, 40, dark=90)
     cache = VisionCache(W, H)
-    got = cache.compute([], [near, far], Light("dunkel", cell)).mask
-    expected = full_mask([], far) & own_area(300, 200, cell, 3, cell, got.shape)
+    got = cache.compute([], [near, far], light("dunkel", 40.0, 30)).mask
+    expected = full_mask([], far) & own_area(300, 200, 40, 120, got.shape)
     assert np.array_equal(got, expected)
-    only_near = cache.compute([], [near], Light("dunkel", cell)).mask
+    only_near = cache.compute([], [near], light("dunkel", 40.0, 30)).mask
     assert only_near.sum() < got.sum()
 
 
-def test_light_change_reuses_polygons():
-    """M3: Lichtwechsel rechnet kein Sichtpolygon neu."""
-    cell = 40.0
-    figures = [fig("a", 100, 100, cell, 2, 1), fig("b", 400, 300, cell, None, 0)]
+def test_light_change_reuses_polygons_and_areas():
+    """M3 zu Plan 31, M5 zu Plan 31b: Lichtwechsel rechnet kein Sichtpolygon neu, gleiche
+    Bereiche kommen aus dem Zwischenspeicher, andere Fuß pro Feld rechnen nur Bereiche."""
+    figures = [fig("a", 100, 100, 40, 60, 30), fig("b", 400, 300, 40, None, 0)]
     cache = VisionCache(W, H)
-    bright = cache.compute([], figures, Light("hell", cell)).mask
+    bright = cache.compute([], figures, light("hell", 40.0)).mask
     computed = cache.computed
-    dim = cache.compute([], figures, Light("dämmrig", cell)).mask
-    dark = cache.compute([], figures, Light("dunkel", cell)).mask
+    dim = cache.compute([], figures, light("dämmrig", 40.0)).mask
+    dark = cache.compute([], figures, light("dunkel", 40.0)).mask
     assert cache.computed == computed
     assert dark.sum() < dim.sum() <= bright.sum()
+    areas = cache.areas_computed
+    again = cache.compute([], figures, light("dunkel", 40.0)).mask
+    assert cache.areas_computed == areas and np.array_equal(again, dark)
+    wider = cache.compute([], figures, light("dunkel", 40.0, 10)).mask
+    assert cache.areas_computed > areas and cache.computed == computed
+    assert wider.sum() < dark.sum()  # 10 Fuß pro Feld: 30 Fuß sind 3 statt 6 Felder
 
 
 def test_without_grid_field_is_figure_diameter():
     """E-111: Ohne Grid zählt ein Feld so viel wie der Durchmesser der Figur."""
-    f = fig("f", 300, 200, 60, dark=1)
-    got = VisionCache(W, H).compute([], [f], Light("dunkel", None)).mask
-    assert np.array_equal(got, own_area(300, 200, 60, 1, 60, got.shape))
+    f = fig("f", 300, 200, 60, dark=30)
+    got = VisionCache(W, H).compute([], [f], light("dunkel", None, 30)).mask
+    assert np.array_equal(got, own_area(300, 200, 60, 60, got.shape))
 
 
-def test_light_rejects_unknown_level():
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"ambient": "finster"},
+        {"feet_per_cell": True},
+        {"feet_per_cell": 10.0},
+        {"feet_per_cell": "10"},
+        {"feet_per_cell": 0},
+        {"feet_per_cell": 15},
+        {"feet_per_cell": -5},
+        {"cell": 0},
+        {"cell": -1.0},
+        {"cell": True},
+        {"cell": "50"},
+    ],
+)
+def test_light_rejects_invalid(kwargs):
+    values = {"ambient": "dunkel", "cell": 50.0, "feet_per_cell": 5, **kwargs}
     with pytest.raises(ValueError):
-        Light("finster", None)
+        Light(**values)
+
+
+def test_light_needs_keywords():
+    """M2 zu Plan 31b: Feldgröße und Fuß pro Feld nicht über die Reihenfolge."""
+    with pytest.raises(TypeError):
+        Light("dunkel", 50.0, 10)  # type: ignore[misc]
 
 
 # --- Szene ---
 
 
-def scene_with_vision(ambient="hell"):
-    scene = Scene(W, H)
+def scene_with_vision(ambient="hell", width=W, height=H):
+    scene = Scene(width, height)
     scene.set_grid(Grid(0, 0, 40))
     scene.set_vision_provider(vision_provider(scene))
     token = Token("p", 220, 220, "#d03030", True, gives_vision=True)
@@ -207,17 +284,26 @@ def scene_with_vision(ambient="hell"):
     return scene
 
 
-@pytest.mark.parametrize("value", [False, True, 6.0, 7, -1, "6"])
-def test_setters_reject_invalid(value):
+@pytest.mark.parametrize("value", [False, True, 6, 12, 18, 24, 30.0, 7, -1, "30"])
+def test_sight_setter_rejects_invalid(value):
+    """Sichtweiten in Fuß: auch alte Feldwerte sind ungültig (E-113)."""
     scene = scene_with_vision()
     with pytest.raises(ValueError):
         scene.set_token_sight("p", value, None)
+
+
+@pytest.mark.parametrize("value", [True, 10.0, "10", 0, 15, -5, None])
+def test_feet_per_cell_setter_rejects_invalid(value):
+    scene = scene_with_vision()
+    with pytest.raises(ValueError):
+        scene.set_feet_per_cell(value)
     with pytest.raises(ValueError):
         scene.set_ambient_light("finster")
 
 
-def test_vision_recomputes_on_light_sight_and_grid():
-    """H-b: Licht, Sichtweite und Feldgröße stehen im Schlüssel der Neuberechnung."""
+def test_vision_recomputes_on_light_sight_grid_and_feet():
+    """H-b zu Plan 31, E-113: Licht, Sichtweite, Feldgröße und Fuß pro Feld stehen im
+    Schlüssel der Neuberechnung."""
     scene = scene_with_vision()
     full = scene.vision.mask.sum()
     scene.set_token_sight("p", None, 0)
@@ -225,16 +311,53 @@ def test_vision_recomputes_on_light_sight_and_grid():
     scene.set_ambient_light("dunkel")
     dark = scene.vision.mask.sum()
     assert dark < full
-    scene.set_token_sight("p", None, 6)
+    scene.set_token_sight("p", None, 30)
     assert scene.vision.mask.sum() > dark
-    two = scene.vision.mask.sum()
+    thirty = scene.vision.mask.sum()
+    scene.set_feet_per_cell(10)  # 30 Fuß sind jetzt 3 statt 6 Felder
+    assert dark < scene.vision.mask.sum() < thirty
+    ten = scene.vision.mask.sum()
     scene.set_grid(Grid(0, 0, 20))  # kleinere Felder, gleiche Figur in Feldern
-    assert scene.vision.mask.sum() != two
+    assert scene.vision.mask.sum() != ten
 
 
-def test_light_change_writes_no_memory_until_next_event():
-    """E-109, E-065: Licht und Sichtweite rechnen nur die aktuelle Sicht, das Gedächtnis
-    entsteht beim nächsten Ereignis (Ablegen)."""
+def test_first_calibration_recomputes_with_same_diameter():
+    """H-b: Erstes Grid auf einer Karte ohne Grid. Der Durchmesser der Figur bleibt gleich
+    (100 px, 0,5 Felder zu 200 px), nur das Feld der Sicht wechselt von 100 auf 200 px. Nur
+    die Feldgröße im Schlüssel löst die Neuberechnung aus."""
+    scene = Scene(3000, 3000)
+    scene.set_vision_provider(vision_provider(scene))
+    scene.add_token(
+        Token("p", 1500, 1500, "#d03030", True, diameter=100, size_cells=0.5, gives_vision=True)
+    )
+    scene.set_ambient_light("dunkel")
+    scene.set_token_sight("p", None, 30)
+    before = scene.vision.mask.sum()
+    scene.set_grid(Grid(0, 0, 200))
+    assert scene.token_diameter(scene.tokens["p"]) == 100
+    f = fig("p", 1500, 1500, 100, dark=30)
+    expected = VisionCache(3000, 3000).compute([], [f], light("dunkel", 200.0)).mask
+    assert np.array_equal(scene.vision.mask, expected) and expected.sum() > before
+
+
+def test_area_follows_figure_off_grid():
+    """M-f (E-111): Nach neuer Kalibrierung steht die Figur neben dem Raster. Der Bereich
+    folgt der Figur (um ihre Mitte), nicht den Rasterfeldern."""
+    scene = scene_with_vision("dunkel")
+    scene.set_token_sight("p", None, 0)
+    scene.set_grid(Grid(17, 9, 40))  # Raster verschoben, Figur bleibt bei 220, 220
+    token = scene.tokens["p"]
+    assert (token.x, token.y) == (220, 220)
+    f = fig("p", 220, 220, 40, dark=0)
+    expected = full_mask([], f) & own_area(220, 220, 40, 0, scene.vision.mask.shape)
+    assert np.array_equal(scene.vision.mask, expected)
+    rows, cols = np.nonzero(scene.vision.mask)
+    assert cols.min() * S < 217 < cols.max() * S  # Bereich quer über die Rasterlinie
+
+
+def test_changes_write_no_memory_until_next_event():
+    """E-109, E-065: Licht, Sichtweite und Fuß pro Feld rechnen nur die aktuelle Sicht, das
+    Gedächtnis entsteht beim nächsten Ereignis (Ablegen)."""
     scene = scene_with_vision("dunkel")
     scene.set_token_sight("p", None, 0)
     scene.release_to_players()
@@ -242,7 +365,10 @@ def test_light_change_writes_no_memory_until_next_event():
     known = scene.fog.mask_copy().sum()
     scene.set_ambient_light("hell")
     assert scene.fog.mask_copy().sum() == known
-    scene.set_token_sight("p", None, 6)
+    scene.set_ambient_light("dunkel")
+    scene.set_token_sight("p", None, 30)
+    assert scene.fog.mask_copy().sum() == known
+    scene.set_feet_per_cell(10)
     assert scene.fog.mask_copy().sum() == known
     scene.begin_move(["p"])
     scene.move_token("p", 260, 220)
@@ -264,27 +390,34 @@ def test_dragging_uses_start_position():
 
 def test_duplicate_copies_sight_and_unlimited_hint():
     scene = scene_with_vision()
-    scene.set_token_sight("p", 6, None)
+    scene.set_token_sight("p", 30, None)
     copy = scene.duplicate_token("p")
-    assert (copy.sight_dim, copy.sight_dark, copy.gives_vision) == (6, None, False)
+    assert (copy.sight_dim, copy.sight_dark, copy.gives_vision) == (30, None, False)
     assert scene.figures_unlimited_in("dunkel") == ["p"]
     assert scene.figures_unlimited_in("dämmrig") == []
     assert scene.figures_unlimited_in("hell") == []
 
 
-def test_monster_outside_area_hidden_inside_shown():
-    """Kennwort-Test: Monster knapp außerhalb des Bereichs nicht im Spielerbild, knapp
-    innerhalb schon (Positivkontrolle)."""
-    scene = scene_with_vision("dunkel")
-    scene.set_token_sight("p", None, 0)  # Figur und Bereich 200..240
+@pytest.mark.parametrize(("centre", "shown"), [(430, False), (426, True)])
+def test_monster_diagonal_outside_hidden_inside_shown(centre, shown):
+    """Kennwort-Test diagonal (N2 zu Plan 31b): Figur p mit 30 Fuß (6 Felder, 240 px),
+    Fußabdruck [200, 240). Entscheidend ist die nächste Punktmitte im Feld des Monsters:
+    bei Mitte 430 liegt sie bei (410, 410), Abstand 240,4 (außerhalb), bei 426 bei
+    (406, 406), Abstand 234,8 (innerhalb, Positivkontrolle)."""
+    scene = scene_with_vision("dunkel", 800, 800)
+    scene.set_token_sight("p", None, 30)
     scene.reveal_all()
     scene.release_to_players()
     scene.set_auto_vision(True)
-    scene.add_token(Token("SECRET", 310, 220, "#202020", True, size_cells=1.0))
-    scene.add_token(Token("inside", 250, 220, "#202020", True, size_cells=1.0))  # Feld 230..270
-    ids = {t.id for t in project(scene).tokens}
-    assert "inside" in ids and "SECRET" not in ids
-    assert "SECRET" not in repr(project(scene))
+    scene.add_token(Token("SECRET", centre, centre, "#202020", True, size_cells=1.0))
+    reference = own_area(220, 220, 40, 240, scene.vision.mask.shape)
+    s0 = math.ceil((centre - 20) / S - 0.5)
+    assert bool(reference[s0 : s0 + 10, s0 : s0 + 10].any()) is shown  # eigene Rechnung
+    snapshot = project(scene)
+    assert ("SECRET" in {t.id for t in snapshot.tokens}) is shown
+    assert "p" in {t.id for t in snapshot.tokens}  # Spielerfigur immer (E-064)
+    text = repr(snapshot)
+    assert "feet" not in text and "sight" not in text and "ambient" not in text
 
 
 # --- Speichern und Laden ---
@@ -297,47 +430,105 @@ def roundtrip(scene, tmp_path):
     return json.loads(json.dumps(data)), scene_from_dict(json.loads(json.dumps(data)), tmp_path)
 
 
-def test_format2_scene_keeps_dark(tmp_path):
-    """H1: Szene ohne Wände und Figuren (Format 2) behält dunkel."""
+def test_format2_scene_keeps_dark_and_feet(tmp_path):
+    """H1 zu Plan 31: Szene ohne Wände und Figuren (Format 2) behält dunkel und Fuß pro Feld."""
     scene = Scene(W, H)
     scene.set_grid(Grid(0, 0, 40))
     scene.set_ambient_light("dunkel")
+    scene.set_feet_per_cell(10)
     data, loaded = roundtrip(scene, tmp_path)
     assert data["format"] == 2 and data["ambient_light"] == "dunkel"
-    assert loaded.scene.ambient_light == "dunkel"
+    assert data["feet_per_cell"] == 10
+    assert loaded.scene.ambient_light == "dunkel" and loaded.scene.feet_per_cell == 10
+    assert loaded.scene.feet_per_cell_known
 
 
 def test_sight_roundtrip_and_defaults(tmp_path):
     scene = scene_with_vision("dämmrig")
-    scene.set_token_sight("p", 12, 0)
+    scene.set_token_sight("p", 60, 0)
+    scene.set_feet_per_cell(20)
     scene.add_token(Token("m", 100, 100, "#202020", True))
     data, loaded = roundtrip(scene, tmp_path)
     tokens = {t["id"]: t for t in data["tokens"]}
-    assert tokens["p"]["sight"] == {"dim": 12, "dark": 0} and "sight" not in tokens["m"]
+    assert tokens["p"]["sight"] == {"dim": 60, "dark": 0} and "sight" not in tokens["m"]
     p = loaded.scene.tokens["p"]
-    assert (p.sight_dim, p.sight_dark) == (12, 0)
-    assert loaded.scene.ambient_light == "dämmrig"
+    assert (p.sight_dim, p.sight_dark) == (60, 0)
+    assert loaded.scene.ambient_light == "dämmrig" and loaded.scene.feet_per_cell == 20
     assert (loaded.scene.tokens["m"].sight_dim, loaded.scene.tokens["m"].sight_dark) == (None, None)
+
+
+def test_feet_per_cell_always_written(tmp_path):
+    """Auch 5 steht in der Datei, sonst fragte eine bestätigte 5 bei jedem Laden (H1)."""
+    data, loaded = roundtrip(scene_with_vision(), tmp_path)
+    assert data["feet_per_cell"] == 5 and "ambient_light" not in data
+    assert loaded.scene.feet_per_cell_known and loaded.scene.ambient_light == "hell"
+
+
+def test_missing_fields_load_bright_and_unconfirmed_five(tmp_path):
+    """Datei ohne Grundhelligkeit und ohne Fuß pro Feld (älter oder vom älteren Stand
+    gespeichert): hell, 5 Fuß, aber unbestätigt (H1 zu Plan 31b)."""
+    scene = scene_with_vision("dunkel")
+    scene.set_feet_per_cell(10)
+    data, _ = roundtrip(scene, tmp_path)
+    del data["ambient_light"], data["feet_per_cell"]
+    loaded = scene_from_dict(data, tmp_path).scene
+    assert loaded.ambient_light == "hell" and loaded.feet_per_cell == 5
+    assert not loaded.feet_per_cell_known
 
 
 @pytest.mark.parametrize(
     "sight",
     [
-        [6, 6],
-        {"dim": 6},
-        {"dim": 6, "dark": 6, "dakr": 6},
+        [30, 30],
+        {"dim": 30},
+        {"dim": 30, "dark": 30, "dakr": 30},
         {"dim": 7, "dark": None},
-        {"dim": 6.0, "dark": None},
+        {"dim": 30.0, "dark": None},
         {"dim": True, "dark": None},
-        {"dim": "6", "dark": None},
+        {"dim": "30", "dark": None},
+        {"dim": 6, "dark": None},
+        {"dim": None, "dark": 12},
+        {"dim": 18, "dark": 0},
+        {"dim": 24, "dark": 24},
     ],
-    ids=["liste", "fehlt", "extra", "wert", "float", "bool", "text"],
+    ids=[
+        "liste",
+        "fehlt",
+        "extra",
+        "wert",
+        "float",
+        "bool",
+        "text",
+        "feld6",
+        "feld12",
+        "feld18",
+        "feld24",
+    ],
 )
-def test_broken_sight_aborts_loading(tmp_path, sight):
+def test_broken_or_old_sight_aborts_loading(tmp_path, sight):
+    """Kaputte Werte und alte Sichtweiten in Feldern brechen ab (E-113)."""
     scene = scene_with_vision()
-    scene.set_token_sight("p", 6, 6)
+    scene.set_token_sight("p", 30, 30)
     data, _ = roundtrip(scene, tmp_path)
     data["tokens"][0]["sight"] = sight
+    with pytest.raises(ValueError):
+        scene_from_dict(data, tmp_path)
+
+
+def test_old_sight_zero_still_loads(tmp_path):
+    """N3 zu Plan 31b: 0 und null gelten in Feldern und Fuß gleich, sie laden weiter."""
+    scene = scene_with_vision()
+    scene.set_token_sight("p", 30, 30)
+    data, _ = roundtrip(scene, tmp_path)
+    data["tokens"][0]["sight"] = {"dim": 0, "dark": None}
+    p = scene_from_dict(data, tmp_path).scene.tokens["p"]
+    assert (p.sight_dim, p.sight_dark) == (0, None)
+
+
+@pytest.mark.parametrize("value", [True, 10.0, "10", 0, 15, -5, None])
+def test_broken_feet_per_cell_aborts_loading(tmp_path, value):
+    data, _ = roundtrip(scene_with_vision(), tmp_path)
+    data["feet_per_cell"] = value
     with pytest.raises(ValueError):
         scene_from_dict(data, tmp_path)
 
@@ -350,7 +541,7 @@ def test_broken_light_aborts_loading(tmp_path):
         scene_from_dict(data, tmp_path)
 
 
-# --- Abfrage beim Start und beim Öffnen, Werkzeugleiste, Menü ---
+# --- Abfragen beim Start, beim Öffnen und beim Laden, Werkzeugleiste, Menü ---
 
 
 def make_map(folder, name, color="gray"):
@@ -391,11 +582,14 @@ def saved_scene(new_app, goblin):
 def test_start_without_scenes_asks_and_stays_saved(setup, ambient_light_answer):
     new_app, goblin, _, _ = setup
     ambient_light_answer["level"] = "dunkel"
+    ambient_light_answer["feet"] = 10
     a = new_app()
     a.offer_start_choices()
     assert ambient_light_answer["asked"] == 1 and a.scene.ambient_light == "dunkel"
+    assert a.scene.feet_per_cell == 10 and a.scene.feet_per_cell_known
     assert not a.scene.has_unsaved_changes and a._autosaved_revision == a.scene.revision
     assert a.dm_window.light_button.text() == "Licht: dunkel"
+    assert a.dm_window.feet_button.text() == "Feld: 10 Fuß"
 
 
 @pytest.mark.parametrize(
@@ -409,6 +603,7 @@ def test_start_with_scenes(setup, ambient_light_answer, choice, asks):
     before = ambient_light_answer["asked"]
     a.offer_start_choices()
     assert (ambient_light_answer["asked"] - before == 1) is asks
+    assert ambient_light_answer["feet_asked"] == 0  # gespeicherte Szene kennt den Wert
 
 
 def test_start_load_fails_keeps_new_scene_and_asks(setup, ambient_light_answer, monkeypatch):
@@ -458,20 +653,87 @@ def test_open_map_without_scenes_asks(setup, ambient_light_answer):
     assert not a.scene.has_unsaved_changes
 
 
-def test_light_button_follows_loaded_scene_and_hint(setup, ambient_light_answer):
+def strip_feet(file):
+    """Szenendatei wie vor 31b: ohne feet_per_cell."""
+    data = json.loads(file.read_text(encoding="utf-8"))
+    del data["feet_per_cell"]
+    file.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_load_without_feet_asks_once_and_marks_changed(setup, ambient_light_answer):
+    """H1 zu Plan 31b: Szene ohne Fuß pro Feld fragt beim Laden einmal nach, gilt danach als
+    geändert. Nach dem Speichern fragt sie nicht mehr."""
+    new_app, goblin, _, base = setup
+    a = saved_scene(new_app, goblin)
+    strip_feet(scene_file(a.scenes_dir, "Hinterhalt"))
+    ambient_light_answer["feet"] = 20
+    b = new_app()
+    b.load("Hinterhalt")
+    assert ambient_light_answer["feet_asked"] == 1
+    assert b.scene.feet_per_cell == 20 and b.scene.feet_per_cell_known
+    assert b.scene.has_unsaved_changes
+    assert b.dm_window.feet_button.text() == "Feld: 20 Fuß"
+    assert b.save()
+    c = new_app()
+    c.load("Hinterhalt")
+    assert ambient_light_answer["feet_asked"] == 1 and c.scene.feet_per_cell == 20
+
+
+def test_load_without_feet_same_value_still_marks_changed(setup, ambient_light_answer):
+    """Auch die Antwort 5 bestätigt den Wert und macht die Szene geändert (H1)."""
+    new_app, goblin, _, base = setup
+    a = saved_scene(new_app, goblin)
+    strip_feet(scene_file(a.scenes_dir, "Hinterhalt"))
+    b = new_app()
+    b.load("Hinterhalt")
+    assert ambient_light_answer["feet_asked"] == 1 and b.scene.has_unsaved_changes
+
+
+def test_restore_without_feet_asks(setup, ambient_light_answer):
+    """Auch die Wiederherstellung einer Sicherung ohne Fuß pro Feld fragt (H1)."""
+    new_app, goblin, _, base = setup
+    a = new_app()
+    a.scene.set_grid(Grid(0, 0, 50))
+    a.autosave_tick()
+    strip_feet(autosave_file(a.scenes_dir, None))
+    b = new_app()
+    b.dm_window.ask_restore = lambda when, name: True
+    ambient_light_answer["feet"] = 10
+    assert b.offer_unsaved_restore()
+    assert ambient_light_answer["feet_asked"] == 1 and b.scene.feet_per_cell == 10
+
+
+def test_buttons_follow_loaded_scene_and_hint(setup, ambient_light_answer):
     new_app, goblin, _, _ = setup
-    ambient_light_answer["level"] = "dämmrig"
     a = saved_scene(new_app, goblin)
     a.scene.set_ambient_light("dunkel")
+    a.scene.set_feet_per_cell(50)
     assert a.save()
     b = new_app()
     b.load("Hinterhalt")
     assert b.dm_window.light_button.text() == "Licht: dunkel"
+    assert b.dm_window.feet_button.text() == "Feld: 50 Fuß"
+    assert b.dm_window.feet_actions[50].isChecked()
     t = b.scene.create_token(125, 125, "#d03030")
     b.scene.set_gives_vision(t.id, True)
     b.dm_window.set_ambient_light("dämmrig")
     assert b.scene.ambient_light == "dämmrig"
     assert "unbegrenzt" in b.dm_window.statusBar().currentMessage()
+
+
+def test_feet_button_changes_scene_and_vision(setup):
+    new_app, goblin, _, _ = setup
+    a = new_app()
+    a.scene.set_grid(Grid(0, 0, 50))
+    t = a.scene.create_token(200, 150, "#d03030")
+    a.scene.set_gives_vision(t.id, True)
+    a.scene.set_visibility(t.id, True)  # versteckte Figuren sehen nicht
+    a.scene.set_token_sight(t.id, None, 30)
+    a.dm_window.set_ambient_light("dunkel")
+    before = a.scene.vision.mask.sum()
+    a.dm_window.feet_actions[10].trigger()
+    assert a.scene.feet_per_cell == 10 and a.dm_window.feet_button.text() == "Feld: 10 Fuß"
+    assert a.scene.vision.mask.sum() < before
 
 
 def test_sight_menus_only_for_player_figures(setup):
@@ -485,8 +747,106 @@ def test_sight_menus_only_for_player_figures(setup):
     menu = a.dm_window.token_menu(t.id)
     sub = next(x.menu() for x in menu.actions() if x.text() == "Sicht dunkel")
     labels = [x.text() for x in sub.actions()]
-    assert labels[0] == "unbegrenzt" and labels[1] == "0 Felder (0 Fuß)"
+    assert labels == [
+        "unbegrenzt",
+        "0 Fuß (0 Felder)",
+        "30 Fuß (6 Felder)",
+        "60 Fuß (12 Felder)",
+        "90 Fuß (18 Felder)",
+        "120 Fuß (24 Felder)",
+    ]
     assert sub.actions()[0].isChecked()
-    next(x for x in sub.actions() if x.text() == "12 Felder (60 Fuß)").trigger()
+    next(x for x in sub.actions() if x.text() == "60 Fuß (12 Felder)").trigger()
     token = a.scene.tokens[t.id]
-    assert (token.sight_dim, token.sight_dark) == (None, 12)
+    assert (token.sight_dim, token.sight_dark) == (None, 60)
+    a.scene.set_feet_per_cell(70)
+    sub = next(
+        x.menu() for x in a.dm_window.token_menu(t.id).actions() if x.text() == "Sicht dunkel"
+    )
+    labels = [x.text() for x in sub.actions()]
+    assert "60 Fuß (0,9 Felder)" in labels
+    assert next(x for x in sub.actions() if x.text() == "60 Fuß (0,9 Felder)").isChecked()
+
+
+@pytest.mark.parametrize(
+    ("feet", "per_cell", "text"),
+    [
+        (60, 5, "60 Fuß (12 Felder)"),
+        (30, 30, "30 Fuß (1 Feld)"),
+        (60, 70, "60 Fuß (0,9 Felder)"),
+        (90, 20, "90 Fuß (4,5 Felder)"),
+        (0, 100, "0 Fuß (0 Felder)"),
+    ],
+)
+def test_sight_label(feet, per_cell, text):
+    """N1 zu Plan 31b: Umrechnung mit der aktuellen Angabe, Komma bei krummen Werten."""
+    assert sight_label(feet, per_cell) == text
+
+
+# --- Dialog (M6 zu Plan 31b) ---
+
+
+def test_dialog_preselection_and_choice(qapp):
+    dialog = SceneSettingsDialog(None, True, "Text")
+    assert dialog.light_box.currentText() == "hell"
+    assert dialog.feet_box.currentData() == 5
+    assert [dialog.feet_box.itemData(i) for i in range(dialog.feet_box.count())] == [
+        5,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100,
+    ]
+    dialog.light_box.setCurrentText("dunkel")
+    dialog.feet_box.setCurrentIndex(1)
+    dialog.accept()
+    assert dialog.chosen() == ("dunkel", 10)
+
+
+@pytest.mark.parametrize("how", ["abbrechen", "esc", "kreuz"])
+def test_dialog_cancel_means_bright_and_five(qapp, how):
+    dialog = SceneSettingsDialog(None, True, "Text")
+    dialog.light_box.setCurrentText("dunkel")
+    dialog.feet_box.setCurrentIndex(3)
+    dialog.show()
+    if how == "abbrechen":
+        dialog.reject()
+    elif how == "esc":
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+    else:
+        dialog.close()
+    assert dialog.result() == QDialog.DialogCode.Rejected
+    assert dialog.chosen() == ("hell", 5)
+
+
+def test_dialog_feet_only(qapp):
+    dialog = SceneSettingsDialog(None, False, "Text")
+    assert dialog.light_box is None
+    dialog.feet_box.setCurrentIndex(2)
+    dialog.accept()
+    assert dialog.chosen() == ("hell", 20)
+
+
+@pytest.mark.parametrize(("accept", "expected"), [(True, ("dämmrig", 40)), (False, ("hell", 5))])
+def test_window_asks_with_real_dialog(setup, monkeypatch, accept, expected):
+    """Die echten Abfragen des Fensters bedienen den Dialog (ohne die Antworten aus
+    conftest)."""
+    new_app, _, _, _ = setup
+    a = new_app()
+
+    def exec_(dialog):
+        if dialog.light_box is not None:
+            dialog.light_box.setCurrentText("dämmrig")
+        dialog.feet_box.setCurrentIndex(4)
+        dialog.accept() if accept else dialog.reject()
+        return dialog.result()
+
+    monkeypatch.setattr(window_module.SceneSettingsDialog, "exec", exec_)
+    assert REAL_ASK_SCENE_SETTINGS(a.dm_window) == expected
+    assert REAL_ASK_FEET_PER_CELL(a.dm_window) == expected[1]

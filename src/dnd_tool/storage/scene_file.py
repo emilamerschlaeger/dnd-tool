@@ -34,6 +34,7 @@ import numpy as np
 
 from dnd_tool.core.grid import Grid
 from dnd_tool.core.scene import (
+    DEFAULT_FEET_PER_CELL,
     LIGHT_BRIGHT,
     LIGHT_LEVELS,
     MASK_SCALE,
@@ -42,6 +43,7 @@ from dnd_tool.core.scene import (
     Scene,
     Token,
     normalize_notes,
+    valid_feet_per_cell,
     valid_sight,
 )
 from dnd_tool.core.walls import DOOR, Wall, check_wall
@@ -81,6 +83,7 @@ SCENE_SAVED = {
     "keeps_format3",  # als Formatversion 3 gespeichert
     "auto_vision",  # Format 3, optional (25b, E-076): nur wenn an
     "ambient_light",  # F5: in jedem Format, nur wenn nicht hell (H1 zu Plan 31)
+    "feet_per_cell",  # F5: in jedem Format, immer (E-113, H1 zu Plan 31b)
 }
 SCENE_NOT_SAVED = {
     "_listeners",
@@ -103,6 +106,7 @@ SCENE_NOT_SAVED = {
     "_levels_key",  # Zwischenspeicher der Spielerstufen
     "_levels",
     "_levels_bytes",
+    "feet_per_cell_known",  # ergibt sich beim Laden: False, wenn feet_per_cell fehlt (H1)
 }
 
 REPLACE_ATTEMPTS = 5
@@ -217,6 +221,10 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         # Wände beim Neuladen verloren (Leck, Prüfbefund H1 zu Plan 31). Ältere Stände
         # ignorieren das Feld (E-110)
         data["ambient_light"] = scene.ambient_light
+    # In jedem Format wie die Grundhelligkeit (E-113, N4 zu Plan 31b) und immer, auch bei 5:
+    # Eine Datei ohne das Feld gilt beim Laden als unbestätigt und fragt nach (H1). Nur
+    # bei Abweichung geschrieben, fragte eine bestätigte 5 bei jedem Laden erneut
+    data["feet_per_cell"] = scene.feet_per_cell
     if scene.keeps_format3:
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number
@@ -467,6 +475,18 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         raise ValueError(f"Unbekannte Lichtstufe: {ambient!r}")
     scene.ambient_light = ambient
 
+    # Fuß pro Feld in jedem Format (E-113), streng geprüft (N4 zu Plan 31b). Fehlt das
+    # Feld: 5, aber unbestätigt, das Tool fragt nach dem Laden einmal nach (H1)
+    if "feet_per_cell" in data:
+        feet = data["feet_per_cell"]
+        if not valid_feet_per_cell(feet):
+            raise ValueError(f"Unbekannte Angabe Fuß pro Feld: {feet!r}")
+        scene.feet_per_cell = feet
+        scene.feet_per_cell_known = True
+    else:
+        scene.feet_per_cell = DEFAULT_FEET_PER_CELL
+        scene.feet_per_cell_known = False
+
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
     scene.mark_saved()
@@ -489,7 +509,10 @@ def _sight_from(token_data: dict, where: str) -> tuple[int | None, int | None]:
         raise ValueError(f"Falscher Aufbau: {where}sight braucht genau dim und dark")
     dim, dark = sight["dim"], sight["dark"]
     if not (valid_sight(dim) and valid_sight(dark)):
-        raise ValueError(f"Unbekannte Sichtweite: {where}sight {dim!r}, {dark!r}")
+        raise ValueError(
+            f"Unbekannte Sichtweite: {where}sight {dim!r}, {dark!r}. Sichtweiten stehen in "
+            "Fuß (0, 30, 60, 90, 120), ältere Angaben in Feldern gelten nicht mehr (E-113)"
+        )
     return dim, dark
 
 

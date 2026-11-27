@@ -69,17 +69,24 @@ def format3_answer(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def ambient_light_answer(monkeypatch):
-    """Abfrage der Grundhelligkeit bei neuer Karte (F5, E-110) ohne Dialog. Standard
-    "hell", Tests setzen ``answers["level"]`` und lesen ``answers["asked"]``."""
+    """Abfragen bei neuer Szene (Grundhelligkeit und Fuß pro Feld, F5, E-110, E-113) und
+    beim Laden einer Szene ohne Fuß pro Feld (H1 zu Plan 31b) ohne Dialog. Standard hell
+    und 5 Fuß. Tests setzen ``answers["level"]``, ``answers["feet"]`` und lesen
+    ``answers["asked"]`` (neue Szene) und ``answers["feet_asked"]`` (Laden)."""
     from dnd_tool.ui_dm.window import DmWindow
 
-    answers = {"level": "hell", "asked": 0}
+    answers = {"level": "hell", "feet": 5, "asked": 0, "feet_asked": 0}
 
     def ask(self):
         answers["asked"] += 1
-        return answers["level"]
+        return answers["level"], answers["feet"]
 
-    monkeypatch.setattr(DmWindow, "ask_ambient_light", ask)
+    def ask_feet(self):
+        answers["feet_asked"] += 1
+        return answers["feet"]
+
+    monkeypatch.setattr(DmWindow, "ask_scene_settings", ask)
+    monkeypatch.setattr(DmWindow, "ask_feet_per_cell", ask_feet)
     return answers
 
 

@@ -22,6 +22,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 from PySide6.QtCore import QBuffer, QIODevice  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
@@ -29,8 +30,16 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
-from dnd_tool.core.scene import MASK_SCALE, TOKEN_COLORS, TOKEN_SIZES  # noqa: E402
+from dnd_tool.core.scene import (  # noqa: E402
+    FEET_PER_CELL_CHOICES,
+    LIGHT_LEVELS,
+    MASK_SCALE,
+    SIGHT_RANGES,
+    TOKEN_COLORS,
+    TOKEN_SIZES,
+)
 from dnd_tool.storage.scene_file import save_scene  # noqa: E402
+from dnd_tool.vision.party import BRIGHT_NO_GRID, Figure, VisionCache  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 TOWN_SQUARE = REPO / "assets" / "Chapter 2" / "LMoP 2-01 Town Square Day 48x40.jpg"
@@ -222,12 +231,76 @@ SOAK_WARMUP = 2_000
 # Kurzfassung in jeder Suite (29c, Entscheidung Emil 2026-11-26): Whitelist-Prüfung läuft
 # immer mit, damit sie nicht unbemerkt veraltet. Ohne Speichergrenze, dafür ist sie zu kurz
 SHORT_SOAK_ACTIONS = 2_000
+# Kurzfassung mit Sicht in jeder Suite (E-113, Antwort 9): 300 Aktionen, Prüfung sofort
+# nach jedem Wechsel. Mit DND_LANGTEST läuft die Fassung mit 20000 Aktionen
+SHORT_VISION_SOAK_ACTIONS = 300
 
 
-def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
+SOAK_VISION_WALLS = 200  # Wandstücke im Lauf mit Sicht
+SOAK_VISION_FIGURES = 4
+
+
+def reference_seen(scene) -> tuple[np.ndarray, int]:
+    """Eigene Rechnung der aktuellen Sicht für den Lauf mit Sicht (Einheit 31, 31b):
+    frischer Zwischenspeicher je Figur, unbeschnitten, dann eigener runder Bereich
+    (Punktmitte im Fußabdruck, halboffen, oder Abstand kleiner als R, E-113). Liest Licht,
+    Feldgröße, Fuß pro Feld und Figuren direkt aus Szene und Tokens, nicht über
+    ``vision_light`` oder ``vision_figures`` (Prüfbefund M2 zu Plan 31b). Unabhängig vom
+    Zwischenspeicher, vom Schlüssel der Neuberechnung und von ``sight_area``.
+    Rückgabe: Maske und Zahl der Punkte, die der Bereich weggenommen hat (Positivkontrolle)."""
+    s = MASK_SCALE
+    cell = scene.grid.cell_size if scene.grid is not None else None
+    moving = scene.moving or {}
+    union = None
+    removed = 0
+    for token in scene.tokens.values():
+        if not token.gives_vision:
+            continue
+        x, y = moving.get(token.id, (token.x, token.y))
+        diameter = scene.token_diameter(token)
+        figure = Figure(
+            token.id, x, y, diameter, token.visible_to_players, token.sight_dim, token.sight_dark
+        )
+        full = VisionCache(scene.map_width, scene.map_height).compute(
+            scene.walls.values(), [figure], BRIGHT_NO_GRID
+        )
+        mask = full.mask.copy()
+        if union is None:
+            union = np.zeros_like(mask)
+        feet = {"hell": None, "dämmrig": token.sight_dim, "dunkel": token.sight_dark}[
+            scene.ambient_light
+        ]
+        if feet is not None:
+            reach = feet / scene.feet_per_cell * (cell if cell is not None else diameter)
+            half = diameter / 2
+            rows, cols = mask.shape
+            cy = (np.arange(rows) + 0.5) * s
+            cx = (np.arange(cols) + 0.5) * s
+            dx = cx - np.clip(cx, x - half, x + half)
+            dy = cy - np.clip(cy, y - half, y + half)
+            in_x = (cx >= x - half) & (cx < x + half)
+            in_y = (cy >= y - half) & (cy < y + half)
+            inside = (in_y[:, None] & in_x[None, :]) | (
+                dy[:, None] ** 2 + dx[None, :] ** 2 < reach**2
+            )
+            if not inside.any():
+                mx, my = int(x // s), int(y // s)
+                if 0 <= mx < cols and 0 <= my < rows:
+                    inside[my, mx] = True
+            removed += int((mask & ~inside).sum())
+            mask &= inside
+        union |= mask
+    return union, removed
+
+
+def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False) -> dict:
     """Zufällige Aktionen am Spieltisch, Whitelist alle ``check_every`` Aktionen.
     Rückgabe: Speicher nach dem Einschwingen (nur bei mehr als SOAK_WARMUP Aktionen) und am
-    Ende, Dauer, langsamste Aktion."""
+    Ende, Dauer, langsamste Aktion.
+
+    ``vision``: Lauf mit Wänden, Spielerfiguren und automatischer Sicht, dazu Wechsel von
+    Grundhelligkeit und Sichtweiten (Einheit 31, Entscheidung Emil im Chat 2026-11-26). Die
+    Prüfung vergleicht die Sicht der Szene mit einer eigenen Rechnung."""
     base = tmp_path / "repo"
     base.mkdir()
     app = App(TOWN_SQUARE, base_dir=base)
@@ -279,13 +352,66 @@ def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
                     return True
         return not found and not scene.fog.is_covered(t.x, t.y)
 
+    def field_in(t, seen: np.ndarray) -> bool:
+        """Wie ``field_seen``, aber gegen eine Maske des Gesehenen (Lauf mit Sicht)."""
+        s = MASK_SCALE
+        half = scene.token_diameter(t) / 2
+        rows, cols = seen.shape
+        r = (np.arange(rows) + 0.5) * s
+        c = (np.arange(cols) + 0.5) * s
+        rs = (r >= t.y - half) & (r < t.y + half)
+        cs = (c >= t.x - half) & (c < t.x + half)
+        if rs.any() and cs.any():
+            return bool(seen[np.ix_(rs, cs)].any())
+        mx, my = int(t.x // s), int(t.y // s)
+        return 0 <= mx < cols and 0 <= my < rows and bool(seen[my, mx])
+
+    counts = {"shown_others": 0, "vision_checks": 0, "area_removed": 0}
+
+    def ensure_figures():
+        """Lauf mit Sicht: immer SOAK_VISION_FIGURES Spielerfiguren mit Sichtweiten."""
+        figures = [t for t in scene.tokens.values() if t.gives_vision]
+        others = [t for t in scene.tokens.values() if not t.gives_vision]
+        while len(figures) < SOAK_VISION_FIGURES and others:
+            t = others.pop(rng.randrange(len(others)))
+            scene.set_gives_vision(t.id, True)
+            scene.set_token_sight(t.id, random_sight(), random_sight())
+            figures.append(t)
+
+    def random_sight():
+        return rng.choice([None, *SIGHT_RANGES])
+
+    def check_vision() -> np.ndarray:
+        """Sicht der Szene gleich der eigenen Rechnung (Lauf mit Sicht)."""
+        seen, removed = reference_seen(scene)
+        assert np.array_equal(scene.vision.mask, seen), (
+            f"Sicht weicht ab (Licht {scene.ambient_light}, {scene.feet_per_cell} Fuß pro "
+            f"Feld): {int((scene.vision.mask & ~seen).sum())} Punkte zu viel, "
+            f"{int((seen & ~scene.vision.mask).sum())} zu wenig"
+        )
+        counts["vision_checks"] += 1
+        counts["area_removed"] += removed  # Positivkontrolle: der Bereich schneidet wirklich
+        return seen
+
     def check_whitelist():
         hidden = {t.id for t in scene.tokens.values() if not t.visible_to_players}
         # Seit E-081 (ersetzt die Mittelpunkt-Regel E-040, mit der dieser Test in 9a
         # geschrieben wurde): Ein Token erscheint, sobald ein Punkt seines Felds gesehen
         # wird, das Spielerfenster schneidet es zu (F8). Bewusst geändert in 29c
-        unseen = {t.id for t in scene.tokens.values() if not field_seen(t)}
+        if vision:
+            # Sicht an: gesehen ist die aktuelle Sicht (E-081). Spielerfiguren erscheinen
+            # immer (E-064, E-080). Sicht der Szene muss der eigenen Rechnung gleichen
+            seen = check_vision()
+            unseen = {
+                t.id for t in scene.tokens.values() if not t.gives_vision and not field_in(t, seen)
+            }
+        else:
+            unseen = {t.id for t in scene.tokens.values() if not field_seen(t)}
         shown = set(app.player_renderer.items)
+        # Positivkontrolle: gezeigte Tokens, die keine Spielerfiguren sind
+        counts["shown_others"] += len(
+            shown - {t.id for t in scene.tokens.values() if t.gives_vision}
+        )
         assert not shown & hidden, f"versteckte Tokens im Spielerfenster: {shown & hidden}"
         assert not shown & unseen, f"Tokens ohne gesehenen Punkt im Feld: {shown & unseen}"
         for item in app.player_renderer.scene.items():
@@ -293,13 +419,24 @@ def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
         assert "bild" not in repr([t for t in app.player_renderer.items])
 
     ensure_tokens()
+    if vision:
+        from tests.test_vision import town
+
+        scene.set_walls(town(SOAK_VISION_WALLS, scene.map_width, scene.map_height, seed=14))
+        ensure_figures()
+        scene.release_to_players()
+        scene.set_auto_vision(True)
+        app.dm_window.refresh_actions()
     actions = 0
+    light_changes = sight_changes = feet_changes = 0
     memory_after_warmup = None
     started = time.perf_counter()
     slowest = 0.0
+    slowest_kind = None  # Zufallswert der langsamsten Aktion, zeigt die Art der Aktion
     while actions < total:
         ids = list(scene.tokens)
         kind = rng.random()
+        check_now = False
         t0 = time.perf_counter()
         if kind < 0.40:
             item = app.dm_renderer.items[rng.choice(ids)]
@@ -327,9 +464,29 @@ def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
             app.player_window.centerOn(*point())
         elif kind < 0.81:
             assert app.save()
+        elif vision and kind < 0.85:
+            app.dm_window.set_ambient_light(rng.choice(list(LIGHT_LEVELS)))
+            light_changes += 1
+            check_now = True  # sofort: spätere Bewegungen würden einen Fehler überdecken
+        elif vision and kind < 0.89:
+            figures = [t.id for t in scene.tokens.values() if t.gives_vision]
+            scene.set_token_sight(rng.choice(figures), random_sight(), random_sight())
+            sight_changes += 1
+            check_now = True
+        elif vision and kind < 0.92:
+            # Über den Knopf-Handler wie der DM (M4 zu Plan 31b)
+            app.dm_window.set_feet_per_cell(rng.choice(FEET_PER_CELL_CHOICES))
+            feet_changes += 1
+            check_now = True
         else:
             app.autosave_tick()
-        slowest = max(slowest, (time.perf_counter() - t0) * 1000)
+        if vision:
+            ensure_figures()
+        took = (time.perf_counter() - t0) * 1000
+        if took > slowest:
+            slowest, slowest_kind = took, kind
+        if check_now:  # nach der Zeitmessung: die Prüfung zählt nicht zur Aktion
+            check_vision()
         actions += 1
         if actions % 50 == 0:
             repaint(app)
@@ -346,6 +503,13 @@ def run_soak(qapp, tmp_path, total: int, check_every: int) -> dict:
         "minutes": (time.perf_counter() - started) / 60,
         "slowest": slowest,
         "checks": actions // check_every,
+        "light_changes": light_changes,
+        "sight_changes": sight_changes,
+        "feet_changes": feet_changes,
+        "vision_checks": counts["vision_checks"],
+        "area_removed": counts["area_removed"],
+        "shown_others": counts["shown_others"],
+        "slowest_kind": slowest_kind,
     }
     app.player_window.close()
     app.dm_window.hide()
@@ -358,6 +522,47 @@ def test_soak_short_whitelist(qapp, tmp_path):
     result = run_soak(qapp, tmp_path, SHORT_SOAK_ACTIONS, 200)
     assert result["checks"] == 10
     print(f"Dauertest kurz: {SHORT_SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min")
+
+
+@needs_map
+def test_soak_short_vision(qapp, tmp_path):
+    """Kurzfassung mit Sicht in jeder Suite (Einheit 31, 31b): Lichtstufen, Sichtweiten und
+    Fuß pro Feld wechseln, Sicht sofort nach jedem Wechsel und mit der Whitelist alle 50
+    Aktionen gegen die eigene Rechnung. 300 statt 2000 Aktionen (E-113, Antwort 9), die
+    Zusicherungen sind auf diese Länge angepasst, keine Abschwächung der Prüfung."""
+    result = run_soak(qapp, tmp_path, SHORT_VISION_SOAK_ACTIONS, 50, vision=True)
+    assert result["checks"] == 6
+    assert result["light_changes"] >= 5 and result["sight_changes"] >= 5
+    assert result["feet_changes"] >= 5
+    assert result["vision_checks"] >= 20
+    assert result["area_removed"] > 0  # der Bereich hat wirklich Punkte weggenommen
+    assert result["shown_others"] > 0  # die Prüfung sieht wirklich gezeigte Tokens
+    print(
+        f"Dauertest kurz mit Sicht: {SHORT_VISION_SOAK_ACTIONS} Aktionen in "
+        f"{result['minutes']:.1f} min, Wechsel Licht {result['light_changes']}, Sichtweite "
+        f"{result['sight_changes']}, Fuß pro Feld {result['feet_changes']}, Sichtprüfungen "
+        f"{result['vision_checks']}, vom Bereich entfernte Punkte {result['area_removed']}, "
+        f"gezeigte Nicht-Figuren {result['shown_others']}, langsamste Aktion "
+        f"{result['slowest']:.0f} ms (Art {result['slowest_kind']:.3f})"
+    )
+
+
+@needs_map
+@pytest.mark.skipif(os.environ.get("DND_LANGTEST") != "1", reason="nur mit DND_LANGTEST=1")
+def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
+    """Langfassung mit Sicht (Einheit 31, 31b), Speichergrenze wie ohne Sicht."""
+    result = run_soak(qapp, tmp_path, SOAK_ACTIONS, 500, vision=True)
+    growth = result["end"] - result["warm"]
+    assert result["area_removed"] > 0
+    print(
+        f"Dauertest mit Sicht: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, "
+        f"Lichtwechsel {result['light_changes']}, Sichtweiten {result['sight_changes']}, "
+        f"Fuß pro Feld {result['feet_changes']}, langsamste Aktion {result['slowest']:.0f} ms "
+        f"(Art {result['slowest_kind']:.3f}), Speicher nach Einschwingen "
+        f"{result['warm']:.0f} MB, am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
+        f"(Grenze {LIMIT_MEMORY_GROWTH_MB})"
+    )
+    assert growth < LIMIT_MEMORY_GROWTH_MB
 
 
 @needs_map

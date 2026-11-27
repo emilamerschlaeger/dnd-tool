@@ -22,7 +22,15 @@ from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.library import TokenLibrary, template_from_token
 from dnd_tool.core.player_snapshot import project
-from dnd_tool.core.scene import LIGHT_BRIGHT, LIGHT_LEVELS, TOKEN_COLORS, TOKEN_SIZES, Scene
+from dnd_tool.core.scene import (
+    DEFAULT_FEET_PER_CELL,
+    LIGHT_BRIGHT,
+    LIGHT_LEVELS,
+    TOKEN_COLORS,
+    TOKEN_SIZES,
+    Scene,
+    valid_feet_per_cell,
+)
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
 from dnd_tool.storage.library import (
@@ -65,7 +73,8 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
 
     def compute(target: Scene) -> PartyVision:
         figures = [Figure(*values) for values in target.vision_figures()]
-        return cache.compute(target.walls.values(), figures, Light(*target.vision_light()))
+        # Mit Namen, nicht über die Reihenfolge (Prüfbefund M2 zu Plan 31b)
+        return cache.compute(target.walls.values(), figures, Light(**target.vision_light()))
 
     return compute
 
@@ -268,11 +277,13 @@ class App:
         self.ask_ambient_light_for_new_scene()
 
     def ask_ambient_light_for_new_scene(self) -> None:
-        """Grundhelligkeit einer neuen Szene abfragen (F5). Abbrechen und Esc heißen hell
-        (N1). Die frische Karte gilt danach nicht als ungespeichert (M2, H-a): Stand als
-        gespeichert markieren und den Autosave-Zähler nachziehen."""
-        level = self.dm_window.ask_ambient_light()
+        """Grundhelligkeit und Fuß pro Feld einer neuen Szene abfragen (F5, E-113), ein
+        Dialog. Abbrechen und Esc heißen hell und 5 Fuß (N1, M6 zu Plan 31b). Die frische
+        Karte gilt danach nicht als ungespeichert (M2, H-a): erst beide Werte setzen, dann
+        Stand als gespeichert markieren und den Autosave-Zähler nachziehen."""
+        level, feet = self.dm_window.ask_scene_settings()
         self.scene.set_ambient_light(level if level in LIGHT_LEVELS else LIGHT_BRIGHT)
+        self.scene.set_feet_per_cell(feet if valid_feet_per_cell(feet) else DEFAULT_FEET_PER_CELL)
         self.scene.mark_saved()
         self._autosaved_revision = self.scene.revision
         self.dm_window.refresh_actions()
@@ -590,6 +601,12 @@ class App:
         if restored:
             # Die Sicherung bleibt gültig, bis gespeichert oder verworfen wird
             self._autosaved_revision = scene.revision
+        if not scene.feet_per_cell_known:
+            # Datei ohne Fuß pro Feld (vor 31b oder von einem älteren Stand gespeichert):
+            # einmal nachfragen, die Szene gilt danach als geändert (H1 zu Plan 31b, E-113)
+            feet = self.dm_window.ask_feet_per_cell()
+            scene.set_feet_per_cell(feet if valid_feet_per_cell(feet) else DEFAULT_FEET_PER_CELL)
+            self.dm_window.refresh_actions()
         if scene.grid is not None:
             self.dm_renderer.set_grid_visible(True)
             self.dm_window.refresh_actions()

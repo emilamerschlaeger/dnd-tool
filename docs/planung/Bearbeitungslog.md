@@ -2624,3 +2624,145 @@ Hinweis für Emil (N-b, E-110): Szenen mit Licht oder Sichtweiten nie mit dem Sp
 
 ## Aktueller Stand (2026-11-26, Einheit 31: Zwischenstand-Commit)
 - Freigabe Emil im Chat (2026-11-26): Zwischenstand von Einheit 31 als eigener Commit, bewusste Ausnahme von "ein fertiger Schritt je Commit", damit nach dem Abbruch nichts verloren geht. Offene Schritte unverändert wie in der Übergabe oben
+
+
+## Aktueller Stand (2026-11-26, Einheit 31: Schritt 1, Testliste des Plans abgeglichen)
+- Neue Sitzung: git status sauber bis auf `einstellungen/`, `szenen/` (ungetrackt, wie bisher). CPU 7 %, im Hintergrund javaw, Medal. Ganze Suite 1683 grün, 1 übersprungen, Exit-Code 0 (21:56)
+- Testliste des Plans (überarbeitet, E-110, E-111) Zeile für Zeile gegen `tests/test_unit31.py` abgeglichen. Vorhanden: Referenzvergleich, Mitte statt Ursprung, Ziehen, 0 Felder, große und winzige Figuren, Diagonale, Neuberechnung bei Licht, Sichtweite und Grid, Lichtwechsel ohne neue Polygone, Gedächtnis, Laden (kaputte Werte, Format 2 dunkel, Rundweg), Oberfläche, Kennwort-Test, Hinweis N-e, Menüs. Offen nach Plan: Worktree (Schritt 3), Sabotagen (Schritt 2), Messung (Schritt 4)
+- Lücken geschlossen, drei neue Tests (zusammen 7 Fälle): `test_ask_ambient_light_dialog` (echte Abfrage mit ersetztem `QInputDialog.getItem`: Vorauswahl hell, Abbrechen und Esc hell, unbekannte Antwort hell), `test_area_follows_figure_off_grid` (M-f: Raster verschoben, Bereich um die Figur, quer über die Rasterlinie), `test_missing_light_loads_bright` (Feld fehlt: hell, hell wird nicht geschrieben)
+- Eigener Fehler: Sichtweite 1 im Test für M-f (nicht erlaubt), auf 0 korrigiert. Im Code kein Fehler gefunden
+- `tests/test_unit31.py` 88 grün, ruff sauber
+- Testliste des Plans: alle umgesetzt bis auf Schritte 2 bis 4 (folgen)
+
+
+## Aktueller Stand (2026-11-26, Einheit 31: Schritt 2, Sabotage-Gegenprobe)
+- Freigabe Emil im Chat (2026-11-26): Schritt 2, dazu Sabotage "Abbrechen gibt den gewählten Wert zurück" für den neuen Dialog-Test
+- Skript im Scratchpad (`sabotage31.py`): je Sabotage genau eine Stelle ersetzt (Abbruch, wenn nicht genau einmal gefunden), `tests/test_unit31.py` laufen lassen, Datei byte-genau zurück. Danach `git status`: `src` unverändert
+- 26 Sabotagen, alle erkannt: Grundhelligkeit und Feldgröße fehlen im Schlüssel, Setzer Licht und Sichtweite ohne Benachrichtigung, Standardwert an `Figure` mit Szene ohne Sichtweiten, Laden fällt bei unbekannter Stufe auf hell, Laden ignoriert die Stufe, Speichern nur in Format 3, unbekannter Schlüssel in `sight` erlaubt, Kreis statt Quadrat, Bereich um den Ursprung, `token.x` statt Startposition, ohne Klemmen, beschnittene Maske im Zwischenspeicher, Abfrage fehlt bei "Karte öffnen", nach gescheitertem Laden, nach Abbrechen beim Start, `mark_saved` fehlt, Autosave-Zähler fehlt, Dialog gibt bei Abbrechen den Wert zurück, Vorauswahl dunkel, Knopf folgt der Szene nicht, Hinweis N-e fehlt, Sichtmenüs bei allen Figuren, dämmrig und dunkel vertauscht, Duplizieren ohne Sichtweiten
+- Lücke gefunden: "Feldgröße fehlt im Schlüssel" fiel im ersten Lauf nicht auf. Grund: Der Durchmesser der Figur hängt an der Feldgröße, ein neues Grid ändert den Schlüssel meist schon über die Figur. Ausnahme ist das erste Grid auf einer Karte ohne Grid, wenn der Durchmesser gleich bleibt (100 px, 0,5 Felder zu 200 px): Ohne Feldgröße im Schlüssel bliebe der Bereich bei 6 mal 100 statt 6 mal 200 px. Neuer Test `test_first_calibration_recomputes_with_same_diameter`, danach erkannt. Im Code kein Fehler (Feldgröße steht im Schlüssel)
+- Eigener Fehler: Das Skript fand mehrzeilige Stellen im ersten Lauf nicht (Quelldateien mit CRLF). Nichts verändert, korrigiert und neu gelaufen
+- `tests/test_unit31.py` 89 grün, ruff sauber
+
+
+## Aktueller Stand (2026-11-26, Einheit 31: Schritt 3, ältere Stände im Worktree)
+- Freigabe Emil im Chat (2026-11-26): Schritt 3
+- Mit dem aktuellen Stand zwei Szenen gespeichert: Format 3 (Wand, Spielerfigur mit Sichtweiten dämmrig 12 und dunkel 0, Monster, automatische Sicht, dunkel) und Format 2 (nur Monster, dämmrig). Beide mit dem Code der Tags `phase2-vor-session1` (19425f7) und `phase2-abgenommen` (c7eea80) im Worktree geladen und wieder gespeichert (Skripte `wt31_make.py`, `wt31_check.py` im Scratchpad, geprüft, dass der Code aus dem Worktree kam)
+- Ergebnis beide Tags: Beide Szenen öffnen ohne Fehler und ohne Warnung, Tokens und Wände vollständig. Beim Speichern gehen `ambient_light` und `sight` verloren, Format bleibt 3 bzw. 2. Das entspricht E-110 (kein Format 4, Hinweis N-b). `phase2-vor-session1` kennt auch `auto_vision` nicht (E-076, bekannt)
+- Worktrees entfernt
+
+
+## Aktueller Stand (2026-11-26, Einheit 31: Schritt 4, Messung)
+- Freigabe Emil im Chat (2026-11-26): Schritt 4. Emil hat javaw und Medal beendet. Medal-Oberfläche blieb offen, Encoder ohne CPU-Zeit (5 s geprüft), Last vor den Messungen 2 %
+- Lichtwechsel (Skript `mess31.py` im Scratchpad, Aufbau wie der Abnahmetest: 4800 x 4000, 1000 Stücke, 4 Spielerfiguren mit verschiedenen Sichtweiten, Spielerfenster 1280 x 800, Median aus 10 nach 2 Aufwärmläufen): auf dämmrig 82 ms (höchstens 84), auf dunkel 166 ms (höchstens 198), auf hell 138 ms (höchstens 144). Keine Grenze im Plan. Den Großteil kostet das Neuzeichnen des Spielerbilds, Sichtpolygone rechnet der Wechsel nicht neu (Test `test_light_change_reuses_polygons`)
+- Ablegen bis Spielerbild im Dunkeln (Figur mit Sichtweite 6): Median 54 ms, höchstens 59 ms
+- Abnahmetest `test_drop_to_image_acceptance` abwechselnd gegen `f965727` (Worktree, Code über PYTHONPATH geprüft), je dreimal: neu Median 127, 128, 120 ms, alt 123, 121, 121 ms. Unterschied etwa 3 ms, im Rauschen. Grenze 200 ms (Test 210 ms), alle grün
+- Langfassung Dauertest: 20000 Aktionen in 2,4 min, langsamste Aktion 322 ms, Speicher 846 MB nach Einschwingen, 839 MB am Ende, Wachstum -7 MB (Grenze 50), grün
+- Einschränkung: Der Dauertest setzt weder Grundhelligkeit noch Sichtweiten, er prüft den neuen Weg nur mit hell und unbegrenzt
+
+
+## Aktueller Stand (2026-11-27, Einheit 31: Dauertest mit Sicht, Bauabschnitt)
+- Freigabe Emil im Chat (2026-11-26): Dauertest um Wechsel von Grundhelligkeit und Sichtweiten erweitern, danach Schritt 5
+- Befund vor dem Bau: Der Dauertest lief ohne Wände und ohne automatische Sicht, Licht und Sichtweiten hätten dort keine Wirkung gehabt
+- `tests/test_m1a_performance.py`: `run_soak(..., vision=True)`: 200 Wandstücke, 4 Spielerfiguren mit zufälligen Sichtweiten (immer nachgefüllt), automatische Sicht an, Szene gezeigt. Neue Aktionen Lichtwechsel über `DmWindow.set_ambient_light` und Sichtweite (zusammen 10 %, vom Anteil der Sicherung). Prüfung `check_vision`: Sicht der Szene gleich der eigenen Rechnung `reference_seen` (frischer Zwischenspeicher je Figur, eigenes Quadrat statt `sight_area`), sofort nach jedem Licht- und Sichtweitenwechsel und bei jeder Whitelist-Prüfung. Whitelist mit Sicht: kein Token außer Spielerfiguren ohne gesehenen Punkt im Feld. Positivkontrolle: gezeigte Nicht-Figuren gezählt. Langsamste Aktion ohne Prüfzeit gemessen, mit Art der Aktion. Lauf ohne Sicht unverändert
+- Neue Tests: `test_soak_short_vision` (2000 Aktionen, in jeder Suite, etwa 1,2 min), `test_soak_vision_twenty_thousand_actions` (nur mit DND_LANGTEST=1, etwa 12 min)
+- Eigener Fehler: Mit Prüfung nur alle 200 Aktionen blieben die Sabotagen "Grundhelligkeit fehlt im Schlüssel" und "beschnittene Maske im Zwischenspeicher" unentdeckt, weil spätere Bewegungen die Sicht neu rechneten. Seit der sofortigen Prüfung sind beide und "dämmrig und dunkel vertauscht" nach etwa 2 s erkannt
+- Langfassung mit Sicht (vor der Korrektur der Zeitmessung): 20000 Aktionen in 11,6 min, 988 Lichtwechsel, 980 Sichtweitenwechsel, Speicher 907 MB nach Einschwingen, 926 MB am Ende, Wachstum +19 MB (Grenze 50), grün. Die langsamste Aktion (1226 ms) enthielt damals die Prüfzeit und gilt nicht
+- Beobachtung: Kurzfassung mit Sicht, langsamste Aktion etwa 1 s (Entfernen einer Spielerfigur mit Nachfüllen: neues Token mit Bild, neue Spielerfigur). Einzeln gemessen kostet dieses Paket 23 ms. Weitere Ausreißer von 350 bis 570 ms bei Bewegen, Lichtwechsel und Entfernen. Ursache nicht untersucht (Nebenbaustelle), keine Grenze im Dauertest. Der Abnahmetest (Ablegen bis Bild) bleibt bei etwa 125 ms
+- Ganze Suite: 1692 grün, 2 übersprungen, Exit-Code 0, 3:17 min (vorher 2:17). ruff sauber
+
+### Bauabschnitt Einheit 31 (F5), zusammengefasst
+- Gebaut wie in der Übergabe vom 2026-11-26 beschrieben (`core/scene.py`, `vision/party.py`, `storage/scene_file.py`, `app.py`, `ui_dm/window.py`), dazu in dieser Sitzung vier Tests in `tests/test_unit31.py` (Dialog, Figur neben dem Raster, fehlendes Feld, erstes Grid bei gleichem Durchmesser) und der Dauertest mit Sicht
+- Testliste des Plans: alle umgesetzt
+- Sabotagen: 26 gegen `tests/test_unit31.py`, 3 gegen den Dauertest mit Sicht, alle erkannt
+- Ältere Stände: beide Tags öffnen neue Szenen, verlieren Licht und Sichtweiten beim Speichern (E-110)
+- Messung: Lichtwechsel bis 166 ms (Median), Ablegen im Dunkeln 54 ms, Abnahmetest gegen `f965727` ohne Unterschied, Langfassung ohne Sicht -7 MB, mit Sicht +19 MB
+- Features-Nachtrag F5 mit offenem Haken eingetragen
+- Offen: Praxischeck Emil, Freigabe Nachtrag, Commit nach Freigabe, Prüfung nach dem Bau (Pflicht, E-111)
+
+
+## Aktueller Stand (2026-11-27, Einheit 31: Praxischeck und neue Wünsche)
+Antworten Emil im Chat (2026-11-27):
+1. Praxischeck: "alles in Ordnung die Sichtweite muss allerdings radial erfolgen und da Karten unterschiedliche Gridweiten muss abgefragt werden beim Karten laden wie viel Fuß ein Gridfeld entspricht" (E-112)
+2. Nachtrag F5: "ok". Haken noch nicht gesetzt, weil Antwort 1 den Inhalt (Quadrat) ändert, Rückfrage im Chat
+3. Kurzfassung Dauertest mit Sicht: "ich glaube es reicht wenn sie angewendet wird wenn Sicht zu prüfen ist aufgrund von Änderung sonst widerspricht mir mit Begründung". Widerspruch Claude im Chat mit Alternative, Rückfrage
+4. Ausreißer von 350 ms bis 1 s im Dauertest mit Sicht in einer eigenen Einheit nach dem Commit untersuchen: ja
+- Wartet auf Emil: Rückfragen zu radialem Bereich, Fuß pro Feld, Commit-Reihenfolge, Prüfung, Dauertest
+
+
+## Aktueller Stand (2026-11-27, Plan Einheit 31b: radialer Bereich und Fuß pro Feld, Vorschlag)
+Antworten Emil im Chat (2026-11-27):
+1. Bereich: alles, was höchstens R vom Feld der Figur entfernt ist (eigenes Feld immer ganz, Ecken rund): ja
+2. Sichtweiten in Fuß (0, 30, 60, 90, 120 oder unbegrenzt), über Fuß pro Feld umgerechnet: ja
+3. Abfrage Fuß pro Feld nur bei neuer Szene, im selben Dialog wie die Grundhelligkeit, in der Szene gespeichert, über die Werkzeugleiste änderbar: ja
+4. Vorauswahl 5 Fuß, ganze Zahlen 1 bis 100: "ja aber in 10er Schritten". Rückfrage im Chat (5 ist kein Zehnerschritt)
+5. Szenen mit Sichtweiten aus dem Praxischeck dürfen ungültig werden: ja
+6. Kein Commit vor 31b: "ne kann umgebaut werden und muss nicht vorher commitet werden da dies kein brauchbarer Stand ist". 31 und 31b gehen zusammen in einen Commit
+7. Prüfung nach dem Bau erst nach 31b, für beide zusammen: ja
+8. Prüfung des Plans 31b: "nur wenn du es für nötig hälst". Claude hält sie für nötig (Szenenformat, Umrechnung, Leck-Risiko)
+9. Dauertest kurz mit Sicht 300 Aktionen in jeder Suite, 2000 nur mit der Langfassung: ja
+10. Kein eigener Nachtrag: Radial und Fuß gehen in den noch nicht freigegebenen Nachtrag F5 ("gleiche Begründung wie Punkt 6")
+
+### Plan Einheit 31b (F5, E-112)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Baut auf dem nicht committeten Stand von 31 auf.
+- `core/scene.py`: Szene `feet_per_cell` (ganze Zahl, Standard 5, erlaubte Werte nach Rückfrage 4), Setzer mit Prüfung über `_changed` ohne Ereignis (wie Licht). `SIGHT_RANGES` in Fuß: 0, 30, 60, 90, 120. `vision_light` liefert Grundhelligkeit, Feldgröße und Fuß pro Feld (alle drei im Schlüssel der Neuberechnung)
+- `vision/party.py`: `Light(ambient, cell, feet_per_cell)` ohne Standardwerte. Reichweite in Pixeln R = Fuß / Fuß pro Feld × Feldgröße (ohne Grid: Feld = Durchmesser der Figur, E-111). Bereich: Maskenpunkt zählt, wenn seine Mitte im Fußabdruck liegt (halboffen wie bisher) oder ihr Abstand zum Fußabdruck kleiner als R ist. Nur im umschließenden Rechteck gerechnet. Ohne Punkt der Punkt unter der Mitte (wie bisher). Zwischenspeicher wie bisher mit unbeschnittener Maske
+- `storage/scene_file.py`: `feet_per_cell` in jedem Format, nur wenn nicht 5, streng geprüft. `sight` mit Werten in Fuß, alte Feldwerte (6, 12, 18, 24) brechen das Laden ab (Antwort 5)
+- `app.py`, `ui_dm/window.py`: Abfrage bei neuer Szene als ein Dialog mit Grundhelligkeit und Fuß pro Feld (Abbrechen und Esc: hell und 5). Knopf "Feld: 5 Fuß" in der Werkzeugleiste neben "Licht", folgt der geladenen Szene. Untermenüs "Sicht dämmrig", "Sicht dunkel" zeigen "60 Fuß (12 Felder)" mit der aktuellen Umrechnung
+- Akzeptanz: Bei 0 Fuß sieht eine Figur genau ihr eigenes Feld. Diagonal reicht die Sicht so weit wie gerade (rund). 60 Fuß sind bei 5 Fuß pro Feld 12 Felder, bei 10 Fuß pro Feld 6 Felder. Ein Wechsel der Fuß pro Feld rechnet die Sicht sofort neu
+- Tests: Referenzvergleich mit zufälligen Sichtweiten und Fuß pro Feld (eigene Abstandsrechnung), 0 Fuß genau der Fußabdruck je Größe, Diagonale (Punkt knapp innen und außen am Bogen), Umrechnung bei 5 und 10 Fuß pro Feld, ohne Grid, Neuberechnung bei Fuß pro Feld, Gedächtnis erst beim Ablegen, Kennwort-Test mit Monster knapp außerhalb des Bogens (diagonal), Laden und Speichern (alte Feldwerte, kaputte Fuß pro Feld, Format 2), Dialog (Vorauswahl, Abbrechen, Esc), Knopf folgt der Szene, Menübeschriftung. Bestehende Tests von 31 auf Fuß umstellen. Dauertest mit Sicht zusätzlich mit Wechseln der Fuß pro Feld, 300 Aktionen in jeder Suite, 2000 nur mit DND_LANGTEST=1
+- Sabotagen: Fuß pro Feld fehlt im Schlüssel, Umrechnung ohne Fuß pro Feld (Feld = 5 Fuß fest), Kreis um die Mitte statt Abstand zum Fußabdruck (M1), Quadrat statt rund, Abstand ab der Mitte, alte Feldwerte werden still angenommen, Laden ignoriert Fuß pro Feld, Abfrage setzt Fuß pro Feld nicht, dazu die Sabotagen aus 31 neu
+- Worktree: Tags `phase2-vor-session1`, `phase2-abgenommen` öffnen Szenen mit `feet_per_cell`
+- Messung: Lichtwechsel und Ablegen wie in 31, Abnahmetest gegen `f965727`, Langfassung beider Dauertests
+- Größtes Risiko: Leck durch falsche Umrechnung von Fuß in Pixel, zum Beispiel Fuß pro Feld nicht im Schlüssel oder beim Laden verloren. Gegenmaßnahmen: Referenzvergleich, Sabotagen, Dauertest mit Wechseln
+- Alternative: Sichtweiten weiter in Feldern speichern und nur in Fuß anzeigen. Einfacher, aber eine geänderte Fuß-pro-Feld-Angabe würde die echte Reichweite in Fuß still verändern
+
+
+## Aktueller Stand (2026-11-27, Plan 31b freigegeben, Prüfung des Plans)
+- Entscheidungen Emil im Chat (2026-11-27): Fuß pro Feld als Auswahl 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, Vorauswahl 5 (Rückfrage zu Antwort 4). Plan 31b freigegeben
+- Prüfung des Plans 31b in frischer Sitzung vor dem Bau (Antwort 8, Claude hält sie für nötig). Prüfprompt im Chat
+- Wartet auf Emil: Befunde der Prüfung des Plans 31b
+
+
+## Aktueller Stand (2026-11-27, Prüfung Plan 31b, Bewertung)
+Befunde der Prüfung in frischer Sitzung (von Emil im Chat übergeben), Bewertung Claude:
+- H1 Geladene Szenen ohne Fuß pro Feld bekommen still 5 (Leck auf 10-Fuß-Karten): berechtigt, eigener Fehler im Plan. Vorschlag Claude: Fehlt das Feld beim Laden, einmal abfragen (wie E-112 ursprünglich "beim Laden einer Karte"), danach gilt die Szene als geändert, damit der Wert gespeichert wird. Alternative der Prüfung: keine Abfrage, Knopf "Feld: 5 Fuß?" und Hinweis in der Statuszeile bis zur Bestätigung
+- M1 Grenze am Bogen: "kleiner als R" behalten (sonst bricht "0 Fuß = genau eigenes Feld"), Bestätigung Emil, Nachtrag F5, Test mit Grenzpunkt auf der Achse, Sabotage "<= statt <"
+- M2 Feldgröße und Fuß pro Feld vertauschbar: übernehmen. `Light` mit Schlüsselwörtern, Prüfung in `__post_init__`, Vergleichsrechnung im Dauertest liest Szene und Tokens direkt
+- M3 Versatz am Kartenrand: übernehmen, Randtest Punkt für Punkt, Sabotage
+- M4 Dauertest 300 Aktionen: übernehmen (Zusicherungen an 300 angepasst als Folge von Antwort 9, nicht als Abschwächung, Sabotagen gegen die 300er, Positivkontrolle "Bereich hat Punkte entfernt", Wechsel über Knopf-Handler). Unklar 2000 neben 20000: Vorschlag Claude: keine 2000er, mit DND_LANGTEST läuft die bestehende 20000er mit Sicht
+- M5 Rechenaufwand: übernehmen (getrennte Quadrate, Bereich je Figur zwischengespeichert, Messung schlimmster Fall 4 Figuren, 120 Fuß, Feld 100)
+- M6 eigener Dialog: übernehmen (QDialog in ui_dm, Testhilfen neu, Test bedient den echten Dialog, Sabotage "nach mark_saved gesetzt")
+- N1 bis N9 und die fehlenden Sabotagen: übernehmen. N8: Statusspalten E-109, E-110 und ein neuer Eintrag zur Abfrage, Nachtrag F5 wird beim Bau neu gefasst (noch nicht freigegeben)
+- Wartet auf Emil: Entscheidungen zu H1, M1, M4, Rest, zweite Prüfung
+
+
+## Aktueller Stand (2026-11-27, Plan 31b nach Prüfung freigegeben)
+- Entscheidungen Emil im Chat (2026-11-27), alle ja (E-113): 1. Beim Laden einer Szene ohne gespeicherte Fuß pro Feld einmal abfragen, danach gilt die Szene als geändert (H1). 2. Punkt genau auf der Grenze R zählt nicht (M1). 3. Keine 2000er Fassung, mit DND_LANGTEST läuft die 20000er mit Sicht (M4). 4. Übrige Befunde M2, M3, M5, M6, N1 bis N9 und die zusätzlichen Sabotagen wie bewertet. 5. Bau ohne zweite Prüfung des Plans, Prüfung nach dem Bau Pflicht
+- Bau beginnt
+
+
+## Aktueller Stand (2026-11-27, Einheit 31b gebaut: runder Bereich und Fuß pro Feld)
+### Bauabschnitt
+- `core/scene.py`: `SIGHT_RANGES` in Fuß (0, 30, 60, 90, 120), `FEET_PER_CELL_CHOICES` (5, 10 bis 100), `valid_feet_per_cell`. Szene `feet_per_cell` (Standard 5) und `feet_per_cell_known`. `set_feet_per_cell` mit Prüfung, ohne Ereignis, bestätigt auch denselben Wert (H1). `vision_light` liefert ein Wörterbuch mit Namen (M2), alle drei Werte im Schlüssel von `_refresh_vision`
+- `vision/party.py`: `Light` nur mit Schlüsselwörtern, Prüfung von Lichtstufe, Fuß pro Feld und Feldgröße (M2). `reach_px` als einzige Umrechnung Fuß → Pixel (N6). `sight_area(x, y, Durchmesser, Reichweite in Pixeln, Form)` kennt nur Pixel, liefert Ausschnitt und Maske: Fußabdruck halboffen oder Abstand kleiner R, je Achse getrennt, ohne Wurzel, mit Versatz des Ausschnitts (M1, M3, M5). Bereich je Figur zwischengespeichert (Schlüssel Position, Durchmesser, Reichweite, Form)
+- `storage/scene_file.py`: `feet_per_cell` in jedem Format, streng geprüft. Fehlt das Feld: 5, unbestätigt. Alte Sichtweiten in Feldern brechen mit Hinweis ab
+- `ui_dm/scene_settings_dialog.py` (neu): Dialog für Grundhelligkeit und Fuß pro Feld, auch nur Fuß pro Feld. Abbrechen, Esc, Kreuz: hell und 5
+- `ui_dm/window.py`: `ask_scene_settings`, `ask_feet_per_cell` (ersetzen `ask_ambient_light`), Knopf "Feld: … Fuß" neben "Licht", folgt der Szene, `set_feet_per_cell`. `sight_label`: "60 Fuß (12 Felder)", Komma bei krummen Werten (N1)
+- `app.py`: `Light(**vision_light())`. Abfrage bei neuer Szene setzt beide Werte vor `mark_saved`. `_load_file` fragt bei unbestätigter Fuß-pro-Feld-Angabe einmal nach, die Szene gilt danach als geändert (H1, gilt für Laden, Wiederherstellen der Sicherung und Start)
+- Abweichung vom Plan: `feet_per_cell` wird immer geschrieben, nicht nur wenn nicht 5. Grund: Sonst gälte eine bestätigte 5 beim Laden als unbestätigt und fragte bei jedem Laden erneut (gefunden durch zwei rote Ladetests in `test_ui_dm.py`)
+- Tests: `tests/test_unit31.py` neu gefasst (139): Quadrat-Tests auf rund umgedreht (N9), Grenzpunkt genau auf R (M1), Diagonale innen und außen, Rückfall direkt an `sight_area` (N7, eine 3-px-Figur findet keinen Ursprung), Referenzvergleich mit zufälligen Fuß pro Feld, Ränder Punkt für Punkt (M3), Bereichs-Zwischenspeicher (M5), `Light` streng und nur mit Namen, Setzer, Neuberechnung mit Fuß pro Feld, Kennwort-Test diagonal mit eigener Rechnung, Positivkontrolle und `repr` (N2), Laden und Speichern (immer geschrieben, fehlend unbestätigt, alte Feldwerte 6 bis 24 brechen ab, 0 lädt, kaputte Fuß pro Feld), Abfrage beim Laden, beim Laden mit Antwort 5 und beim Wiederherstellen (H1), Knöpfe, Menü bei 5 und 70 Fuß pro Feld, `sight_label`, echter Dialog (Vorauswahl, Abbrechen, Esc, Kreuz, nur Fuß) und echte Fenster-Abfragen. `tests/conftest.py`: Antworten für beide Abfragen. `tests/test_m1a_performance.py`: Vergleichsrechnung rund in Fuß, liest Szene und Tokens direkt (M2), Wechsel der Fuß pro Feld über den Knopf, Positivkontrolle "Bereich hat Punkte entfernt", Kurzfassung 300 Aktionen mit Whitelist alle 50 (Zusicherungen an die Länge angepasst, Folge von Antwort 9), 20000er mit Sicht unter DND_LANGTEST
+- Eigene Fehler beim Bau: Feldwert nur bei Abweichung geschrieben (siehe Abweichung), Rückfalltest mit einer Figur ohne Ursprung, Ordner der Szenendateien geraten, versteckte Figur im Knopftest
+- Testliste des Plans und Prüfbefunde M1 bis M6, N1 bis N9: alle umgesetzt
+- Sabotagen: 49 gegen `tests/test_unit31.py` (25 neue, 24 aus 31 angepasst), alle erkannt. 8 gegen die Kurzfassung mit Sicht, 7 erkannt. "<= statt <" erkennt nur der gezielte Grenztest, zufällige Positionen treffen die Grenze praktisch nie. Prüfsummen von `src` vor und nach gleich
+- Ältere Stände im Worktree: `phase2-vor-session1` und `phase2-abgenommen` öffnen alle drei neuen Szenen, verlieren beim Speichern Licht, Fuß pro Feld und Sichtweiten (E-110). `655ce25` bricht bei Sichtweiten in Fuß ab, lädt mit 0 oder unbegrenzt (N5). Mit dem neuen Code fragt so eine Datei beim Laden nach Fuß pro Feld (H1)
+- Messung (Last 3 %, kein javaw): Lichtwechsel 89, 171, 145 ms (Median dämmrig, dunkel, hell). Ablegen im Dunkeln 51 ms, schlimmster Fall (4 Figuren 120 Fuß, Feld 100) 107 ms, höchstens 122 ms. Wechsel Fuß pro Feld 107 ms. Abnahmetest gegen `f965727`: neu 116, 114, 119 ms, alt 114, 112, 113 ms (etwa 3 ms, wie in 31)
+- Langfassungen: ohne Sicht 20000 Aktionen in 2,2 min, langsamste Aktion 290 ms, -7 MB. Mit Sicht 20000 Aktionen in 11,8 min, 768 Licht-, 779 Sichtweiten-, 607 Fuß-pro-Feld-Wechsel, langsamste Aktion 1017 ms (Entfernen-Paket), +34 MB (Grenze 50; in 31 +19 MB)
+- Ganze Suite: 1744 grün, 2 übersprungen, Exit-Code 0, 2:19 min. ruff sauber
+- Nachtrag F5 in der Feature-Datei neu gefasst (noch nicht freigegeben, Antwort 10)
+- Offen: Praxischeck, Freigabe Nachtrag, Commit 31 und 31b, Prüfung nach dem Bau (Pflicht)
+
+
+## Aktueller Stand (2026-11-27, Einheit 31 und 31b: Praxischeck, Freigabe und Commit)
+- Antworten Emil im Chat (2026-11-27), "1. bis 5. ja" auf vier Fragen: 1. Praxischeck mit allen 10 Schritten wie erwartet (auch alte Szene aus Session 1 fragt nach Fuß pro Feld, Szene aus dem ersten Praxischeck bricht ab). 2. Nachtrag F5 stimmt, Haken gesetzt. 3. Gemeinsamer Commit von 31 und 31b. 4. Speicherwachstum +34 MB (Dauertest mit Sicht) kommt zusammen mit den Ausreißern von 350 ms bis 1 s in die nächste Untersuchungseinheit
+- Commit "Einheit 31 und 31b (F5): Sichtweiten in Fuß, runder Sichtbereich, Grundhelligkeit und Fuß pro Feld"
+- Offen: Prüfung nach dem Bau für 31 und 31b (Pflicht, E-113), danach Untersuchungseinheit Ausreißer und Speicher

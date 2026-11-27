@@ -49,19 +49,27 @@ TOKEN_SIZES: dict[float, str] = {
     4.0: "Gigantisch",
 }
 
-# Lichtstufen und Sichtweiten (F5, E-109 bis E-111). Sichtweiten in Feldern, None heißt
-# unbegrenzt. Nur ganze Zahlen, kein bool (Prüfbefund M-c)
+# Lichtstufen und Sichtweiten (F5, E-109 bis E-113). Sichtweiten in Fuß (E-112, E-113),
+# None heißt unbegrenzt. Nur ganze Zahlen, kein bool (Prüfbefund M-c)
 LIGHT_BRIGHT = "hell"
 LIGHT_DIM = "dämmrig"
 LIGHT_DARK = "dunkel"
 LIGHT_LEVELS = (LIGHT_BRIGHT, LIGHT_DIM, LIGHT_DARK)
-SIGHT_RANGES = (0, 6, 12, 18, 24)
+SIGHT_RANGES = (0, 30, 60, 90, 120)
+# Fuß pro Gridfeld je Szene (E-113): 5, 10, 20 bis 100, Standard 5
+FEET_PER_CELL_CHOICES = (5, *range(10, 101, 10))
+DEFAULT_FEET_PER_CELL = 5
 
 
 def valid_sight(value: object) -> bool:
     """Erlaubte Sichtweite: None oder eine ganze Zahl aus SIGHT_RANGES (kein bool, kein
     float)."""
     return value is None or (type(value) is int and value in SIGHT_RANGES)
+
+
+def valid_feet_per_cell(value: object) -> bool:
+    """Erlaubte Fuß pro Feld: ganze Zahl aus FEET_PER_CELL_CHOICES (kein bool, kein float)."""
+    return type(value) is int and value in FEET_PER_CELL_CHOICES
 
 
 # Feste Palette bis T1 (eigene Bilder)
@@ -309,6 +317,11 @@ class Scene:
         # Grundhelligkeit (F5, E-109 bis E-111): richtet die Sichtweiten der Spielerfiguren
         # aus. In jedem Szenenformat gespeichert (H1 der Prüfung), Standard hell
         self.ambient_light = LIGHT_BRIGHT
+        # Fuß pro Gridfeld (E-112, E-113): rechnet die Sichtweiten in Felder um. ``known``
+        # ist False, wenn eine geladene Datei den Wert nicht enthielt: Das Tool fragt dann
+        # einmal nach (Prüfbefund H1 zu Plan 31b)
+        self.feet_per_cell = DEFAULT_FEET_PER_CELL
+        self.feet_per_cell_known = True
         # Rückgängig im Wand-Werkzeug (E-064): ganze Wandstände, nicht gespeichert
         self._wall_undo: list[dict[str, Wall]] = []
         self._wall_redo: list[dict[str, Wall]] = []
@@ -488,16 +501,24 @@ class Scene:
             )
         return figures
 
-    def vision_light(self) -> tuple[str, float | None]:
-        """Grundhelligkeit und Feldgröße in Kartenpixeln (None ohne Grid) für die Sicht."""
-        return (self.ambient_light, self.grid.cell_size if self.grid is not None else None)
+    def vision_light(self) -> dict[str, object]:
+        """Licht für die Sicht mit Namen (Prüfbefund M2 zu Plan 31b: Feldgröße und Fuß pro
+        Feld sind beide Zahlen und dürfen nicht über die Reihenfolge vertauschbar sein):
+        Grundhelligkeit, Feldgröße in Kartenpixeln (None ohne Grid), Fuß pro Feld."""
+        return {
+            "ambient": self.ambient_light,
+            "cell": self.grid.cell_size if self.grid is not None else None,
+            "feet_per_cell": self.feet_per_cell,
+        }
 
     def _refresh_vision(self) -> None:
-        """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab). Licht
-        und Feldgröße stehen ausdrücklich im Schlüssel (Prüfbefund H-b zu Plan 31)."""
+        """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab). Licht,
+        Feldgröße und Fuß pro Feld stehen ausdrücklich im Schlüssel (Prüfbefund H-b zu
+        Plan 31, E-113)."""
         if self._vision_provider is None:
             return
-        key = (self.walls_version, tuple(self.vision_figures()), self.vision_light())
+        light = tuple(sorted(self.vision_light().items()))
+        key = (self.walls_version, tuple(self.vision_figures()), light)
         if key == self._vision_key:
             return
         self._vision_key = key
@@ -536,7 +557,7 @@ class Scene:
         self._changed()
 
     def set_token_sight(self, token_id: str, dim: int | None, dark: int | None) -> None:
-        """Sichtweiten einer Figur in Feldern (F5). Kein Ereignis: nur die aktuelle Sicht
+        """Sichtweiten einer Figur in Fuß (F5, E-113). Kein Ereignis: nur die aktuelle Sicht
         rechnet neu, Gedächtnis erst beim nächsten Ereignis (E-109, wie E-065)."""
         if not (valid_sight(dim) and valid_sight(dark)):
             raise ValueError(f"Unbekannte Sichtweite: {dim!r}, {dark!r}")
@@ -553,6 +574,18 @@ class Scene:
         if self.ambient_light == level:
             return
         self.ambient_light = level
+        self._changed()
+
+    def set_feet_per_cell(self, feet: int) -> None:
+        """Fuß pro Gridfeld (E-113). Kein Ereignis, wie ``set_ambient_light``. Bestätigt
+        den Wert: Auch derselbe Wert gilt als Änderung, solange er unbekannt war (H1), damit
+        er beim nächsten Speichern in die Datei kommt."""
+        if not valid_feet_per_cell(feet):
+            raise ValueError(f"Unbekannte Angabe Fuß pro Feld: {feet!r}")
+        if self.feet_per_cell == feet and self.feet_per_cell_known:
+            return
+        self.feet_per_cell = feet
+        self.feet_per_cell_known = True
         self._changed()
 
     def figures_unlimited_in(self, level: str) -> list[str]:
