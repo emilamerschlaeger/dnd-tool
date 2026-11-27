@@ -82,6 +82,9 @@ LIGHT_KINDS: dict[str, tuple[str, int, int]] = {
     "lantern_hood_down": ("Laterne, Kapuze unten", 0, 5),
     "torch": ("Fackel", 20, 20),
 }
+# Status "leuchtet" einer Lichtquelle: hier, damit ui_dm ihn ohne vision kennt (Regel: ui_dm
+# importiert nur core und ui_common). Die Sicht setzt die Status, die Anzeige liest sie
+LIGHT_STATUS_SHINES = "leuchtet"
 LIGHT_RANGE_MAX = 120
 LIGHT_RANGE_STEP = 5
 # Freie Quellen bleiben so weit vom Kartenrand entfernt (H1 der zweiten Prüfung, E-118):

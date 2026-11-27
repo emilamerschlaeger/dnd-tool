@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
-from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox  # noqa: E402
 
@@ -150,7 +150,13 @@ def test_light_symbol_has_priority_over_door(app):
     window.set_light("torch", 303, 200)  # Symbol über der Tür, 3 px daneben
     point = window.view.mapFromScene(303, 200)
     assert window.view._token_at(point)  # Klick schaltet keine Tür
-    assert window.context_menu(303, 200, None).actions()[0].text() == "Licht an"
+    # N1 nach dem Bau: Lichtmenü mit Tür-Eintrag oben, dann die Licht-Einträge
+    menu_titles = [t for t in titles(window.context_menu(303, 200, None)) if t]
+    assert menu_titles[0].startswith("Tür") and menu_titles[1:] == [
+        "Licht an",
+        "Lichtwerte …",
+        "Löschen",
+    ]
 
 
 # --- Ziehen ---
@@ -300,3 +306,200 @@ def test_context_menu_routes_to_light_menu_only_when_visible(app):
     window.action_lights.setChecked(False)
     menu = window.context_menu(300, 200, None)
     assert "Licht hier setzen" in titles(menu)  # Kartenmenü, Symbol ist aus
+
+
+# --- Nacharbeit nach der Prüfung nach dem Bau 33 ---
+
+
+def mouse_drag(view, start, end, steps=5, before_release=None):
+    """Echtes Ziehen mit der Maus im Ansichtsfenster (N3). ``before_release`` prüft den
+    Zwischenstand bei noch gedrückter Taste."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+
+    viewport = view.viewport()
+    a = view.mapFromScene(*start)
+    b = view.mapFromScene(*end)
+    QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=a)
+    for i in range(1, steps + 1):
+        p = QPointF(a.x() + (b.x() - a.x()) * i / steps, a.y() + (b.y() - a.y()) * i / steps)
+        QApplication.sendEvent(
+            viewport,
+            QMouseEvent(
+                QEvent.Type.MouseMove,
+                p,
+                viewport.mapToGlobal(p),
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+    if before_release is not None:
+        before_release()
+    QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=b)
+    QApplication.processEvents()
+
+
+@pytest.fixture
+def shown(app):
+    app.dm_window.resize(900, 700)
+    app.dm_window.show()
+    app.dm_window.view.fitInView(app.dm_renderer.scene.sceneRect())
+    QApplication.processEvents()
+    return app
+
+
+def test_real_mouse_drags_light(shown):
+    """N3: Ziehen mit der Maus verschiebt das Licht, die Wirkung kommt beim Loslassen."""
+    shown.scene.add_token(Token("p", 100, 220, "#d03030", True, gives_vision=True))
+    shown.scene.set_token_sight("p", None, 0)
+    light_id = shown.dm_window.set_light("torch", 200, 220)
+    before = shown.scene.vision.mask.copy()
+
+    def during():
+        assert shown.scene.lights[light_id].x != 200  # Symbol bewegt sich mit
+        assert (shown.scene.vision.mask == before).all()  # Licht noch an der Startposition
+
+    mouse_drag(shown.dm_window.view, (200, 220), (400, 220), before_release=during)
+    assert not (shown.scene.vision.mask == before).all()  # nach dem Loslassen neu
+    light = shown.scene.lights[light_id]
+    assert light.x == pytest.approx(400, abs=3) and light.y == pytest.approx(220, abs=3)
+    assert shown.scene.light_moving is None and shown.dm_renderer.light_dragging is None
+
+
+def test_real_mouse_token_wins_over_light(shown):
+    """N3: Token über einem Lichtsymbol: Ziehen bewegt das Token, das Licht bleibt."""
+    light_id = shown.dm_window.set_light("torch", 300, 220)
+    shown.scene.add_token(Token("m", 300, 220, "#202020", True))
+    QApplication.processEvents()
+    mouse_drag(shown.dm_window.view, (300, 220), (420, 220))
+    assert shown.scene.tokens["m"].x != 300
+    assert (shown.scene.lights[light_id].x, shown.scene.lights[light_id].y) == (300, 220)
+
+
+def test_real_mouse_click_on_light_does_not_toggle_door(shown):
+    """N3: Klick auf ein Lichtsymbol über einer Tür schaltet die Tür nicht. Die Tür öffnet
+    verzögert (25b), deshalb 1 s warten. Positivkontrolle: Klick auf die Tür neben dem
+    Licht öffnet sie."""
+    from PySide6.QtTest import QTest
+
+    shown.scene.set_walls([Wall("d", 300, 100, 300, 300, DOOR, False)])
+    shown.dm_window.set_light("torch", 302, 200)
+    QApplication.processEvents()
+    viewport = shown.dm_window.view.viewport()
+    point = shown.dm_window.view.mapFromScene(302, 200)
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=point)
+    QTest.qWait(1000)
+    assert not shown.scene.walls["d"].open
+    door_point = shown.dm_window.view.mapFromScene(300, 260)
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=door_point)
+    QTest.qWait(1000)
+    assert shown.scene.walls["d"].open  # Positivkontrolle
+
+
+def test_topmost_symbol_for_menu_and_drag(app):
+    """N2: Überlappende Symbole: Menü und Ziehen treffen dasselbe, oberste Licht. "l3" ist
+    zuletzt gesetzt und liegt oben, nach Text käme "l2" zuerst."""
+    window = app.dm_window
+    window.set_light("candle", 100, 50)  # l1
+    window.set_light("candle", 300, 200)  # l2
+    window.set_light("candle", 300, 200)  # l3, oben
+    assert app.dm_renderer.light_at(300, 200) == "l3"
+    assert app.dm_renderer.lights_at(300, 200) == ["l3", "l2"]
+    top = next(
+        it for it in app.dm_renderer.scene.items(QPointF(300, 200)) if isinstance(it, DmLightItem)
+    )
+    assert top.light_id == "l3"  # das Element, das die Maus beim Ziehen bekommt
+    menu = window.context_menu(300, 200, None)
+    next(a for a in menu.actions() if a.text() == "Löschen").trigger()
+    assert "l3" not in app.scene.lights and "l2" in app.scene.lights
+
+
+def test_tooltip_while_dragging(app):
+    """N10: Beim Ziehen zeigt der Tooltip nicht den Status der Startposition."""
+    light_id = app.dm_window.set_light("torch", 200, 220)
+    renderer = app.dm_renderer
+    renderer.light_drag_started(light_id)
+    assert "wird verschoben" in renderer.light_items[light_id].toolTip()
+    renderer.light_drag_finished()
+    assert "wird verschoben" not in renderer.light_items[light_id].toolTip()
+
+
+def test_drop_from_hidden_carrier_shows_hint(app):
+    """M1: Ablegen von einem versteckten Träger: Hinweis, dass das Licht jetzt wirkt."""
+    window = app.dm_window
+    app.scene.add_token(Token("m", 300, 220, "#202020", False))
+    window.carry_light("m", "torch")
+    menu = window.token_menu("m")
+    next(a for a in menu.actions() if a.text() == "Licht ablegen").trigger()
+    assert "Träger war versteckt" in window.statusBar().currentMessage()
+
+
+def test_drop_and_door_with_ten_lights_acceptance(qapp, tmp_path):
+    """M4: Ablegen bis Spielerbild und Türklick mit 10 Lichtquellen, 1000 Stücken und
+    4 Spielerfiguren, dunkel (Aufbau wie der Abnahmetest). Grenze wie dort."""
+    import dataclasses
+    import time
+
+    import numpy as np
+    from tests.test_player_sight import LIMIT_DROP_MS
+    from tests.test_vision import town
+
+    width, height = 4800, 4000
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    image.fill(QColor("gray"))
+    path = tmp_path / "gross.png"
+    image.save(str(path))
+    a = App(path, base_dir=tmp_path)
+    try:
+        a.player_window.resize(1280, 800)
+        a.player_window.show()
+        scene = a.scene
+        scene.set_grid(Grid(0, 0, 100))
+        walls = town(1000, width, height, seed=7)
+        walls[0] = dataclasses.replace(walls[0], kind=DOOR, open=False)
+        scene.set_walls(walls)
+        spots = [(1450, 1250), (3350, 1250), (1450, 2850), (3350, 2850)]
+        for i, (x, y) in enumerate(spots):
+            scene.add_token(Token(f"p{i}", x, y, "#d03030", True, gives_vision=True))
+            scene.set_token_sight(f"p{i}", 30, 0)
+        rng = np.random.default_rng(3)
+        for _ in range(6):
+            scene.add_light("torch", float(rng.uniform(300, 4500)), float(rng.uniform(300, 3700)))
+        for i, (x, y) in enumerate(spots):
+            scene.add_token(Token(f"m{i}", x + 300, y, "#202020", True))
+            scene.carry_light(f"m{i}", "lantern_hooded")
+        scene.set_ambient_light("dunkel")
+        scene.release_to_players()
+        scene.set_auto_vision(True)
+        QApplication.processEvents()
+        renderer = a.player_renderer
+
+        def timed(action, runs=8):
+            times = []
+            for run in range(runs):
+                renderer.finish_fades()
+                start = time.perf_counter()
+                action(run)
+                a.player_window.viewport().repaint()
+                QApplication.processEvents()
+                if run >= 2:
+                    times.append((time.perf_counter() - start) * 1000)
+            return float(np.median(times))
+
+        targets = [(3250, 2850), (3350, 2750), (3150, 2950), (3350, 2850)]
+
+        def drop(run):
+            scene.begin_move(["p3"])
+            scene.move_token("p3", *targets[run % 4])
+            scene.end_move()
+
+        drop_ms = timed(drop)
+        door_ms = timed(lambda run: scene.toggle_door(walls[0].id))
+        print(f"Mit 10 Lichtquellen: Ablegen {drop_ms:.0f} ms, Türklick {door_ms:.0f} ms")
+        assert drop_ms < LIMIT_DROP_MS
+        assert door_ms < LIMIT_DROP_MS
+    finally:
+        a.player_window.close()
+        a.dm_window.hide()

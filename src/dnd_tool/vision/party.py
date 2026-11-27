@@ -22,6 +22,7 @@ from dnd_tool.core.scene import (
     LIGHT_BRIGHT,
     LIGHT_DIM,
     LIGHT_LEVELS,
+    LIGHT_STATUS_SHINES,
     MASK_SCALE,
     valid_feet_per_cell,
 )
@@ -77,7 +78,7 @@ class LightInput:
 
 
 # Status einer Lichtquelle (DM-Daten, nie im Snapshot)
-LIGHT_SHINES = "leuchtet"
+LIGHT_SHINES = LIGHT_STATUS_SHINES  # aus core, gemeinsam mit der Anzeige (N6)
 LIGHT_OFF = "aus"
 LIGHT_AT_WALL = "wirkt nicht: an Wand oder Tür"
 LIGHT_HIDDEN = "wirkt nicht: Träger versteckt"
@@ -257,7 +258,9 @@ class VisionCache:
             if any(s.status == LIGHT_SHINES for s in statuses.values()):
                 level = self._light_level(light, statuses, union.shape)
         else:
+            # Keine Lichtkarte: auch keine alten Polygone und Beiträge halten (N7)
             self._light_values = {}
+            self._light_polygons = {}
         for figure in figures:
             key = (figure.x, figure.y, figure.diameter, figure.visible)
             cached = self._figures.get(key)
@@ -316,28 +319,36 @@ class VisionCache:
         statuses: dict[str, LightStatus] = {}
         keep_places: dict[tuple, Placement] = {}
         for source in sources:
-            if not source.on:
-                statuses[source.id] = LightStatus(LIGHT_OFF, None)
-            elif source.carried:
-                if not source.visible:
-                    statuses[source.id] = LightStatus(LIGHT_HIDDEN, None)
-                    continue
+            # Ursprung auch für ausgeschaltete Lichter und versteckte Träger: "Licht ablegen"
+            # legt die Quelle dort ab (M1 der Prüfung nach dem Bau 33). Leuchten tut nur, was
+            # an ist und einen Ursprung hat
+            if source.carried:
                 place_key = (source.x, source.y, source.diameter)
                 placement = self._light_places.get(place_key)
                 if placement is None:
                     placement = self.locate(source.x, source.y, source.diameter, True)
                 keep_places[place_key] = placement
-                if placement.status != SEES or placement.origin is None:
-                    statuses[source.id] = LightStatus(LIGHT_NO_CARRIER_ORIGIN, None)
+                origin = placement.origin if placement.status == SEES else None
+                if not source.on:
+                    status = LIGHT_OFF
+                elif not source.visible:
+                    status = LIGHT_HIDDEN
+                elif origin is None:
+                    status = LIGHT_NO_CARRIER_ORIGIN
                 else:
-                    statuses[source.id] = LightStatus(LIGHT_SHINES, placement.origin)
+                    status = LIGHT_SHINES
             else:
                 inside = 0 <= source.x < self.width and 0 <= source.y < self.height
                 point = np.array([[source.x, source.y]], dtype=float)
-                if not inside or _point_distances(point, a, b)[0] < ORIGIN_CLEARANCE:
-                    statuses[source.id] = LightStatus(LIGHT_AT_WALL, None)
+                at_wall = not inside or _point_distances(point, a, b)[0] < ORIGIN_CLEARANCE
+                origin = None if at_wall else (source.x, source.y)
+                if not source.on:
+                    status = LIGHT_OFF
+                elif at_wall:
+                    status = LIGHT_AT_WALL
                 else:
-                    statuses[source.id] = LightStatus(LIGHT_SHINES, (source.x, source.y))
+                    status = LIGHT_SHINES
+            statuses[source.id] = LightStatus(status, origin)
         self._light_places = keep_places
         return statuses
 

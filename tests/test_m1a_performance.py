@@ -232,7 +232,20 @@ def test_open_map_until_shown(table):
 SOAK_ACTIONS = 20_000
 SOAK_WARMUP = 2_000
 MEMORY_EVERY = 1_000  # Messpunkt Speicher ab dem Einschwingen (Einheit 32)
-MEMORY_MIN_HALF = 3  # mindestens so viele Messpunkte je Hälfte (E-119)
+MEMORY_MIN_SAMPLES = 6  # mindestens so viele Messpunkte für die Steigung (E-122)
+
+
+def robust_growth(samples: list[float]) -> float:
+    """Speicherwachstum über den Lauf als robuste Steigung (E-122, ersetzt die Mediane der
+    Hälften aus E-119): Median aller paarweisen Steigungen mal Laufweite. Einzelne hohe
+    Punkte zählen kaum, ein gleichmäßiger Anstieg voll (die Mediane zeigten ein Leck von
+    50 MB nur als +19 MB)."""
+    values = np.asarray(samples, dtype=float)
+    n = len(values)
+    slopes = [(values[j] - values[i]) / (j - i) for i in range(n) for j in range(i + 1, n)]
+    return float(np.median(slopes) * (n - 1))
+
+
 # Kurzfassung in jeder Suite (29c, Entscheidung Emil 2026-11-26): Whitelist-Prüfung läuft
 # immer mit, damit sie nicht unbemerkt veraltet. Ohne Speichergrenze, dafür ist sie zu kurz
 SHORT_SOAK_ACTIONS = 2_000
@@ -507,7 +520,6 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         app.dm_window.refresh_actions()
     actions = 0
     light_changes = sight_changes = feet_changes = 0
-    memory_after_warmup = None
     memory_samples: list[float] = []
     started = time.perf_counter()
     slowest = 0.0
@@ -588,19 +600,11 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
             gc.collect()
             memory_samples.append(private_memory_mb())
     gc.collect()
-    # Speicher als Median der ersten und der zweiten Hälfte der Messpunkte nach dem
-    # Einschwingen (E-119, ersetzt die Mittel aus je drei Punkten aus E-115): Der Speicher
-    # schwankt um bis zu 100 MB, einzelne hohe Punkte am Ende zählen nicht, ein Anstieg
-    # über den ganzen Lauf schon
-    if len(memory_samples) >= 2 * MEMORY_MIN_HALF:
-        half = len(memory_samples) // 2
-        memory_after_warmup = float(np.median(memory_samples[:half]))
-        memory_end = float(np.median(memory_samples[-half:]))
-    else:
-        memory_end = private_memory_mb()
+    growth = robust_growth(memory_samples) if len(memory_samples) >= MEMORY_MIN_SAMPLES else None
     result = {
-        "warm": memory_after_warmup,
-        "end": memory_end,
+        "warm": memory_samples[0] if memory_samples else None,
+        "end": memory_samples[-1] if memory_samples else private_memory_mb(),
+        "growth": growth,
         "memory_samples": memory_samples,
         "minutes": (time.perf_counter() - started) / 60,
         "slowest": slowest,
@@ -658,7 +662,7 @@ def test_soak_short_vision(qapp, tmp_path):
 def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
     """Langfassung mit Sicht (Einheit 31, 31b), Speichergrenze wie ohne Sicht."""
     result = run_soak(qapp, tmp_path, SOAK_ACTIONS, 500, vision=True)
-    growth = result["end"] - result["warm"]
+    growth = result["growth"]
     # Positivkontrollen wie in der Kurzfassung, auf die Länge angepasst (N2 nach dem Bau)
     assert result["area_removed"] > 0
     assert result["light_actions"] >= 300 and result["lit_added"] > 0  # 33b
@@ -669,10 +673,9 @@ def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
         f"Dauertest mit Sicht: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, "
         f"Lichtwechsel {result['light_changes']}, Sichtweiten {result['sight_changes']}, "
         f"Fuß pro Feld {result['feet_changes']}, langsamste Aktion {result['slowest']:.0f} ms "
-        f"(Art {result['slowest_kind']:.3f}), Speicher (Median je Hälfte der "
-        f"Messpunkte) nach Einschwingen "
-        f"{result['warm']:.0f} MB, am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
-        f"(Grenze {LIMIT_MEMORY_GROWTH_MB}), Messpunkte {memory_text(result)}"
+        f"(Art {result['slowest_kind']:.3f}), Lichtaktionen {result['light_actions']}, "
+        f"Speicherwachstum (robuste Steigung) {growth:+.0f} MB (Grenze "
+        f"{LIMIT_MEMORY_GROWTH_MB}), Messpunkte {memory_text(result)}"
     )
     assert len(result["memory_samples"]) == 19  # Aktionen 2000 bis 20000, je 1000
     assert growth < LIMIT_MEMORY_GROWTH_MB
@@ -686,13 +689,11 @@ def memory_text(result) -> str:
 @pytest.mark.skipif(os.environ.get("DND_LANGTEST") != "1", reason="nur mit DND_LANGTEST=1")
 def test_soak_twenty_thousand_actions(qapp, tmp_path):
     result = run_soak(qapp, tmp_path, SOAK_ACTIONS, 500)
-    growth = result["end"] - result["warm"]
+    growth = result["growth"]
     print(
         f"Dauertest: {SOAK_ACTIONS} Aktionen in {result['minutes']:.1f} min, langsamste Aktion "
-        f"{result['slowest']:.0f} ms, Speicher nach Einschwingen {result['warm']:.0f} MB, "
-        f"am Ende {result['end']:.0f} MB, Wachstum {growth:+.0f} MB "
-        f"(Grenze {LIMIT_MEMORY_GROWTH_MB}, Median je Hälfte der Messpunkte), "
-        f"Messpunkte {memory_text(result)}"
+        f"{result['slowest']:.0f} ms, Speicherwachstum (robuste Steigung) {growth:+.0f} MB "
+        f"(Grenze {LIMIT_MEMORY_GROWTH_MB}), Messpunkte {memory_text(result)}"
     )
     assert len(result["memory_samples"]) == 19
     assert growth < LIMIT_MEMORY_GROWTH_MB

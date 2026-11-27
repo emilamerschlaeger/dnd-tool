@@ -510,3 +510,9 @@ Anlass: Phase 3, Plan F6 nach zwei Prüfungen, Entscheidungen Emil im Chat (E-11
 - Merkposten (E-116): gemalte Lichtflächen, kegelförmiges Licht (Blendlaterne), Darstellung von dämmrig im Spielerbild, Animationen (E1), Lichtbibliothek (Einheit 34).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-27)
+
+## Nachtrag (Claude, 2026-11-27): F6 Korrektur zum Gedächtnis
+Anlass: Prüfung nach dem Bau zu 33 (N8), Entscheidung Emil im Chat (E-122). Ändert im Nachtrag "F6 Lichtquellen (Einheiten 33a und 33b)" den Satz zum Gedächtnis, der freigegebene Text bleibt stehen.
+- F6 (Korrektur): Änderungen am Licht schreiben nie Gedächtnis. Es entsteht bei den bisherigen Ereignissen (E-067): Ablegen einer Spielerfigur, Tür, Sicht einschalten, "Szene zeigen".
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-27)

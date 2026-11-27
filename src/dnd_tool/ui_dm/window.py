@@ -1890,16 +1890,30 @@ class DmWindow(QMainWindow):
             return self.token_menu(token_id, door, x, y)
         light_id = self.renderer.light_at(x, y)
         if light_id is not None:
-            return self.light_menu(light_id)
+            return self.light_menu(light_id, door)
         return self.map_menu(x, y, door)
 
     # --- Lichtquellen (F6, E-116 bis E-119) ---
 
-    def light_menu(self, light_id: str) -> QMenu:
-        """Rechtsklick auf ein Lichtsymbol: An/Aus, Werte, Löschen."""
+    def light_menu(self, light_id: str, door_id: str | None = None) -> QMenu:
+        """Rechtsklick auf ein Lichtsymbol: An/Aus, Werte, Löschen. Liegt es auf einer Tür,
+        oben "Tür öffnen/schließen" wie im Token-Menü (N1 der Prüfung nach dem Bau 33)."""
         menu = QMenu(self)
+        self._add_door_action(menu, door_id)
         self._fill_light_actions(menu, light_id, "Löschen")
         return menu
+
+    def drop_light(self, light_id: str) -> None:
+        """ "Licht ablegen" (E-117). Trug ein für Spieler verstecktes Token das Licht, leuchtet
+        es danach für die Spieler: Hinweis (M1 der Prüfung nach dem Bau 33)."""
+        model = self.renderer.model
+        light = model.lights[light_id]
+        carrier = model.tokens.get(light.token_id) if light.token_id else None
+        model.drop_light(light_id)
+        if carrier is not None and not carrier.visible_to_players and light.on:
+            self.statusBar().showMessage(
+                "Licht abgelegt. Es wirkt jetzt für die Spieler, der Träger war versteckt.", 8000
+            )
 
     def _fill_light_actions(self, menu: QMenu, light_id: str, remove_label: str) -> None:
         model = self.renderer.model
@@ -1925,7 +1939,7 @@ class DmWindow(QMainWindow):
         if carried is not None:
             self._fill_light_actions(menu, carried.id, "Licht abnehmen")
             drop = menu.addAction("Licht ablegen")
-            drop.triggered.connect(lambda: model.drop_light(carried.id))
+            drop.triggered.connect(lambda: self.drop_light(carried.id))
         if x is None or y is None:
             return
         for light_id in self.renderer.lights_at(x, y):

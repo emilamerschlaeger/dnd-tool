@@ -702,3 +702,119 @@ def test_broken_lights_abort_loading(tmp_path, broken):
 
 def test_every_light_field_is_saved():
     assert {f.name for f in dataclasses.fields(LightSource)} == sf.LIGHT_SAVED
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda d: d.update(lights={"l1": 1}),
+        lambda d: d["lights"].__setitem__(0, "Fackel"),
+        lambda d: d.update(next_light_number=0),
+        lambda d: d.update(next_light_number=True),
+        lambda d: d.update(next_light_number="3"),
+    ],
+    ids=["kein_array", "kein_objekt", "zaehler_null", "zaehler_bool", "zaehler_text"],
+)
+def test_more_broken_light_files(tmp_path, broken):
+    """N5 der Prüfung nach dem Bau 33."""
+    data, _ = roundtrip(light_scene(), tmp_path)
+    broken(data)
+    with pytest.raises(ValueError):
+        scene_from_dict(data, tmp_path)
+
+
+def test_light_counter_alone_is_checked(tmp_path):
+    """N5: next_light_number ohne Lichter wird geprüft und übernommen, nicht still
+    übergangen."""
+    data, _ = roundtrip(make_scene(), tmp_path)
+    data["next_light_number"] = 7
+    assert scene_from_dict(data, tmp_path).scene.next_light_number == 7
+    data["next_light_number"] = -1
+    with pytest.raises(ValueError):
+        scene_from_dict(data, tmp_path)
+
+
+# --- Nacharbeit nach der Prüfung nach dem Bau 33 ---
+
+
+@pytest.mark.parametrize("case", ["aus", "versteckt"])
+def test_drop_uses_carrier_origin_when_off_or_hidden(case):
+    """M1: Großes Token (2 Felder), Wand bis zu seiner Mitte: Der Ursprung liegt neben der
+    Mitte. Auch bei ausgeschaltetem Licht oder verstecktem Träger landet die Quelle dort und
+    nicht auf der Wand."""
+    scene = make_scene()
+    scene.set_walls([Wall("w", 200, 100, 200, 200)])
+    scene.add_token(Token("m", 200, 200, "#202020", True, size_cells=2.0))
+    light = scene.carry_light("m", "torch")
+    origin_on = scene.vision.lights[light.id].origin
+    assert origin_on is not None and origin_on != (200.0, 200.0)
+    if case == "aus":
+        scene.set_light_on(light.id, False)
+    else:
+        scene.set_visibility("m", False)
+    assert scene.vision.lights[light.id].origin == origin_on
+    scene.drop_light(light.id)
+    dropped = scene.lights[light.id]
+    assert (dropped.x, dropped.y) == origin_on
+    scene.set_light_on(light.id, True)
+    assert status(scene, light.id) == LIGHT_SHINES
+
+
+def test_carried_origin_beside_centre_by_hand():
+    """M6: Erwartung von Hand, unabhängig von den Vergleichsrechnungen. Token (1 Feld) mit
+    Mitte (300, 220) genau am Anfang einer Wand (300, 220)-(600, 220). Ursprung ist der
+    nächste freie Maskenpunkt mit 2 px Abstand: (298, 218) (Gleichstand: kleineres y, dann
+    kleineres x). Fackel 20/20 bei 5 Fuß pro Feld und Feld 40: hell bis 160 px ab dem Feld.
+    Figur bei (200, 220) sieht im Dunkeln nichts außer Licht:
+    - (400, 180): über der Wand, beleuchtet, Sichtlinie frei: sichtbar
+    - (400, 260): unter der Wand, vom Ursprung aus im Schatten: nicht sichtbar
+    - (250, 260): links unten, beleuchtet, Sichtlinie frei: sichtbar"""
+    scene = make_scene()
+    scene.set_walls([Wall("w", 300, 220, 600, 220)])
+    add_figure(scene, "p", 200, 220, None, 0)
+    scene.add_token(Token("m", 300, 220, "#202020", True))
+    light = scene.carry_light("m", "torch")
+    assert scene.vision.lights[light.id].origin == (298.0, 218.0)
+    assert seen(scene, 400, 180)
+    assert not seen(scene, 400, 260)
+    assert seen(scene, 250, 260)
+
+
+def test_no_light_through_wall_at_map_edge():
+    """N4: Wand bis zum Kartenrand, Licht 3 px darunter am Rand: oben bleibt es dunkel,
+    unten ist es hell (Positivkontrolle)."""
+    scene = make_scene()
+    scene.set_walls([Wall("w", 0, 200, 300, 200)])
+    add_figure(scene, "oben", 100, 100, None, 0)
+    add_figure(scene, "unten", 100, 300, None, 0)
+    light = scene.add_light("torch", 2, 203)
+    assert status(scene, light.id) == LIGHT_SHINES
+    assert not seen(scene, 50, 150)
+    assert seen(scene, 50, 250)
+
+
+def test_caches_emptied_when_bright():
+    """N7: Ohne Lichtkarte (hell) hält der Zwischenspeicher keine alten Lichtpolygone."""
+    from dnd_tool.vision.party import Light, LightInput
+
+    source = LightInput(
+        id="l1",
+        x=300.0,
+        y=100.0,
+        diameter=0.0,
+        visible=True,
+        carried=False,
+        bright=20,
+        dim=20,
+        on=True,
+    )
+    figure = Figure("p", 300.0, 300.0, 40.0, True, None, 0)
+    cache = VisionCache(W, H)
+    cache.compute(
+        [], [figure], Light(ambient="dunkel", cell=CELL, feet_per_cell=5, sources=(source,))
+    )
+    assert cache._light_polygons and cache._light_values
+    cache.compute(
+        [], [figure], Light(ambient="hell", cell=CELL, feet_per_cell=5, sources=(source,))
+    )
+    assert not cache._light_polygons and not cache._light_values

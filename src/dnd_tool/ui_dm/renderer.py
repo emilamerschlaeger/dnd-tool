@@ -6,7 +6,7 @@ import html
 from collections.abc import Callable
 
 import numpy as np
-from PySide6.QtCore import QEasingCurve, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from dnd_tool.core.grid import Grid, grid_lines
-from dnd_tool.core.scene import LIGHT_KINDS, Scene, Token
+from dnd_tool.core.scene import LIGHT_KINDS, LIGHT_STATUS_SHINES, Scene, Token
 from dnd_tool.core.walls import WallIndex, open_ends
 from dnd_tool.ui_common.images import TokenImageCache
 
@@ -441,7 +441,7 @@ class DmRenderer:
         paths = {name: QPainterPath() for name in self.light_ranges}
         for light_id, light in model.lights.items():
             status = light_status_text(model, light_id)
-            active = light.on and status in ("", "leuchtet")
+            active = light.on and status in ("", LIGHT_STATUS_SHINES)  # Konstante (N6)
             name, _, _ = LIGHT_KINDS.get(light.kind, (light.kind, 0, 0))
             if light.token_id is None:
                 x, y, half = light.x, light.y, 0.0
@@ -461,7 +461,10 @@ class DmRenderer:
                 pen = QPen(QColor("black"), 1)
                 pen.setCosmetic(True)
                 item.setPen(pen)
-                state = "aus" if not light.on else (status or "leuchtet")
+                state = "aus" if not light.on else (status or LIGHT_STATUS_SHINES)
+                if self.light_dragging == light_id:
+                    # Beim Ziehen gilt der Status noch für die Startposition (N10)
+                    state = "wird verschoben, Wirkung nach dem Loslassen"
                 item.setToolTip(f"{name}: {light.bright} / {light.dim} Fuß, {state}")
                 item.setVisible(self.lights_visible)
                 item.setPos(x, y)  # gleiche Position: Qt tut nichts
@@ -496,12 +499,13 @@ class DmRenderer:
         return hits[0] if hits else None
 
     def lights_at(self, x: float, y: float) -> list[str]:
-        """Alle sichtbaren Lichtsymbole an der Kartenstelle (für das Token-Menü, E-119)."""
-        found = []
-        for light_id, item in self.light_items.items():
-            if item.isVisible() and item.contains(item.mapFromScene(x, y)):
-                found.append(light_id)
-        return sorted(found)
+        """Alle sichtbaren Lichtsymbole an der Kartenstelle, oberstes zuerst wie Qt sie
+        stapelt (für Menü und Ziehen dasselbe Licht, N2 der Prüfung nach dem Bau 33)."""
+        return [
+            item.light_id
+            for item in self.scene.items(QPointF(x, y))
+            if isinstance(item, DmLightItem) and item.isVisible()
+        ]
 
     def light_moved(self, light_id: str, x: float, y: float) -> None:
         if light_id in self.model.lights:
@@ -512,10 +516,12 @@ class DmRenderer:
         self.light_dragging = light_id
         self.model.begin_light_move([light_id])
         self._motion_timer.start()
+        self._sync_lights()  # Tooltip "wird verschoben" (N10)
 
     def light_drag_finished(self) -> None:
         self.light_dragging = None
         self.model.end_light_move()
+        self._sync_lights()  # Status wieder für die neue Stelle, auch ohne Änderung
 
     # --- Sicht-Vorschau (F2b) ---
 

@@ -508,7 +508,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
 
     # Lichtquellen in jedem Format, nach Grid und Tokens (N3 der zweiten Prüfung zu Plan
     # 33), streng geprüft (M4 der Prüfung)
-    if "lights" in data:
+    if "lights" in data or "next_light_number" in data:  # Zähler allein auch geprüft (N5)
         _lights_from(data, scene)
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
@@ -544,7 +544,7 @@ def _light_to_dict(light: LightSource) -> dict[str, Any]:
 def _lights_from(data: dict, scene: Scene) -> None:
     """Lichtquellen (F6, E-117, E-118, M4 der Prüfung zu Plan 33). Alles, was nicht genau
     passt, bricht das Laden ab, nie still ein anderes Licht."""
-    items = _require(data, "lights", list, "")
+    items = _require(data, "lights", list, "") if "lights" in data else []
     if items and scene.grid is None:
         raise ValueError("Lichter ohne Grid: Die Reichweite braucht das Grid (E-117).")
     carriers: set[str] = set()

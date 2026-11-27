@@ -3023,3 +3023,34 @@ Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: Plan 33 überarbe
 - Antworten Emil im Chat (2026-11-27): 1. Praxischeck mit allen 11 Schritten in Ordnung, "die Engine funktioniert". Merkposten: Darstellung im DM-Fenster noch anpassen, "aber nur wann Token zu sehen sind und welche Farbe hell / dämmrig haben" (E-121). 2. Nachtrag F6 stimmt, Haken gesetzt. 3. Commit 33b. 4. CLAUDE.md wie vorgeschlagen ändern
 - Commits: "Einheit 33b (F6): Lichtquellen im DM-Fenster", danach "CLAUDE.md: Freigaben auf Pläne, Commits, Haken und Richtungsfragen beschränkt" (eine Änderung pro Commit)
 - Nächster Schritt: Prüfprompt für die Pflichtprüfung nach dem Bau zu 33a und 33b
+
+
+## Aktueller Stand (2026-11-27, Prüfung nach dem Bau 33a und 33b, Bewertung)
+Befunde (von Emil im Chat übergeben): kein hoher, kein Leck durch Licht gefunden. M1 bis M6, N1 bis N10. Bewertung Claude: alle berechtigt.
+- M2 nachgerechnet mit den aufgezeichneten Läufen und einem künstlichen gleichmäßigen Leck: Median der Hälften zeigt ein Leck von 50 MB nur als +19 MB (unentdeckt), Mittel aus je drei als +93 MB, schwankt aber schon ohne Leck bis +49 MB. Robuste Steigung über alle Messpunkte (Median aller paarweisen Steigungen mal Laufweite): ohne Leck +22 bis +27 MB, mit 30 MB Leck +57, mit 50 MB +77. Eigener Fehler in E-119: "Grenze weiter 50 MB" stimmte für die Mediane nicht. Vorschlag: robuste Steigung, Grenze 50 MB (Rückfrage)
+- M5 (Art einer Lichtquelle mit der Bibliothek in Einheit 34): Architekturfrage, wird im Plan 34 entschieden und in frischer Sitzung geprüft. Keine Änderung jetzt
+- N8 (Nachtrag F6 nennt nur das Ablegen als Gedächtnis-Ereignis, nach E-067 auch Tür, Sicht einschalten, Szene zeigen): Korrektur über einen neuen Nachtrag mit Haken (Rückfrage)
+- N9 (Wortlaut E-121 unklar): Rückfrage
+- Vorschlag Nacharbeit (Plan, Freigabe nötig): M1 Ursprung des Trägers auch bei ausgeschaltetem Licht und verstecktem Träger, Hinweis beim Ablegen von einem versteckten Träger. M3 Langfassung mit Lichtern im Hintergrund. M4 Leistungstest mit 10 Quellen (Ablegen, Türklick, Grenze wie Abnahmetest). M6 Test mit Ursprung ungleich Mitte und von Hand festgelegten Punkten. N1 Tür-Eintrag im Lichtmenü. N2 oberstes Symbol statt kleinster ID. N3 Tests mit echten Mausklicks (Vorrang, Ziehen). N4 Test kein Licht durch Wand am Kartenrand. N5 fehlende Ladefälle, `next_light_number` ohne Lichter. N6 Konstante statt Text. N7 Zwischenspeicher auch bei hell leeren. N10 Tooltip beim Ziehen. Jeweils mit Sabotagen
+
+
+## Aktueller Stand (2026-11-27, Nacharbeit nach Prüfung zu 33 freigegeben)
+- Entscheidungen Emil im Chat (2026-11-27), 1 bis 3 ja (E-122): Speichergrenze über die robuste Steigung aller Messpunkte, Grenze 50 MB. Nacharbeit wie vorgeschlagen. Korrektur-Nachtrag F6 zum Gedächtnis angelegt und freigegeben
+- Klarstellung Emil zu E-121 (Antwort 4): "es geht hier eher darum, wann Lichttoken auch im DM-Fenster ausgeblendet werden". Der Merkposten betrifft also, wann Lichtsymbole im DM-Fenster ausgeblendet werden, und die Farben von hell und dämmrig
+- Bau der Nacharbeit beginnt, Langfassung mit Lichtern im Hintergrund
+
+
+## Aktueller Stand (2026-11-27, Nacharbeit nach Prüfung zu 33 gebaut)
+- `vision/party.py`: Ursprung getragener Quellen auch bei ausgeschaltetem Licht und verstecktem Träger, freier Quellen auch wenn aus (M1). Bei hell oder ohne Figuren auch Lichtpolygone geleert (N7). `LIGHT_SHINES` aus `core` (`LIGHT_STATUS_SHINES`, N6)
+- `core/scene.py`: `LIGHT_STATUS_SHINES` (ui_dm darf `vision` nicht importieren, der Architekturtest hat meinen ersten Ansatz zu Recht abgelehnt)
+- `storage/scene_file.py`: `next_light_number` auch ohne `lights` geprüft und übernommen (N5)
+- `ui_dm/renderer.py`: `lights_at` nach Stapelreihenfolge von Qt, oberstes zuerst (N2), Status mit Konstante (N6), Tooltip "wird verschoben" beim Ziehen, nach dem Loslassen neu (N10)
+- `ui_dm/window.py`: Lichtmenü mit Tür-Eintrag (N1), `drop_light` mit Hinweis bei verstecktem Träger (M1)
+- `tests/test_m1a_performance.py`: `robust_growth` (Median aller paarweisen Steigungen mal Laufweite, E-122), Langfassungen prüfen `growth`, Ausgabe mit Lichtaktionen
+- Tests: `test_unit32.py` (robuste Steigung: aufgezeichneter Lauf unter 50 MB, gleichmäßiges Leck von 50 MB darüber). `test_unit33a.py`: Ablegen bei aus und verstecktem Träger am Ursprung (M1), Ursprung neben der Mitte mit von Hand festgelegten Punkten (M6), kein Licht durch Wand am Kartenrand mit Positivkontrolle (N4), weitere Ladefälle und Zähler allein (N5), Zwischenspeicher bei hell leer (N7). `test_unit33b.py`: Lichtmenü mit Tür (N1), oberstes Symbol mit "l2"/"l3" (N2), echte Mausklicks: Ziehen mit Zwischenstand, Token vor Licht, Klick auf Licht über Tür mit Positivkontrolle (N3), Tooltip (N10), Hinweis beim Ablegen (M1), Leistung mit 10 Quellen (M4: Ablegen 98 ms, Türklick 149 ms, Grenze 210 ms)
+- Eigene Fehler: Test N2 zuerst mit "l10"/"l2" (nach Text gleiche Reihenfolge wie nach Stapel, Sabotage unerkannt), Türklick-Test wartete nur 400 ms (Tür öffnet verzögert, Sabotage unerkannt), Maustest ohne Zwischenstand (Sabotage B04 unerkannt), Import aus `vision` in `ui_dm`, BOM durch PowerShell `Set-Content` (entfernt, siehe Notiz)
+- Sabotagen: 8 gegen die Nacharbeit und 3 aus 33b gegen die Maustests, nach den Testkorrekturen alle erkannt, Prüfsummen gleich
+- Ganze Suite: 1890 grün, 2 übersprungen, Exit-Code 0, 2:35 min, ruff sauber
+- Langfassungen (Last 1 %, im Hintergrund): mit Sicht erstmals mit Lichtern, 20000 Aktionen in 17,6 min (vorher 11 bis 12 min, mehr Rechenaufwand durch Lichter und Vergleichsrechnung), 603 Lichtaktionen, langsamste Aktion 1045 ms, Speicherwachstum (robuste Steigung) +12 MB, grün. Ohne Sicht 2,3 min, -6 MB, grün
+- Offen: Freigabe und Commit "Nacharbeiten nach Prüfung zu 33", danach Plan 34 (Lichtbibliothek, mit der Architekturfrage M5 und Prüfung in frischer Sitzung)
+- Freigabe Emil im Chat (2026-11-27): Commit "Nacharbeiten nach Prüfung zu 33: Ablegen am Ursprung, Speichergrenze über robuste Steigung, Tests mit Maus und 10 Lichtern". Nächster Schritt: Plan 34

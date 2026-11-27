@@ -77,6 +77,41 @@ def test_dialog_is_removed_after_close(window, name):
     assert len(window.findChildren(QDialog)) == before
 
 
+RECORDED = [
+    892,
+    856,
+    853,
+    901,
+    876,
+    852,
+    861,
+    865,
+    867,
+    907,
+    847,
+    873,
+    859,
+    858,
+    865,
+    874,
+    892,
+    936,
+    919,
+]  # Langfassung mit Sicht nach 33a, Messpunkte in MB
+
+
+def test_robust_growth_tolerates_spikes_and_finds_even_leak():
+    """E-122: Die robuste Steigung bleibt beim aufgezeichneten Lauf (hohe Punkte am Ende)
+    unter 50 MB und meldet ein gleichmäßiges Leck von 50 MB (die Mediane der Hälften aus
+    E-119 zeigten es nur als +19 MB)."""
+    from tests.test_m1a_performance import LIMIT_MEMORY_GROWTH_MB, robust_growth
+
+    assert robust_growth(RECORDED) < LIMIT_MEMORY_GROWTH_MB
+    leak = [value + 50 * i / (len(RECORDED) - 1) for i, value in enumerate(RECORDED)]
+    assert robust_growth(leak) > LIMIT_MEMORY_GROWTH_MB
+    assert robust_growth([900.0] * 19) == 0.0
+
+
 def test_vision_caches_stay_bounded():
     """Prüfbefund M2 nach dem Bau 31: Die Zwischenspeicher je Figur (Sichtmasken und
     Bereiche) halten nach vielen Rechnungen mit wechselnden Positionen, Lichtstufen und Fuß
