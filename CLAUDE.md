@@ -46,7 +46,8 @@ Planungsordner: `docs/planung/`
 - Du bist Berater und Umsetzer. Emil gibt Freigaben und Antworten im Chat mit dir (E-031).
 - Sitzungsbeginn: Bearbeitungslog lesen. Offene Haken, Rückfragen und Vorschläge (Status "Vorschlag" im Entscheidungslog) im Chat auflisten.
 - Nach Freigabe im Chat: Haken setzen mit Vermerk "(Emil im Chat, JJJJ-MM-TT)". Antworten hinter "Antwort Emil:" eintragen. Entscheidung in den Entscheidungslog mit Quelle "Entscheidung Emil im Chat".
-- Nie einen Haken aus eigener Schlussfolgerung setzen. Ohne ausdrückliche Freigabe nichts umsetzen.
+- Nie einen Haken aus eigener Schlussfolgerung setzen. Ausdrückliche Freigabe nötig für: Pläne, neue Features, Commits, Haken, Änderungen an CLAUDE.md und Abweichungen von getroffenen Entscheidungen.
+- Innerhalb eines freigegebenen Plans entscheidet Claude Einzelheiten selbst, nennt sie mit den nächsten Schritten im Chat und macht weiter. Emil greift ein, wenn er anderer Meinung ist.
 - Freigegebene Inhalte nicht umschreiben. Änderungen als eigener Abschnitt "Nachtrag" mit eigenem Haken. Umgesetztes mit "Umgesetzt (Claude, Datum):" quittieren.
 - Bearbeitungslog: nach jedem Arbeitsschritt neuen Abschnitt "Aktueller Stand (Datum, Thema)" anhängen. Alte Abschnitte nicht ändern.
 - Entscheidungslog: Einträge nie rückwirkend ändern, nur die Statusspalte.
