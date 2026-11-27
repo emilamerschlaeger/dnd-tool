@@ -23,6 +23,7 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 import os
 import time
 import zlib
@@ -36,14 +37,18 @@ from dnd_tool.core.grid import Grid
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
     LIGHT_BRIGHT,
+    LIGHT_EDGE_MARGIN,
+    LIGHT_KINDS,
     LIGHT_LEVELS,
     MASK_SCALE,
     NOTES_MAX,
     TOKEN_SIZES,
+    LightSource,
     Scene,
     Token,
     normalize_notes,
     valid_feet_per_cell,
+    valid_light_values,
     valid_sight,
 )
 from dnd_tool.core.walls import DOOR, Wall, check_wall
@@ -84,7 +89,11 @@ SCENE_SAVED = {
     "auto_vision",  # Format 3, optional (25b, E-076): nur wenn an
     "ambient_light",  # F5: in jedem Format, nur wenn nicht hell (H1 zu Plan 31)
     "feet_per_cell",  # F5: in jedem Format, sobald bestätigt (E-113, E-114)
+    "lights",  # F6: in jedem Format, nur wenn es Lichter gibt (E-117)
+    "_next_light_number",  # F6: mit den Lichtern
 }
+# F6 (E-117): Jedes Feld einer Lichtquelle, token_id als "token"
+LIGHT_SAVED = {"id", "kind", "bright", "dim", "on", "x", "y", "token_id"}
 SCENE_NOT_SAVED = {
     "_listeners",
     "players_released",  # nach dem Laden immer gesperrt (E-042)
@@ -107,6 +116,7 @@ SCENE_NOT_SAVED = {
     "_levels",
     "_levels_bytes",
     "feet_per_cell_known",  # über feet_per_cell: fehlt es in der Datei, unbestätigt (H1)
+    "light_moving",  # laufendes Ziehen von Lichtern (F6)
 }
 
 REPLACE_ATTEMPTS = 5
@@ -227,6 +237,13 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
     # nicht geschrieben, das nächste Laden fragt wieder
     if scene.feet_per_cell_known:
         data["feet_per_cell"] = scene.feet_per_cell
+    if scene.lights:
+        # In jedem Format (E-117). Ältere Stände ignorieren das Feld und verlieren die
+        # Lichter beim Speichern (E-110): wird dunkler, kein Leck
+        data["lights"] = [
+            _light_to_dict(li) for li in sorted(scene.lights.values(), key=lambda li: li.id)
+        ]
+        data["next_light_number"] = scene.next_light_number
     if scene.keeps_format3:
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number
@@ -489,6 +506,11 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         scene.feet_per_cell = DEFAULT_FEET_PER_CELL
         scene.feet_per_cell_known = False
 
+    # Lichtquellen in jedem Format, nach Grid und Tokens (N3 der zweiten Prüfung zu Plan
+    # 33), streng geprüft (M4 der Prüfung)
+    if "lights" in data:
+        _lights_from(data, scene)
+
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück
     scene.mark_saved()
@@ -498,6 +520,67 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         map_file_size=file_size,
         warnings=warnings,
     )
+
+
+LIGHT_FREE_KEYS = {"id", "kind", "bright", "dim", "on", "x", "y"}
+LIGHT_CARRIED_KEYS = {"id", "kind", "bright", "dim", "on", "token"}
+
+
+def _light_to_dict(light: LightSource) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": light.id,
+        "kind": light.kind,
+        "bright": light.bright,
+        "dim": light.dim,
+        "on": light.on,
+    }
+    if light.token_id is not None:
+        data["token"] = light.token_id
+    else:
+        data["x"], data["y"] = light.x, light.y
+    return data
+
+
+def _lights_from(data: dict, scene: Scene) -> None:
+    """Lichtquellen (F6, E-117, E-118, M4 der Prüfung zu Plan 33). Alles, was nicht genau
+    passt, bricht das Laden ab, nie still ein anderes Licht."""
+    items = _require(data, "lights", list, "")
+    if items and scene.grid is None:
+        raise ValueError("Lichter ohne Grid: Die Reichweite braucht das Grid (E-117).")
+    carriers: set[str] = set()
+    margin = LIGHT_EDGE_MARGIN
+    for index, item in enumerate(items):
+        where = f"lights[{index}]."
+        if not isinstance(item, dict) or set(item) not in (LIGHT_FREE_KEYS, LIGHT_CARRIED_KEYS):
+            raise ValueError(f"Falscher Aufbau: {where[:-1]}")
+        light_id = _require(item, "id", str, where)
+        if not light_id or light_id in scene.lights:
+            raise ValueError(f"Leere oder doppelte Licht-ID: {light_id!r}")
+        kind = _require(item, "kind", str, where)
+        if kind not in LIGHT_KINDS:
+            raise ValueError(f"Unbekannte Lichtart: {where}kind {kind!r}")
+        bright, dim = item["bright"], item["dim"]
+        if not valid_light_values(bright, dim):
+            raise ValueError(f"Unbekannte Lichtwerte: {where} {bright!r}, {dim!r}")
+        on = _require(item, "on", bool, where)
+        if "token" in item:
+            token_id = _require(item, "token", str, where)
+            if token_id not in scene.tokens:
+                raise ValueError(f"Licht an unbekanntem Token: {where}token {token_id!r}")
+            if token_id in carriers:
+                raise ValueError(f"Mehr als ein Licht an Token {token_id!r}")
+            carriers.add(token_id)
+            light = LightSource(light_id, kind, bright, dim, on, None, None, token_id)
+        else:
+            x = _require(item, "x", NUMBER, where)
+            y = _require(item, "y", NUMBER, where)
+            if not all(math.isfinite(v) for v in (x, y)) or not (
+                margin <= x <= scene.map_width - margin and margin <= y <= scene.map_height - margin
+            ):
+                raise ValueError(f"Licht außerhalb der Karte: {where} {x!r}, {y!r}")
+            light = LightSource(light_id, kind, bright, dim, on, float(x), float(y), None)
+        scene.lights[light_id] = light
+    scene.set_next_light_number(_require(data, "next_light_number", int, ""))
 
 
 def _sight_from(token_data: dict, where: str) -> tuple[int | None, int | None]:

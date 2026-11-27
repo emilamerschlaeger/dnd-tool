@@ -72,6 +72,33 @@ def valid_feet_per_cell(value: object) -> bool:
     return type(value) is int and value in FEET_PER_CELL_CHOICES
 
 
+# Lichtquellen (F6, E-116 bis E-118). Art als feste Kennung (N2 zur Prüfung des Plans 33),
+# Anzeigename und Werte nach den freien Regeln D&D 5e 2024: hell in Fuß, dämmrig in Fuß
+# dahinter. Kein Lagerfeuer (kein Regelwert), keine Blendlaterne (Kegel, Merkposten)
+LIGHT_KINDS: dict[str, tuple[str, int, int]] = {
+    "candle": ("Kerze", 5, 5),
+    "lamp": ("Lampe", 15, 30),
+    "lantern_hooded": ("Laterne mit Kapuze", 30, 30),
+    "lantern_hood_down": ("Laterne, Kapuze unten", 0, 5),
+    "torch": ("Fackel", 20, 20),
+}
+LIGHT_RANGE_MAX = 120
+LIGHT_RANGE_STEP = 5
+# Freie Quellen bleiben so weit vom Kartenrand entfernt (H1 der zweiten Prüfung, E-118):
+# Auf dem Rand oder in der Ecke versagt die Schattenrechnung
+LIGHT_EDGE_MARGIN = 2.0
+
+
+def valid_light_range(value: object) -> bool:
+    """Reichweite einer Lichtquelle in Fuß: ganze Zahl 0 bis 120 in 5er-Schritten."""
+    return type(value) is int and 0 <= value <= LIGHT_RANGE_MAX and value % LIGHT_RANGE_STEP == 0
+
+
+def valid_light_values(bright: object, dim: object) -> bool:
+    """Hell und dämmrig gültig und nicht beide 0 (E-117)."""
+    return valid_light_range(bright) and valid_light_range(dim) and (bright, dim) != (0, 0)
+
+
 # Feste Palette bis T1 (eigene Bilder)
 TOKEN_COLORS: dict[str, str] = {
     "Rot": "#d03030",
@@ -112,6 +139,22 @@ class Token:
     # DM-Felder, nie im Snapshot, wirken nur über die Sichtmaske
     sight_dim: int | None = None
     sight_dark: int | None = None
+
+
+@dataclass
+class LightSource:
+    """Lichtquelle (F6, E-116 bis E-118). DM-Daten, nie im Snapshot. Entweder frei mit
+    Position in Kartenpixeln (ohne Einrasten) oder von einem Token getragen (``token_id``,
+    höchstens eine je Token). ``bright`` hell in Fuß, ``dim`` dämmrig in Fuß dahinter."""
+
+    id: str
+    kind: str
+    bright: int
+    dim: int
+    on: bool = True
+    x: float | None = None
+    y: float | None = None
+    token_id: str | None = None
 
 
 def normalize_notes(text: str) -> str:
@@ -333,6 +376,12 @@ class Scene:
         # Bewegung durch den DM (E-065, E-067): Startpositionen der bewegten Tokens.
         # Solange etwas bewegt wird, rechnet die Sicht mit diesen Positionen.
         self.moving: dict[str, tuple[float, float]] | None = None
+        # Lichtquellen (F6, E-116 bis E-118): DM-Daten, in jedem Format gespeichert.
+        # Beim Ziehen freier Quellen rechnet das Licht bis zum Loslassen mit der
+        # Startposition (wie E-067, M1 und M2 der Prüfungen zu Plan 33)
+        self.lights: dict[str, LightSource] = {}
+        self._next_light_number = 1
+        self.light_moving: dict[str, tuple[float, float]] | None = None
         # Automatische Sicht (F3, 25a): Standard aus. Gespeichert erst ab 25b (E-076)
         self.auto_vision = False
         # Zwischenspeicher der Spielerstufen (levels), nach Fog-Version und Sicht
@@ -511,7 +560,40 @@ class Scene:
             "ambient": self.ambient_light,
             "cell": self.grid.cell_size if self.grid is not None else None,
             "feet_per_cell": self.feet_per_cell,
+            "sources": tuple(self.vision_lights()),
         }
+
+    def vision_lights(self) -> list[dict[str, object]]:
+        """Lichtquellen für die Sicht mit aufgelösten Werten und Namen (H4 der Prüfung zu
+        Plan 33): Position (beim Ziehen die Startposition, bei getragenen die des Trägers
+        samt Startposition), Durchmesser und Sichtbarkeit des Trägers (frei: 0 und wahr),
+        hell und dämmrig in Fuß, an oder aus. Sortiert nach ID."""
+        moving = self.moving or {}
+        light_moving = self.light_moving or {}
+        sources = []
+        for light in sorted(self.lights.values(), key=lambda li: li.id):
+            if light.token_id is not None:
+                token = self.tokens[light.token_id]
+                x, y = moving.get(token.id, (token.x, token.y))
+                diameter = self.token_diameter(token)
+                visible = token.visible_to_players
+            else:
+                x, y = light_moving.get(light.id, (light.x, light.y))
+                diameter, visible = 0.0, True
+            sources.append(
+                {
+                    "id": light.id,
+                    "x": x,
+                    "y": y,
+                    "diameter": diameter,
+                    "visible": visible,
+                    "carried": light.token_id is not None,
+                    "bright": light.bright,
+                    "dim": light.dim,
+                    "on": light.on,
+                }
+            )
+        return sources
 
     def _refresh_vision(self) -> None:
         """Nur bei Änderungen, die die Sicht betreffen (billiger Vergleich vorab). Licht,
@@ -519,8 +601,12 @@ class Scene:
         Plan 31, E-113)."""
         if self._vision_provider is None:
             return
-        light = tuple(sorted(self.vision_light().items()))
+        light_values = self.vision_light()
+        sources = tuple(tuple(source.items()) for source in light_values.pop("sources"))
+        light = (tuple(sorted(light_values.items())), sources)
         figures = tuple(tuple(figure.items()) for figure in self.vision_figures())
+        # Teil 1 sind die Spielerfiguren: end_move unterscheidet daran Ablegen einer Figur
+        # (Gedächtnis) von reinem Lichtwechsel (H1 der Prüfung zu Plan 33)
         key = (self.walls_version, figures, light)
         if key == self._vision_key:
             return
@@ -539,14 +625,23 @@ class Scene:
 
     def end_move(self) -> None:
         """Bewegung beendet (Loslassen, Ende des Gleitens, Moduswechsel): Sicht neu.
-        Benachrichtigt nur, wenn sich die Sicht dadurch ändert."""
+        Benachrichtigt nur, wenn sich die Sicht dadurch ändert. Gedächtnis nur, wenn sich
+        eine Spielerfigur bewegt hat (E-065): Ändert sich nur das Licht eines getragenen
+        Lichts, etwa beim Ablegen eines Monsters mit Fackel, kommt die Benachrichtigung
+        ohne Ereignis (H1 und M1 der Prüfungen zu Plan 33)."""
         if self.moving is None:
             return
         self.moving = None
         before = self._vision_key
         self._refresh_vision()
-        if self._vision_key != before:
+        after = self._vision_key
+        if after == before:
+            return
+        figures_changed = before is None or after is None or before[1] != after[1]
+        if figures_changed:
             self._notify(EVENT_DROP)  # Ablegen: Ereignis für das Gedächtnis (H3)
+        else:
+            self._notify()
 
     def set_gives_vision(self, token_id: str, gives_vision: bool) -> None:
         """Token als Spielerfigur markieren (E-062). Eine Szene mit Spielerfigur bleibt
@@ -590,6 +685,145 @@ class Scene:
         self.feet_per_cell = feet
         self.feet_per_cell_known = True
         self._changed()
+
+    # --- Lichtquellen (F6, E-116 bis E-118) ---
+    # Alle Änderungen ohne Ereignis: nur die aktuelle Sicht rechnet neu, das Gedächtnis
+    # entsteht beim nächsten Ereignis (E-109, E-117)
+
+    @property
+    def next_light_number(self) -> int:
+        return self._next_light_number
+
+    def set_next_light_number(self, number: int) -> None:
+        """Für das Laden: IDs neuer Lichter setzen nach dem gespeicherten Stand fort."""
+        if number < 1:
+            raise ValueError("Licht-Zähler muss mindestens 1 sein.")
+        self._next_light_number = number
+
+    def clamp_light_position(self, x: float, y: float) -> tuple[float, float]:
+        """Freie Quellen 2 px vom Kartenrand entfernt (E-118)."""
+        m = LIGHT_EDGE_MARGIN
+        return (
+            min(max(float(x), m), self.map_width - m),
+            min(max(float(y), m), self.map_height - m),
+        )
+
+    def _new_light_id(self) -> str:
+        while f"l{self._next_light_number}" in self.lights:
+            self._next_light_number += 1
+        light_id = f"l{self._next_light_number}"
+        self._next_light_number += 1
+        return light_id
+
+    def _check_light_kind(self, kind: str) -> tuple[int, int]:
+        if self.grid is None:
+            raise ValueError("Lichter erst nach dem Kalibrieren des Grids (E-117).")
+        if kind not in LIGHT_KINDS:
+            raise ValueError(f"Unbekannte Lichtart: {kind!r}")
+        _, bright, dim = LIGHT_KINDS[kind]
+        return bright, dim
+
+    def add_light(self, kind: str, x: float, y: float) -> LightSource:
+        """Freie Lichtquelle setzen, nur mit Grid, Position frei ohne Einrasten (E-117)."""
+        bright, dim = self._check_light_kind(kind)
+        x, y = self.clamp_light_position(x, y)
+        light = LightSource(self._new_light_id(), kind, bright, dim, True, x, y, None)
+        self.lights[light.id] = light
+        self._changed()
+        return light
+
+    def carried_light(self, token_id: str) -> LightSource | None:
+        """Lichtquelle, die das Token trägt (höchstens eine)."""
+        return next((li for li in self.lights.values() if li.token_id == token_id), None)
+
+    def carry_light(self, token_id: str, kind: str, replace: bool = False) -> LightSource:
+        """Token trägt eine Lichtquelle. Trägt es schon eine, nur mit ``replace`` (die
+        Oberfläche fragt vorher, E-118)."""
+        if token_id not in self.tokens:
+            raise KeyError(token_id)
+        bright, dim = self._check_light_kind(kind)
+        old = self.carried_light(token_id)
+        if old is not None and not replace:
+            raise ValueError("Das Token trägt schon ein Licht.")
+        if old is not None:
+            del self.lights[old.id]
+        light = LightSource(self._new_light_id(), kind, bright, dim, True, None, None, token_id)
+        self.lights[light.id] = light
+        self._changed()
+        return light
+
+    def remove_light(self, light_id: str) -> None:
+        """Lichtquelle löschen, auch "Licht abnehmen" (E-117)."""
+        if self.lights.pop(light_id, None) is not None:
+            if self.light_moving is not None:
+                self.light_moving.pop(light_id, None)
+            self._changed()
+
+    def drop_light(self, light_id: str) -> None:
+        """ "Licht ablegen" (E-117, M4): Die getragene Quelle bleibt frei am Licht-Ursprung
+        des Trägers liegen, ohne Ursprung an seiner Mitte (die Sicht meldet dann den
+        Status)."""
+        light = self.lights[light_id]
+        if light.token_id is None:
+            return
+        token = self.tokens[light.token_id]
+        x, y = token.x, token.y
+        status = getattr(self.vision, "lights", {}).get(light_id)
+        origin = getattr(status, "origin", None)
+        if origin is not None:
+            x, y = origin
+        light.x, light.y = self.clamp_light_position(x, y)
+        light.token_id = None
+        self._changed()
+
+    def set_light_values(self, light_id: str, bright: int, dim: int) -> None:
+        """Hell und dämmrig in Fuß, abweichend von der Art erlaubt (E-116)."""
+        if not valid_light_values(bright, dim):
+            raise ValueError(f"Unbekannte Lichtwerte: {bright!r}, {dim!r}")
+        light = self.lights[light_id]
+        if (light.bright, light.dim) == (bright, dim):
+            return
+        light.bright, light.dim = bright, dim
+        self._changed()
+
+    def set_light_on(self, light_id: str, on: bool) -> None:
+        light = self.lights[light_id]
+        if light.on == on:
+            return
+        light.on = on
+        self._changed()
+
+    def begin_light_move(self, light_ids: list[str]) -> None:
+        """DM beginnt, freie Lichter zu ziehen: Das Licht bleibt bis ``end_light_move`` an
+        der Startposition (E-117)."""
+        if self.light_moving is None:
+            self.light_moving = {}
+        for light_id in light_ids:
+            light = self.lights.get(light_id)
+            if light is not None and light.token_id is None and light_id not in self.light_moving:
+                self.light_moving[light_id] = (light.x, light.y)
+
+    def move_light(self, light_id: str, x: float, y: float) -> None:
+        """Freie Quelle verschieben (ohne Einrasten, geklemmt)."""
+        light = self.lights[light_id]
+        if light.token_id is not None:
+            raise ValueError("Getragene Lichter wandern mit ihrem Token.")
+        x, y = self.clamp_light_position(x, y)
+        if (light.x, light.y) == (x, y):
+            return
+        light.x, light.y = x, y
+        self._changed()
+
+    def end_light_move(self) -> None:
+        """Ziehen der Lichter beendet (Loslassen, Moduswechsel, Szenenwechsel,
+        Fokusverlust): Licht neu, ohne Ereignis."""
+        if self.light_moving is None:
+            return
+        self.light_moving = None
+        before = self._vision_key
+        self._refresh_vision()
+        if self._vision_key != before:
+            self._notify()
 
     def figures_unlimited_in(self, level: str) -> list[str]:
         """Spielerfiguren, die in dieser Lichtstufe unbegrenzt sehen (Hinweis N-e)."""
@@ -755,6 +989,10 @@ class Scene:
 
     def remove_token(self, token_id: str) -> None:
         if self.tokens.pop(token_id, None) is not None:
+            # Getragene Lichtquelle in derselben Änderung löschen (E-117, M8): nie ein
+            # Zwischenstand mit verwaister token_id
+            for light_id in [lid for lid, li in self.lights.items() if li.token_id == token_id]:
+                del self.lights[light_id]
             self._drop_unused_images()
             self._changed()
 
@@ -864,6 +1102,10 @@ class Scene:
     def set_grid(self, grid: Grid | None) -> None:
         if self.grid == grid:
             return
+        if grid is None and self.lights:
+            # Lichter brauchen das Grid für ihre Reichweite, eine Szene mit Lichtern ohne Grid
+            # wäre nicht mehr ladbar (N3 der zweiten Prüfung, E-118)
+            raise ValueError("Das Grid kann nicht entfernt werden, solange es Lichter gibt.")
         self.grid = grid
         self._changed()
 

@@ -51,7 +51,7 @@ def qapp():
 
 
 def light(ambient, cell, feet_per_cell=5):
-    return Light(ambient=ambient, cell=cell, feet_per_cell=feet_per_cell)
+    return Light(ambient=ambient, cell=cell, feet_per_cell=feet_per_cell, sources=())
 
 
 def own_area(x, y, diameter, reach, shape):
@@ -260,7 +260,7 @@ def test_without_grid_field_is_figure_diameter():
     ],
 )
 def test_light_rejects_invalid(kwargs):
-    values = {"ambient": "dunkel", "cell": 50.0, "feet_per_cell": 5, **kwargs}
+    values = {"ambient": "dunkel", "cell": 50.0, "feet_per_cell": 5, "sources": (), **kwargs}
     with pytest.raises(ValueError):
         Light(**values)
 

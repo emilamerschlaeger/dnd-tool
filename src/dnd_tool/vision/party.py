@@ -26,9 +26,20 @@ from dnd_tool.core.scene import (
     valid_feet_per_cell,
 )
 from dnd_tool.core.walls import Wall
-from dnd_tool.vision.footprint import SEES, Placement, locate
+from dnd_tool.vision.footprint import (
+    ORIGIN_CLEARANCE,
+    SEES,
+    Placement,
+    _point_distances,
+    locate,
+)
 from dnd_tool.vision.polygon import visibility_polygon
-from dnd_tool.vision.raster import mask_shape, near_wall_mask, polygon_mask
+from dnd_tool.vision.raster import (
+    mask_shape,
+    near_wall_mask,
+    polygon_mask,
+    polygon_mask_window,
+)
 from dnd_tool.vision.segments import Prepared, prepare, shape_key
 
 
@@ -49,6 +60,41 @@ class Figure:
 
 
 @dataclass(frozen=True, kw_only=True)
+class LightInput:
+    """Eine Lichtquelle, wie die Sicht sie braucht (F6), mit aufgelösten Werten aus
+    ``Scene.vision_lights`` (H4 der Prüfung zu Plan 33). Frei: Punkt, Durchmesser 0.
+    Getragen: Position, Durchmesser und Sichtbarkeit des Trägers."""
+
+    id: str
+    x: float
+    y: float
+    diameter: float
+    visible: bool
+    carried: bool
+    bright: int  # Fuß
+    dim: int  # Fuß dahinter
+    on: bool
+
+
+# Status einer Lichtquelle (DM-Daten, nie im Snapshot)
+LIGHT_SHINES = "leuchtet"
+LIGHT_OFF = "aus"
+LIGHT_AT_WALL = "wirkt nicht: an Wand oder Tür"
+LIGHT_HIDDEN = "wirkt nicht: Träger versteckt"
+LIGHT_NO_CARRIER_ORIGIN = "wirkt nicht: Träger ohne Ursprung"
+
+# Stufen der Lichtkarte
+DARK, DIM, BRIGHT = 0, 1, 2
+AMBIENT_LEVEL = {"dunkel": DARK, "dämmrig": DIM, "hell": BRIGHT}
+
+
+@dataclass(frozen=True)
+class LightStatus:
+    status: str
+    origin: tuple[float, float] | None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Light:
     """Licht für die Sicht (F5): Grundhelligkeit der Szene, Feldgröße in Kartenpixeln
     (None ohne Grid: ein Feld zählt dann so viel wie der Durchmesser der Figur, E-111) und
@@ -62,6 +108,9 @@ class Light:
     ambient: str
     cell: float | None
     feet_per_cell: int
+    # Lichtquellen (F6, E-116 bis E-118), ohne Standardwert wie M4: Wer sie nicht
+    # durchreicht, bekommt einen Fehler statt still einer Szene ohne Licht
+    sources: tuple[LightInput, ...]
 
     def __post_init__(self) -> None:
         if self.ambient not in LIGHT_LEVELS:
@@ -73,6 +122,16 @@ class Light:
             isinstance(cell, bool) or not isinstance(cell, (int, float)) or cell <= 0
         ):
             raise ValueError(f"Unbekannte Feldgröße: {cell!r}")
+        if not isinstance(self.sources, tuple) or not all(
+            isinstance(s, LightInput) for s in self.sources
+        ):
+            raise ValueError("Lichtquellen als Tupel von LightInput")
+
+    def feet_px(self, feet: int) -> float:
+        """Reichweite einer Lichtquelle in Kartenpixeln (nur mit Grid, E-117)."""
+        if self.cell is None:
+            raise ValueError("Lichtquellen brauchen das Grid (E-117).")
+        return feet / self.feet_per_cell * self.cell
 
     def reach_feet(self, figure: Figure) -> int | None:
         """Wirksame Sichtweite in Fuß, None unbegrenzt."""
@@ -92,7 +151,9 @@ class Light:
 
 
 # Für Tests ohne Licht
-BRIGHT_NO_GRID = Light(ambient=LIGHT_BRIGHT, cell=None, feet_per_cell=DEFAULT_FEET_PER_CELL)
+BRIGHT_NO_GRID = Light(
+    ambient=LIGHT_BRIGHT, cell=None, feet_per_cell=DEFAULT_FEET_PER_CELL, sources=()
+)
 
 
 @dataclass(frozen=True)
@@ -105,6 +166,8 @@ class FigureVision:
 class PartyVision:
     mask: np.ndarray  # schreibgeschützt, Form wie die Fog-Maske
     figures: dict[str, FigureVision]
+    # Status je Lichtquelle (F6, M6: auch bei hell und ohne Spielerfiguren). DM-Daten
+    lights: dict[str, LightStatus]
 
 
 def _frozen(array: np.ndarray) -> np.ndarray:
@@ -127,6 +190,14 @@ class VisionCache:
         self._areas: dict[tuple, tuple[int, int, int, int, np.ndarray]] = {}
         self.computed = 0  # Zahl der neu gerechneten Figuren (für Tests)
         self.areas_computed = 0  # Zahl der neu gerechneten Bereiche (für Tests)
+        # Lichtquellen (F6, M5 der zweiten Prüfung zu Plan 33): Standort getragener
+        # Quellen je Träger, Lichtpolygon je Ursprung, Beitrag zur Lichtkarte je Quelle.
+        # Bei Wand- oder Türwechsel geleert, sonst nur Einträge aktueller Quellen (N5)
+        self._light_places: dict[tuple, Placement] = {}
+        self._light_polygons: dict[tuple[float, float], np.ndarray] = {}
+        self._light_values: dict[tuple, tuple[tuple[int, int, int, int], np.ndarray]] = {}
+        self.light_polygons_computed = 0  # für Tests
+        self.light_values_computed = 0
 
     def _update_walls(self, walls: list[Wall]) -> None:
         shape = shape_key(walls, self.width, self.height)
@@ -146,6 +217,9 @@ class VisionCache:
                 )
             )
             self._figures.clear()  # andere Wände oder Türen: alle Figuren neu
+            self._light_places.clear()  # und alle Lichter (H4 der Prüfung zu Plan 33)
+            self._light_polygons.clear()
+            self._light_values.clear()
 
     def blocking_segments(self) -> tuple[np.ndarray, np.ndarray]:
         """Sperrende Strecken ohne Kartenrand (für Ursprung und Teile)."""
@@ -170,10 +244,20 @@ class VisionCache:
         angewendet: Ein Lichtwechsel rechnet kein Sichtpolygon neu (Prüfbefund M3)."""
         self._update_walls(list(walls))
         prepared = self._prepared
+        figures = list(figures)
         union = np.zeros(mask_shape(self.width, self.height), dtype=bool)
         result: dict[str, FigureVision] = {}
         keep: dict[tuple, tuple[FigureVision, np.ndarray, Placement]] = {}
         keep_areas: dict[tuple, tuple[int, int, int, int, np.ndarray]] = {}
+        # Status jeder Quelle immer (M6), die Lichtkarte nur, wenn sie etwas ändern kann:
+        # nicht bei hell und nicht ohne Spielerfiguren (M5, N8)
+        statuses = self._light_statuses(light.sources)
+        level = None
+        if light.ambient != LIGHT_BRIGHT and figures:
+            if any(s.status == LIGHT_SHINES for s in statuses.values()):
+                level = self._light_level(light, statuses, union.shape)
+        else:
+            self._light_values = {}
         for figure in figures:
             key = (figure.x, figure.y, figure.diameter, figure.visible)
             cached = self._figures.get(key)
@@ -183,21 +267,120 @@ class VisionCache:
             keep[key] = cached
             vision, mask, _ = cached
             result[figure.id] = vision
+            if level is not None:
+                union |= mask & self._allowed(figure, light, level, keep_areas)
+                continue
             reach = light.reach_px(figure)
             if reach is None:
                 union |= mask
             else:
-                area_key = (figure.x, figure.y, figure.diameter, reach, mask.shape)
-                area = self._areas.get(area_key)
-                if area is None:
-                    area = sight_area(figure.x, figure.y, figure.diameter, reach, mask.shape)
-                    self.areas_computed += 1
-                keep_areas[area_key] = area
-                r0, r1, c0, c1, inside = area
+                r0, r1, c0, c1, inside = self._area(figure, reach, mask.shape, keep_areas)
                 union[r0:r1, c0:c1] |= mask[r0:r1, c0:c1] & inside
         self._figures = keep
         self._areas = keep_areas
-        return PartyVision(mask=_frozen(union), figures=result)
+        return PartyVision(mask=_frozen(union), figures=result, lights=statuses)
+
+    def _area(self, figure: Figure, reach: float, shape, keep_areas: dict):
+        """Bereich der Sichtweite einer Figur, zwischengespeichert (M5 zu Plan 31b)."""
+        area_key = (figure.x, figure.y, figure.diameter, reach, shape)
+        area = self._areas.get(area_key)
+        if area is None:
+            area = sight_area(figure.x, figure.y, figure.diameter, reach, shape)
+            self.areas_computed += 1
+        keep_areas[area_key] = area
+        return area
+
+    def _allowed(self, figure: Figure, light: Light, level: np.ndarray, keep_areas) -> np.ndarray:
+        """Wo die Figur nach Licht sehen darf (Formel aus 31b, E-109): hell überall,
+        dämmrig im Bereich ihrer Sichtweite dämmrig, dunkel im Bereich ihrer Sichtweite
+        dunkel (None: unbegrenzt)."""
+        allowed = level == BRIGHT
+        field = light.cell if light.cell is not None else figure.diameter
+        for stage, feet in ((DIM, figure.sight_dim), (DARK, figure.sight_dark)):
+            selected = level == stage
+            if feet is None:
+                allowed |= selected
+                continue
+            reach = feet / light.feet_per_cell * field
+            r0, r1, c0, c1, inside = self._area(figure, reach, level.shape, keep_areas)
+            allowed[r0:r1, c0:c1] |= selected[r0:r1, c0:c1] & inside
+        return allowed
+
+    def _light_statuses(self, sources: tuple[LightInput, ...]) -> dict[str, LightStatus]:
+        """Status und Ursprung jeder Quelle (H2, H3 der Prüfung zu Plan 33). Frei: Ursprung
+        ist ihr Punkt, wirkt nicht näher als ORIGIN_CLEARANCE an einer sperrenden Strecke
+        im aktuellen Türzustand (gegen ``blocking_segments`` mit Verbindungsstücken, N1)
+        oder außerhalb der Karte. Getragen: Ursprung wie bei Figuren über ``locate`` des
+        Trägers, wirkt nicht bei verstecktem Träger oder ohne Ursprung."""
+        a, b = self.blocking_segments()
+        statuses: dict[str, LightStatus] = {}
+        keep_places: dict[tuple, Placement] = {}
+        for source in sources:
+            if not source.on:
+                statuses[source.id] = LightStatus(LIGHT_OFF, None)
+            elif source.carried:
+                if not source.visible:
+                    statuses[source.id] = LightStatus(LIGHT_HIDDEN, None)
+                    continue
+                place_key = (source.x, source.y, source.diameter)
+                placement = self._light_places.get(place_key)
+                if placement is None:
+                    placement = self.locate(source.x, source.y, source.diameter, True)
+                keep_places[place_key] = placement
+                if placement.status != SEES or placement.origin is None:
+                    statuses[source.id] = LightStatus(LIGHT_NO_CARRIER_ORIGIN, None)
+                else:
+                    statuses[source.id] = LightStatus(LIGHT_SHINES, placement.origin)
+            else:
+                inside = 0 <= source.x < self.width and 0 <= source.y < self.height
+                point = np.array([[source.x, source.y]], dtype=float)
+                if not inside or _point_distances(point, a, b)[0] < ORIGIN_CLEARANCE:
+                    statuses[source.id] = LightStatus(LIGHT_AT_WALL, None)
+                else:
+                    statuses[source.id] = LightStatus(LIGHT_SHINES, (source.x, source.y))
+        self._light_places = keep_places
+        return statuses
+
+    def _light_level(self, light: Light, statuses: dict[str, LightStatus], shape) -> np.ndarray:
+        """Lichtkarte je Maskenpunkt: Grundhelligkeit als Untergrenze, je leuchtende Quelle
+        hell bis R_hell und dämmrig bis R_hell + R_dämmrig im Lichtpolygon, an jeder Stelle
+        das hellste Licht (E-116, E-117)."""
+        level = np.full(shape, AMBIENT_LEVEL[light.ambient], dtype=np.uint8)
+        keep_polygons: dict[tuple[float, float], np.ndarray] = {}
+        keep_values: dict[tuple, tuple[tuple[int, int, int, int], np.ndarray]] = {}
+        for source in light.sources:
+            status = statuses[source.id]
+            if status.status != LIGHT_SHINES:
+                continue
+            origin = status.origin
+            diameter = source.diameter if source.carried else 0.0
+            r_bright = light.feet_px(source.bright)
+            r_dim = light.feet_px(source.bright + source.dim)
+            window = light_rect(source.x, source.y, diameter, r_dim, shape)
+            if window is None:
+                continue
+            polygon = self._light_polygons.get(origin)
+            if polygon is None:
+                polygon = visibility_polygon(origin, self._prepared, self._blocking)
+                self.light_polygons_computed += 1
+            keep_polygons[origin] = polygon
+            values_key = (origin, source.x, source.y, diameter, r_bright, r_dim, window)
+            values = self._light_values.get(values_key)
+            if values is None:
+                r0, r1, c0, c1 = window
+                lit = polygon_mask_window(polygon, self.width, self.height, window)
+                lit &= ~self._near[r0:r1, c0:c1]
+                dim_area = light_area_window(source.x, source.y, diameter, r_dim, window)
+                bright_area = light_area_window(source.x, source.y, diameter, r_bright, window)
+                stage = np.where(lit & bright_area, BRIGHT, np.where(lit & dim_area, DIM, DARK))
+                values = (window, _frozen(stage.astype(np.uint8)))
+                self.light_values_computed += 1
+            keep_values[values_key] = values
+            (r0, r1, c0, c1), stage = values
+            np.maximum(level[r0:r1, c0:c1], stage, out=level[r0:r1, c0:c1])
+        self._light_polygons = keep_polygons
+        self._light_values = keep_values
+        return level
 
     def _compute_figure(self, figure: Figure, prepared: Prepared):
         placement = self.locate(figure.x, figure.y, figure.diameter, figure.visible)
@@ -207,6 +390,41 @@ class VisionCache:
         polygon = visibility_polygon(placement.origin, prepared, self._blocking)
         mask = polygon_mask(polygon, self.width, self.height) & ~self._near
         return FigureVision(SEES, placement.origin), _frozen(mask), placement
+
+
+def light_rect(
+    x: float, y: float, diameter: float, reach: float, shape: tuple[int, int]
+) -> tuple[int, int, int, int] | None:
+    """Umschließendes Rechteck (r0, r1, c0, c1) eines Lichtbereichs, auf die Maske
+    geklemmt. None, wenn der Bereich leer ist (Reichweite 0 oder außerhalb)."""
+    if reach <= 0:
+        return None
+    rows, cols = shape
+    s = MASK_SCALE
+    half = diameter / 2
+    c0 = max(0, math.ceil((x - half - reach) / s - 0.5))
+    c1 = min(cols, math.ceil((x + half + reach) / s - 0.5) + 1)
+    r0 = max(0, math.ceil((y - half - reach) / s - 0.5))
+    r1 = min(rows, math.ceil((y + half + reach) / s - 0.5) + 1)
+    if c0 >= c1 or r0 >= r1:
+        return None
+    return r0, r1, c0, c1
+
+
+def light_area_window(
+    x: float, y: float, diameter: float, reach: float, window: tuple[int, int, int, int]
+) -> np.ndarray:
+    """Lichtbereich im Fenster (H5 der Prüfung zu Plan 33): Punktmitte im Fußabdruck des
+    Trägers (halboffen, frei: kein Fußabdruck) oder Abstand kleiner ``reach`` (E-113).
+    Reichweite 0 heißt nichts, kein Rückfall auf einen Punkt (anders als ``sight_area``)."""
+    r0, r1, c0, c1 = window
+    if reach <= 0:
+        return np.zeros((r1 - r0, c1 - c0), dtype=bool)
+    s = MASK_SCALE
+    half = diameter / 2
+    in_x, dx = _axis_distance((np.arange(c0, c1) + 0.5) * s, x - half, x + half)
+    in_y, dy = _axis_distance((np.arange(r0, r1) + 0.5) * s, y - half, y + half)
+    return (in_y[:, None] & in_x[None, :]) | (dy[:, None] ** 2 + dx[None, :] ** 2 < reach * reach)
 
 
 def _axis_distance(centres: np.ndarray, low: float, high: float) -> tuple[np.ndarray, np.ndarray]:

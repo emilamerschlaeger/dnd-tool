@@ -60,6 +60,47 @@ def polygon_mask(polygon: np.ndarray, width: int, height: int) -> np.ndarray:
     return np.cumsum(diff, axis=1)[:, :cols] > 0
 
 
+def polygon_mask_window(
+    polygon: np.ndarray, width: int, height: int, window: tuple[int, int, int, int]
+) -> np.ndarray:
+    """Wie ``polygon_mask``, aber nur im Fenster (r0, r1, c0, c1) der Maske gerechnet
+    (F6, M5 der Prüfung zu Plan 33). Gleich ``polygon_mask(...)[r0:r1, c0:c1]`` (N2)."""
+    r0, r1, c0, c1 = window
+    mask = np.zeros((r1 - r0, c1 - c0), dtype=bool)
+    if len(polygon) < 3 or r1 <= r0 or c1 <= c0:
+        return mask
+    s = MASK_SCALE
+    x1, y1 = polygon[:, 0], polygon[:, 1]
+    x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
+    low, high = np.minimum(y1, y2), np.maximum(y1, y2)
+    # Zeilen wie in polygon_mask, auf das Fenster begrenzt (Zeilenregel je Kante gleich)
+    r_lo = np.maximum(np.ceil(low / s - 0.5), r0).astype(np.int64)
+    r_hi = np.minimum(np.ceil(high / s - 0.5) - 1, r1 - 1).astype(np.int64)
+    counts = np.maximum(r_hi - r_lo + 1, 0)
+    total = int(counts.sum())
+    if total == 0:
+        return mask
+    edge = np.repeat(np.arange(len(x1)), counts)
+    offset = np.arange(total) - np.repeat(np.cumsum(counts) - counts, counts)
+    row = r_lo[edge] + offset
+    yc = (row + 0.5) * s
+    ex1, ey1, ex2, ey2 = x1[edge], y1[edge], x2[edge], y2[edge]
+    xs = ex1 + (yc - ey1) * (ex2 - ex1) / (ey2 - ey1)
+    order = np.lexsort((xs, row))
+    row, xs = row[order], xs[order]
+    xa, xb, pair_row = xs[0::2], xs[1::2], row[0::2]
+    # Spalten wie in polygon_mask, dann auf das Fenster geklemmt und verschoben
+    first = np.floor(xa / s - 0.5).astype(np.int64) + 1
+    last = np.ceil(xb / s - 0.5).astype(np.int64) - 1
+    first = np.clip(first, c0, c1)
+    last = np.clip(last, c0 - 1, c1 - 1)
+    good = last >= first
+    diff = np.zeros((r1 - r0, c1 - c0 + 1), dtype=np.int32)
+    np.add.at(diff, (pair_row[good] - r0, first[good] - c0), 1)
+    np.add.at(diff, (pair_row[good] - r0, last[good] - c0 + 1), -1)
+    return np.cumsum(diff, axis=1)[:, : c1 - c0] > 0
+
+
 def near_wall_mask(a: np.ndarray, b: np.ndarray, width: int, height: int) -> np.ndarray:
     """Maskenpunkte, deren Mitte höchstens ON_WALL von einer der Strecken entfernt ist."""
     rows, cols = mask_shape(width, height)

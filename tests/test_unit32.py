@@ -88,7 +88,9 @@ def test_vision_caches_stay_bounded():
             Figure(f"f{i}", 100 + 7 * step + 50 * i, 100 + 3 * step, 40, True, 30, 60)
             for i in range(3)
         ]
-        light = Light(ambient=levels[step % 3], cell=40.0, feet_per_cell=(5, 10)[step % 2])
+        light = Light(
+            ambient=levels[step % 3], cell=40.0, feet_per_cell=(5, 10)[step % 2], sources=()
+        )
         cache.compute([], figures, light)
         assert len(cache._figures) <= 3
         assert len(cache._areas) <= 3

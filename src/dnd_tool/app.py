@@ -62,7 +62,7 @@ from dnd_tool.ui_dm.window import (
 from dnd_tool.ui_player.display import PlayerDisplay
 from dnd_tool.ui_player.renderer import PlayerRenderer
 from dnd_tool.ui_player.window import PlayerWindow, choose_player_screen
-from dnd_tool.vision.party import Figure, Light, PartyVision, VisionCache
+from dnd_tool.vision.party import Figure, Light, LightInput, PartyVision, VisionCache
 
 
 def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
@@ -74,7 +74,10 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
     def compute(target: Scene) -> PartyVision:
         figures = [Figure(**values) for values in target.vision_figures()]  # mit Namen (N4)
         # Mit Namen, nicht über die Reihenfolge (Prüfbefund M2 zu Plan 31b)
-        return cache.compute(target.walls.values(), figures, Light(**target.vision_light()))
+        values = target.vision_light()
+        sources = tuple(LightInput(**source) for source in values.pop("sources"))
+        light = Light(**values, sources=sources)
+        return cache.compute(target.walls.values(), figures, light)
 
     return compute
 
