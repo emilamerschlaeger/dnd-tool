@@ -259,7 +259,7 @@ SOAK_VISION_FIGURES = 4
 SOAK_MAX_LIGHTS = 6  # höchstens so viele Lichtquellen im Lauf mit Sicht (33b)
 
 
-def reference_seen(scene) -> tuple[np.ndarray, int, int]:
+def reference_seen(scene) -> tuple[np.ndarray, int, int, int]:
     """Eigene Rechnung der aktuellen Sicht für den Lauf mit Sicht (Einheit 31, 31b, 33b):
     Lichtkarte aus `scene.lights`, Tokens, `moving` und `light_moving` direkt gelesen (M6
     der Prüfung zu Plan 33), Polygone ohne Gruppierung und volle Rastermaske, eigene
@@ -278,7 +278,11 @@ def reference_seen(scene) -> tuple[np.ndarray, int, int]:
     a, b = cache.blocking_segments()
     shape = mask_shape(width, height)
     ambient = {"dunkel": 0, "dämmrig": 1, "hell": 2}[scene.ambient_light]
-    level = np.full(shape, ambient)
+    # Lichtbereiche (36a): eigene Tabelle, nicht die der Sicht. 0 Grundhelligkeit, 1 hell,
+    # 2 dämmrig, 3 dunkel. Jede Zelle hat genau einen Wert (E-135, keine Wandzellen)
+    own_table = np.array([ambient, 2, 1, 0])
+    level = own_table[scene.light_areas]
+    plain = np.full(shape, ambient)  # ohne Bereiche, für die Positivkontrolle
     moving = scene.moving or {}
     light_moving = scene.light_moving or {}
     cell = scene.grid.cell_size if scene.grid is not None else None
@@ -306,9 +310,11 @@ def reference_seen(scene) -> tuple[np.ndarray, int, int]:
         lit = polygon_mask(polygon, width, height) & ~cache.near
         bright = lit & own_area(x, y, diameter, light.bright / fpc * cell, shape, False)
         dim = lit & own_area(x, y, diameter, (light.bright + light.dim) / fpc * cell, shape, False)
-        level = np.maximum(level, np.where(bright, 2, np.where(dim, 1, 0)))
+        stage = np.where(bright, 2, np.where(dim, 1, 0))
+        level = np.maximum(level, stage)
+        plain = np.maximum(plain, stage)
     union = np.zeros(shape, dtype=bool)
-    removed = lit_added = 0
+    removed = lit_added = zone_removed = 0
     for token in scene.tokens.values():
         if not token.gives_vision:
             continue
@@ -318,18 +324,25 @@ def reference_seen(scene) -> tuple[np.ndarray, int, int]:
             token.id, x, y, diameter, token.visible_to_players, token.sight_dim, token.sight_dark
         )
         full = VisionCache(width, height).compute(walls, [figure], BRIGHT_NO_GRID).mask
-        allowed = level == 2
         field = cell if cell is not None else diameter
-        for stage, feet in ((1, token.sight_dim), (0, token.sight_dark)):
-            if feet is None:
-                allowed |= level == stage
-            else:
-                area = own_area(x, y, diameter, feet / fpc * field, shape, True)
-                allowed |= (level == stage) & area
+
+        def allowed_in(lv, token=token, x=x, y=y, diameter=diameter, field=field):
+            result = lv == 2
+            for stage, feet in ((1, token.sight_dim), (0, token.sight_dark)):
+                if feet is None:
+                    result |= lv == stage
+                else:
+                    area = own_area(x, y, diameter, feet / fpc * field, shape, True)
+                    result |= (lv == stage) & area
+            return result
+
+        allowed = allowed_in(level)
         removed += int((full & ~allowed).sum())
-        lit_added += int((full & allowed & (level > ambient)).sum())
+        # Positivkontrolle 36a: Die Bereiche ändern wirklich, was die Figur sieht
+        zone_removed += int((full & (allowed != allowed_in(plain))).sum())
+        lit_added += int((full & allowed & (plain > ambient)).sum())
         union |= full & allowed
-    return union, removed, lit_added
+    return union, removed, lit_added, zone_removed
 
 
 def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False) -> dict:
@@ -411,7 +424,29 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         "area_removed": 0,
         "lit_added": 0,
         "light_actions": 0,
+        "area_actions": 0,
+        "zone_removed": 0,
     }
+
+    def area_action() -> None:
+        """Lichtbereich füllen (Stufe oder zurück auf Grundhelligkeit) oder zurücknehmen
+        (36a). Gedächtnis bleibt unverändert (E-122, E-132)."""
+        fog_version = scene.fog.version
+        choice = rng.random()
+        if choice < 0.25 and scene.can_undo_light_area:
+            scene.undo_light_area()
+        elif choice < 0.6:
+            # Raum einer Spielerfigur dunkel: damit die Positivkontrolle Wirkung sieht
+            figure = rng.choice([t for t in scene.tokens.values() if t.gives_vision])
+            region = scene.area_region(figure.x, figure.y)
+            if region is not None:
+                scene.apply_light_area(region, "dunkel")
+        else:
+            region = scene.area_region(*point())
+            if region is not None:
+                scene.apply_light_area(region, rng.choice([*LIGHT_LEVELS, None]))
+        assert scene.fog.version == fog_version, "Lichtbereich hat Gedächtnis geschrieben"
+        counts["area_actions"] += 1
 
     def ensure_figures():
         """Lauf mit Sicht: immer SOAK_VISION_FIGURES Spielerfiguren mit Sichtweiten."""
@@ -428,7 +463,7 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
 
     def check_vision() -> np.ndarray:
         """Sicht der Szene gleich der eigenen Rechnung (Lauf mit Sicht)."""
-        seen, removed, lit_added = reference_seen(scene)
+        seen, removed, lit_added, zone_removed = reference_seen(scene)
         assert np.array_equal(scene.vision.mask, seen), (
             f"Sicht weicht ab (Licht {scene.ambient_light}, {scene.feet_per_cell} Fuß pro "
             f"Feld, {len(scene.lights)} Lichter): {int((scene.vision.mask & ~seen).sum())} "
@@ -437,6 +472,7 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         counts["vision_checks"] += 1
         counts["area_removed"] += removed  # Positivkontrolle: der Bereich schneidet wirklich
         counts["lit_added"] += lit_added  # Positivkontrolle: Licht macht wirklich sichtbar
+        counts["zone_removed"] += zone_removed  # Positivkontrolle: Bereiche schneiden (36a)
         return seen
 
     def light_action() -> None:
@@ -581,6 +617,9 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         elif vision and kind < 0.95:
             light_action()  # F6 (33b)
             check_now = True
+        elif vision and kind < 0.97:
+            area_action()  # F6 Lichtbereiche (36a)
+            check_now = True
         else:
             app.autosave_tick()
         if vision:
@@ -616,6 +655,8 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         "area_removed": counts["area_removed"],
         "lit_added": counts["lit_added"],
         "light_actions": counts["light_actions"],
+        "area_actions": counts["area_actions"],
+        "zone_removed": counts["zone_removed"],
         "shown_others": counts["shown_others"],
         "slowest_kind": slowest_kind,
     }
@@ -645,6 +686,7 @@ def test_soak_short_vision(qapp, tmp_path):
     assert result["vision_checks"] >= 20
     assert result["area_removed"] > 0  # der Bereich hat wirklich Punkte weggenommen
     assert result["light_actions"] >= 5  # Lichtaktionen (33b)
+    assert result["area_actions"] >= 2 and result["zone_removed"] > 0  # Lichtbereiche (36a)
     assert result["lit_added"] > 0  # Licht hat wirklich Punkte sichtbar gemacht
     assert result["shown_others"] > 0  # die Prüfung sieht wirklich gezeigte Tokens
     print(
@@ -666,6 +708,7 @@ def test_soak_vision_twenty_thousand_actions(qapp, tmp_path):
     # Positivkontrollen wie in der Kurzfassung, auf die Länge angepasst (N2 nach dem Bau)
     assert result["area_removed"] > 0
     assert result["light_actions"] >= 300 and result["lit_added"] > 0  # 33b
+    assert result["area_actions"] >= 200 and result["zone_removed"] > 0  # 36a
     assert result["shown_others"] > 0
     assert result["vision_checks"] >= 1000
     assert min(result["light_changes"], result["sight_changes"], result["feet_changes"]) >= 300

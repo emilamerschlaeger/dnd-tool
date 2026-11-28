@@ -19,13 +19,15 @@ PICK = "pick"  # Grid kalibrieren (K3)
 WALL_DRAW = "wall_draw"  # Wände zeichnen (W1b)
 WALL_SELECT = "wall_select"  # Wände auswählen (W1b)
 DOOR_PLACE = "door_place"  # Türen setzen (W2)
+LIGHT_AREA = "light_area"  # Lichtbereiche füllen (F6, Einheit 36b)
 
 WALL_MODES = frozenset({WALL_DRAW, WALL_SELECT, DOOR_PLACE})
-ALL_MODES = frozenset({NORMAL, BRUSH, PICK}) | WALL_MODES
+ALL_MODES = frozenset({NORMAL, BRUSH, PICK, LIGHT_AREA}) | WALL_MODES
 NORMAL_ONLY = frozenset({NORMAL})
 NORMAL_AND_BRUSH = frozenset({NORMAL, BRUSH})
-# Werkzeugwechsel direkt zwischen Pinsel und Wand-Werkzeugen (nicht beim Kalibrieren)
-TOOLS = NORMAL_AND_BRUSH | WALL_MODES
+# Werkzeugwechsel direkt zwischen Pinsel, Wand-Werkzeugen und Lichtbereich (nicht beim
+# Kalibrieren)
+TOOLS = NORMAL_AND_BRUSH | WALL_MODES | {LIGHT_AREA}
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,20 +99,21 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         target="brush_size_button",
         extra_keys=("Ctrl+Alt+]",),  # AltGr+9 auf deutscher Tastatur
     ),
-    # Im Wand-Werkzeug nehmen dieselben Tasten Wandänderungen zurück (E-064)
+    # Im Wand-Werkzeug nehmen dieselben Tasten Wandänderungen zurück (E-064), im
+    # Lichtbereich-Werkzeug nur Bereiche, nie den Fog (E-134)
     Shortcut(
         "undo_fog",
         ("Ctrl+Z",),
-        "Fog: Schritt zurück (im Wand-Werkzeug: Wände)",
+        "Fog: Schritt zurück (im Wand-Werkzeug: Wände, im Lichtbereich: Bereiche)",
         FOG,
         modes=TOOLS,
     ),
     Shortcut(
         "redo_fog",
         ("Ctrl+Y",),
-        "Fog: Schritt vor (im Wand-Werkzeug: Wände)",
+        "Fog: Schritt vor (im Wand-Werkzeug: Wände, im Lichtbereich ohne Wirkung)",
         FOG,
-        modes=TOOLS,
+        modes=TOOLS - {LIGHT_AREA},
     ),
     Shortcut("reveal_all", ("Ctrl+Shift+A",), "Alles aufdecken", FOG, target="action_reveal"),
     Shortcut("cover_all", ("Ctrl+Shift+V",), "Alles zudecken", FOG, target="action_cover"),
@@ -148,6 +151,14 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         WALLS,
         modes=TOOLS,
         target="action_doors",
+    ),
+    Shortcut(
+        "light_areas",
+        ("L",),
+        "Lichtbereich an/aus (Klick: Vorschau, zweiter Klick: übernehmen)",
+        WALLS,
+        modes=TOOLS,
+        target="action_light_areas",
     ),
     Shortcut(
         "vision_preview",
@@ -229,7 +240,8 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut(
         "escape",
         ("Esc",),
-        "Pinsel, Kalibrieren oder Wand-Werkzeug beenden (zuerst den Linienzug)",
+        "Pinsel, Kalibrieren, Wand-Werkzeug oder Lichtbereich beenden (zuerst Linienzug "
+        "oder Vorschau)",
         GENERAL,
         modes=ALL_MODES,
         in_view=True,

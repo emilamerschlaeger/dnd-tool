@@ -82,6 +82,9 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
         light = Light(**values, sources=sources)
         return cache.compute(target.walls.values(), figures, light)
 
+    # Beschriftung der Lichtbereiche aus demselben Zwischenspeicher (H4 der Prüfung des
+    # Plans 36, E-134): ``core`` und ``ui_dm`` importieren ``vision`` nicht
+    scene.set_area_labeler(cache.area_labels)
     return compute
 
 

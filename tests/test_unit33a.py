@@ -270,8 +270,12 @@ def test_without_shining_lights_unchanged_and_bright_skips():
     )
     cache = VisionCache(W, H)
     figure = Figure("p", 300.0, 300.0, 40.0, True, None, 30)
-    hell = Light(ambient="hell", cell=CELL, feet_per_cell=5, sources=(source,))
-    dark = Light(ambient="dunkel", cell=CELL, feet_per_cell=5, sources=(source,))
+    hell = Light(
+        ambient="hell", cell=CELL, feet_per_cell=5, sources=(source,), areas=None, areas_version=0
+    )
+    dark = Light(
+        ambient="dunkel", cell=CELL, feet_per_cell=5, sources=(source,), areas=None, areas_version=0
+    )
     cache.compute([], [figure], hell)
     cache.compute([], [], dark)
     assert cache.light_values_computed == 0 and cache.light_polygons_computed == 0
@@ -517,7 +521,14 @@ def test_switching_and_values_do_not_recompute_polygon():
             dim=20,
             on=on,
         )
-        return Light(ambient="dunkel", cell=CELL, feet_per_cell=5, sources=(source,))
+        return Light(
+            ambient="dunkel",
+            cell=CELL,
+            feet_per_cell=5,
+            sources=(source,),
+            areas=None,
+            areas_version=0,
+        )
 
     figure = Figure("p", 300.0, 300.0, 40.0, True, None, 0)
     walls = [Wall("d", 0, 200, 250, 200, DOOR, False)]
@@ -811,10 +822,28 @@ def test_caches_emptied_when_bright():
     figure = Figure("p", 300.0, 300.0, 40.0, True, None, 0)
     cache = VisionCache(W, H)
     cache.compute(
-        [], [figure], Light(ambient="dunkel", cell=CELL, feet_per_cell=5, sources=(source,))
+        [],
+        [figure],
+        Light(
+            ambient="dunkel",
+            cell=CELL,
+            feet_per_cell=5,
+            sources=(source,),
+            areas=None,
+            areas_version=0,
+        ),
     )
     assert cache._light_polygons and cache._light_values
     cache.compute(
-        [], [figure], Light(ambient="hell", cell=CELL, feet_per_cell=5, sources=(source,))
+        [],
+        [figure],
+        Light(
+            ambient="hell",
+            cell=CELL,
+            feet_per_cell=5,
+            sources=(source,),
+            areas=None,
+            areas_version=0,
+        ),
     )
     assert not cache._light_polygons and not cache._light_values

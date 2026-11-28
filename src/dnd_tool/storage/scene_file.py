@@ -36,6 +36,7 @@ import numpy as np
 from dnd_tool.core.grid import Grid
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
+    LIGHT_AREA_LEVELS,
     LIGHT_BRIGHT,
     LIGHT_EDGE_MARGIN,
     LIGHT_KINDS,
@@ -54,10 +55,15 @@ from dnd_tool.core.scene import (
 )
 from dnd_tool.core.walls import DOOR, Wall, check_wall
 
-FORMAT_VERSION = 3  # 3: Wände und Türen (W1, W2). Höchste geschriebene Version
+# Getrennte Konstanten (H2 der Prüfung des Plans 36): "Datei hat Wände" ist nicht "höchste
+# geschriebene Version"
+FORMAT_WITH_LIGHT_AREAS = 4  # 4: Lichtbereiche (F6, E-133), nur wenn es einen Bereich gibt
+FORMAT_WITH_WALLS = 3  # 3: Wände und Türen (W1, W2), auch jede Datei in Format 4
 FORMAT_WITHOUT_WALLS = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lädt weiter.
-READABLE_VERSIONS = {1, 2, 3}
+FORMAT_VERSION = FORMAT_WITH_LIGHT_AREAS  # höchste geschriebene Version
+READABLE_VERSIONS = {1, 2, 3, 4}
 FOG_ENCODING = "bits+zlib+base64"
+LIGHT_AREAS_ENCODING = "bytes+zlib+base64"  # ein Byte je Maskenpunkt, Werte 0 bis 3
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 
 # Vollständigkeit (Prüfung M1): Jedes Feld ist entweder gespeichert oder bewusst nicht.
@@ -92,6 +98,7 @@ SCENE_SAVED = {
     "feet_per_cell",  # F5: in jedem Format, sobald bestätigt (E-113, E-114)
     "lights",  # F6: in jedem Format, nur wenn es Lichter gibt (E-117)
     "_next_light_number",  # F6: mit den Lichtern
+    "_light_areas",  # F6 Lichtbereiche: Format 4, nur wenn es einen Bereich gibt (E-133)
 }
 # F6 (E-117): Jedes Feld einer Lichtquelle, token_id als "token", name nur bei eigenem Namen
 # (E-124)
@@ -119,6 +126,9 @@ SCENE_NOT_SAVED = {
     "_levels_bytes",
     "feet_per_cell_known",  # über feet_per_cell: fehlt es in der Datei, unbestätigt (H1)
     "light_moving",  # laufendes Ziehen von Lichtern (F6)
+    "light_areas_version",  # Zähler nur für den Sichtschlüssel (M1 zu Plan 36)
+    "_area_undo",  # Verlauf der Lichtbereiche gilt nur bis zum Schließen, nie geladen (M4)
+    "_area_labeler",  # Beschriftung der Bereiche: von der App gesetzt (H4)
 }
 
 REPLACE_ATTEMPTS = 5
@@ -180,6 +190,67 @@ def decode_fog(fog_data: Any, scene: Scene) -> np.ndarray:
     return bits.reshape(height, width).astype(bool)
 
 
+def _format_for(scene: Scene) -> int:
+    """Format 4 nur mit Lichtbereich (E-133), sonst 3 mit Wänden, sonst 2 (H2 zu Plan 36)."""
+    if scene.has_light_areas:
+        return FORMAT_WITH_LIGHT_AREAS
+    return FORMAT_WITH_WALLS if scene.keeps_format3 else FORMAT_WITHOUT_WALLS
+
+
+# --- Lichtbereiche (Format 4, F6, E-132 bis E-135) ---
+# Eigene Kodierung und eigene Prüfung: Anders als beim Fog bricht jeder Fehler das Laden ab,
+# eine Szene ohne ihre Bereiche wäre ein Leck (M7 und M-d der Prüfungen des Plans 36)
+LIGHT_AREAS_KEYS = {"scale", "width", "height", "encoding", "data"}
+
+
+def encode_light_areas(scene: Scene) -> dict[str, Any]:
+    areas = scene.light_areas
+    return {
+        "scale": MASK_SCALE,
+        "width": int(areas.shape[1]),
+        "height": int(areas.shape[0]),
+        "encoding": LIGHT_AREAS_ENCODING,
+        # Stufe 6: bei verrauschten Masken ein Siebtel der Zeit von Stufe 9 (gemessen 36a)
+        "data": base64.b64encode(zlib.compress(areas.tobytes(), 6)).decode("ascii"),
+    }
+
+
+def decode_light_areas(value: Any, scene: Scene) -> np.ndarray:
+    """Liest die Bereichsmaske streng: genaue Schlüssel, Skalierung, Größe der Karte,
+    Kodierung, Länge, Werte 0 bis 3, mindestens ein Bereich. Jeder Fehler wirft
+    ValueError und bricht das Laden ab."""
+    if not isinstance(value, dict) or set(value) != LIGHT_AREAS_KEYS:
+        raise ValueError("Falscher Aufbau: light_areas")
+    if value["encoding"] != LIGHT_AREAS_ENCODING:
+        raise ValueError(f"Unbekannte Kodierung der Lichtbereiche: {value['encoding']!r}")
+    if value["scale"] != MASK_SCALE or isinstance(value["scale"], bool):
+        raise ValueError(
+            f"Lichtbereiche haben Skalierung {value['scale']!r}, erwartet {MASK_SCALE}."
+        )
+    width, height = value["width"], value["height"]
+    expected = (scene.fog.mask_width, scene.fog.mask_height)
+    if isinstance(width, bool) or isinstance(height, bool) or (width, height) != expected:
+        raise ValueError(
+            f"Lichtbereiche haben {width!r} × {height!r} Punkte, zur Karte passen "
+            f"{expected[0]} × {expected[1]}."
+        )
+    data = value["data"]
+    if not isinstance(data, str):
+        raise ValueError("Lichtbereiche: Daten fehlen.")
+    try:
+        raw = zlib.decompress(base64.b64decode(data, validate=True))
+    except (binascii.Error, zlib.error) as error:
+        raise ValueError(f"Lichtbereiche sind beschädigt: {error}") from error
+    if len(raw) != width * height:
+        raise ValueError("Lichtbereiche haben die falsche Länge.")
+    areas = np.frombuffer(raw, dtype=np.uint8).reshape(height, width).copy()
+    if int(areas.max(initial=0)) > max(LIGHT_AREA_LEVELS):
+        raise ValueError("Unbekannter Wert in den Lichtbereichen.")
+    if not areas.any():
+        raise ValueError("Format 4 ohne Lichtbereich: Datei fehlerhaft.")
+    return areas
+
+
 # --- Pfade ---
 
 
@@ -210,7 +281,7 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
         map_size = None
     grid = scene.grid
     data: dict[str, Any] = {
-        "format": FORMAT_VERSION if scene.keeps_format3 else FORMAT_WITHOUT_WALLS,
+        "format": _format_for(scene),
         "map": {
             "path": map_reference(map_path, base_dir),
             "width": scene.map_width,
@@ -246,7 +317,10 @@ def scene_to_dict(scene: Scene, map_path: Path, base_dir: Path) -> dict[str, Any
             _light_to_dict(li) for li in sorted(scene.lights.values(), key=lambda li: li.id)
         ]
         data["next_light_number"] = scene.next_light_number
-    if scene.keeps_format3:
+    if scene.has_light_areas:
+        # Format 4 nur mit Bereich (E-133), sonst bleibt das bisherige Format
+        data["light_areas"] = encode_light_areas(scene)
+    if scene.keeps_format3 or scene.has_light_areas:  # Format 4 enthält immer Wände
         data["walls"] = [_wall_to_dict(w) for w in scene.walls.values()]
         data["next_wall_number"] = scene.next_wall_number
         if scene.auto_vision:  # optionales Feld: der Spielstand ignoriert es (E-076)
@@ -469,7 +543,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
             _load_token_image(scene, token_id, token_data["image"], where, base_dir, warnings)
     scene.set_next_token_number(_require(data, "next_token_number", int, ""))
 
-    if version >= FORMAT_VERSION:
+    if version >= FORMAT_WITH_WALLS:
         walls = _walls_from_list(_require(data, "walls", list, ""))
         scene.set_next_wall_number(_require(data, "next_wall_number", int, ""))
         try:
@@ -512,6 +586,15 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
     # 33), streng geprüft (M4 der Prüfung)
     if "lights" in data or "next_light_number" in data:  # Zähler allein auch geprüft (N5)
         _lights_from(data, scene)
+
+    # Lichtbereiche (E-133, M7): in Format 4 Pflicht, in Format 1 bis 3 ein Fehler. Gesetzt
+    # ohne Verlaufseintrag, Strg+Z nach dem Laden ändert sie nicht (M4)
+    if version >= FORMAT_WITH_LIGHT_AREAS:
+        if "light_areas" not in data:
+            raise ValueError("Format 4 ohne Lichtbereiche: Datei fehlerhaft.")
+        scene.set_light_areas_loaded(decode_light_areas(data["light_areas"], scene))
+    elif "light_areas" in data:
+        raise ValueError(f"Lichtbereiche in Format {version}: Datei fehlerhaft.")
 
     # Geladener Stand gilt als gespeichert. players_released bleibt False (E-042).
     scene.clear_fog_history()  # Strg+Z nach dem Laden darf nicht hinter den Stand zurück

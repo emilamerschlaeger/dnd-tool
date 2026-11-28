@@ -3385,3 +3385,150 @@ Alternative: F6 nicht einzeln abnehmen, sondern mit Phase 3 nach Session 1. Weni
 - Praxischeck: Emil hat eine frische Sicherung angelegt, `--pruefen` (von Claude auf Wunsch Emil ausgeführt): `dnd-tool_2026-11-28_142956.zip` bestanden. Darin `bibliothek/vorlagen.json`, `bibliothek/licht.json`, `einstellungen/anzeige.json` und 6 Szenen, die neuen Prüfungen haben also gegriffen
 - Haken am Nachtrag S1 und Commit freigegeben (Emil im Chat, 2026-11-28)
 - Offen: E-121 (wann Lichtsymbole im DM-Fenster ausgeblendet werden), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild am Beamer, E1), E-115 (Ausreißer am Beamer), Phase 3 (T4 in Session, W4), E-094 Vorschlag
+
+
+## Aktueller Stand (2026-11-28, Merkposten E-121 zurückgestellt)
+- Entscheidung Emil im Chat (2026-11-28): Rest von E-121 (wann Lichtsymbole im DM-Fenster ausgeblendet werden) zurückgestellt, nicht gelöscht. Emil weiß nicht mehr, was gemeint war, vielleicht hinfällig. Status in E-121 ergänzt
+- Offen bis zum Beamer im Januar: nichts ohne Beamer Geplantes. Am Beamer: M2 mit Ergänzungen (E-099 Teil B, E-127), E-116 Darstellung von dämmrig, E-115 Ausreißer, 28b, E-094. Danach Phase 3 (T4 in Session), W4 bei `.dd2vtt`-Dateien
+- Planungsdateien nicht committet, gehen mit der nächsten Arbeit hinein
+
+
+## Aktueller Stand (2026-11-28, F6 Lichtbereiche: Grundfragen vor dem Plan)
+- Wunsch Emil im Chat (2026-11-28): gemalte Lichtflächen sind wichtig, die übrigen Merkposten aus E-116 bleiben offen. Wortlaut: "Hierbei geht es darum auf einer Karte, Bereichen, die durch Wänden begrenzt werden Helligkeiten zuzuweisen, wie zum Dunkel in einer Höhle während der Außenbereich hell bleibt."
+- Zuordnung: F6 "Lichtquellen und Lichtbereiche" (Feature-Datei: "Lichtstärken in Kartenbereichen definieren"). Die Lichtquellen sind abgenommen (E-128), die Lichtbereiche sind der zweite Teil
+- Lage [Sicher]: Die Grundhelligkeit gilt heute für die ganze Szene (ein Wert, E-110). Lichtbereiche machen daraus eine Helligkeit je Stelle der Karte. Das ändert die Sichtrechnung (`vision`), das Szenenformat und das DM-Fenster, also Langfassungen nötig (E-120) und Prüfung des Plans in frischer Sitzung (Architektur)
+- Grundfragen an Emil im Chat, Plan danach
+
+
+## Aktueller Stand (2026-11-28, Plan Einheit 36 F6: Lichtbereiche, Vorschlag)
+- Entscheidungen Emil im Chat (2026-11-28): Grundfragen 1 bis 8 ja (E-132)
+
+### Plan Einheit 36 (F6 Lichtbereiche)
+Ziel: Bereiche der Karte, durch Wände und Türen begrenzt, bekommen eine eigene Helligkeit, die dort die Grundhelligkeit ersetzt.
+
+Modell und Rechnung:
+- `core/scene.py`: Lichtbereiche als Maske in der Auflösung der Fog-Maske (`MASK_SCALE`, ein Wert je Maskenpunkt: 0 Grundhelligkeit, sonst hell, dämmrig, dunkel). `apply_light_area(region, level)` setzt die Stufe im Bereich (0 entfernt), Verlauf für Rückgängig (höchstens 20 Schritte wie der Fog), `undo_light_area()`. Kein Ereignis für das Gedächtnis (wie Licht, E-122), nur die aktuelle Sicht rechnet neu
+- `vision/areas.py` (neu): `fill_region(walls, width, height, x, y)` liefert die Maske des Bereichs um den Klickpunkt. Wände und alle Türen (auch offen) werden als lückenlose Linien in die Maske gezeichnet (jede berührte Zelle, damit eine schräge Wand keine Diagonallücke lässt), dann Flutfüllung mit 4er-Nachbarschaft. Der Kartenrand begrenzt. Klick auf eine Wandzelle: leerer Bereich
+- `vision/party.py`: Die Lichtkarte beginnt nicht mehr bei der Grundhelligkeit überall, sondern bei der Grundhelligkeit außerhalb und der Stufe des Bereichs innerhalb (Andockpunkt im Docstring von `Light`). `Light` bekommt die Bereichsmaske. Ist alles hell, bleibt der schnelle Weg ohne Lichtkarte. Gibt es Bereiche, rechnet die Sicht über die Lichtkarte auch ohne Lichtquellen
+- `core/player_snapshot.py`: unverändert, Bereiche sind DM-Daten und wirken nur über die Sichtmaske
+
+Speichern:
+- `storage/scene_file.py`: optionales Feld `light_areas` in jedem Format (wie die Grundhelligkeit), kodiert wie die Fog-Maske, streng geprüft (Größe, Skalierung, nur Werte 0 bis 3). Nur geschrieben, wenn es einen Bereich gibt. Ältere Stände ignorieren es
+
+DM-Fenster:
+- Werkzeug "Lichtbereich" mit Stufe (hell, dämmrig, dunkel, zurück auf Grundhelligkeit): Klick zeigt die Vorschau der Füllung, zweiter Klick in die Vorschau übernimmt, Esc oder Klick daneben bricht ab, Strg+Z nimmt die letzte Füllung zurück. Kürzel nur über die zentrale Liste
+- Tönung der Bereiche als halbdurchsichtige Ebene im DM-Fenster, mit "Lichter zeigen" ein- und ausblendbar (oder eigener Knopf, Einzelheit). Nie im Spielerfenster
+- Statuszeile: Hinweis, wenn die Vorschau fast die ganze Karte füllt ("Wand hat vermutlich eine Lücke")
+
+Teilung: 36a Modell, Füllung, Sicht und Speichern ohne Oberfläche, mit Langfassungen. 36b DM-Fenster, Praxischeck.
+
+Tests: Füllung (Raum, Kartenrand, schräge Wand ohne Diagonallücke, offene Tür begrenzt, Klick auf Wand, Lücke in der Wand läuft aus), Lichtkarte (Bereich ersetzt Grundhelligkeit in beide Richtungen, Lichtquelle im dunklen Bereich, hellstes gilt, Grenze an der Wand), Sicht einer Figur ohne Dunkelsicht in dunkler Höhle neben hellem Außenbereich, Gedächtnis nur bei den bisherigen Ereignissen, Rückgängig, Speichern und Laden in jedem Format, kaputte Maske bricht ab, Whitelist und Kennwort (Bereiche nie im Snapshot), Leistung mit Bereichen ohne Lichtquellen, Dauertest mit Bereichen, Oberfläche (Vorschau, Übernehmen, Abbrechen, Rückgängig, Tönung aus und ein, nie im Spielerfenster). Sabotagen je Kernregel
+
+Langfassungen: nötig (E-120, Änderung an `vision`), im Hintergrund.
+Größtes Risiko: Ältere Stände ignorieren das Feld. Öffnet ein Stand vor 36 eine Szene mit dunkler Höhle unter heller Grundhelligkeit, sehen die Spieler die Höhle (Leck). Gegenmaßnahme: Szene mit Bereichen in einem eigenen, höheren Format schreiben, das ältere Stände ablehnen (Abbruch statt Leck), Rückfrage an Emil.
+Zweites Risiko: Lücken in organisch gezeichneten Wänden lassen die Füllung auslaufen. Gegenmaßnahme: Vorschau, Hinweis, Rückgängig.
+Drittes Risiko: Leistung, weil die Sicht mit Bereichen immer über die Lichtkarte rechnet. Messung in 36a, Stopp-Punkt bei über 200 ms.
+Alternative: Bereiche von Hand als Vielecke zeichnen statt füllen. Kein Auslaufen, aber deutlich mehr Arbeit für den DM.
+Prüfung des Plans in frischer Sitzung vor dem Bau (Architektur, Sichtrechnung, Szenenformat).
+
+
+## Aktueller Stand (2026-11-28, Plan 36 freigegeben, Prüfung des Plans)
+- Entscheidungen Emil im Chat (2026-11-28, E-133): Plan 36 freigegeben. Szenen mit Lichtbereichen im neuen Format 4 (ältere Stände lehnen ab statt Leck), Szenen ohne Bereiche im bisherigen Format. Prüfung des Plans in frischer Sitzung
+- Prüfprompt im Chat. Wartet auf die Befunde
+
+
+## Aktueller Stand (2026-11-28, Prüfung Plan 36, Bewertung)
+Befunde: H1 bis H4, M1 bis M9, N1 bis N10. Am Code bestätigt: Doppelrolle von `FORMAT_VERSION` (`scene_file.py:213` und `:472`), `ON_WALL = 0.5` (`vision/raster.py:18`), scipy nicht installiert, Strg+Y (`redo_fog`) und Modi in `ui_dm/shortcuts.py`. Alle Befunde übernommen.
+Selbst entschieden (E-121), Einzelheiten für den Nachtrag zum Plan:
+- H2: getrennte Konstanten `FORMAT_WITH_WALLS = 3` und `FORMAT_WITH_LIGHT_AREAS = 4`, Test, dass Format 3 mit Wänden lädt und Szenen mit Wänden ohne Bereiche in Format 3 bleiben
+- H3: Füllung ohne neue Abhängigkeit über zusammenhängende Läufe je Zeile (numpy), gerasterte Wände je Wandform zwischengespeichert, Messtest mit Zeitgrenze 200 ms für die Vorschau auf der größten Karte, Stopp-Punkt
+- M1: Zählung `light_areas_version` im Licht-Teil des Sichtschlüssels, Maske nur lesbar und ohne Vergleich übergeben
+- M2: Grundkarte aus Grundhelligkeit und Bereichen zwischengespeichert, Vergleiche einmal je Rechnung, drei Messfälle (Bereiche ohne Quellen, Bereiche mit 10 Lichtern bei heller Grundhelligkeit, Türklick), Nachtrag zu `test_caches_emptied_when_bright`
+- M4: Laden setzt die Bereiche ohne Verlaufseintrag. M5: Vorschau verfällt bei Wandänderung, Szenen- und Werkzeugwechsel
+- M6: Nachtrag zum Plan statt "ältere Stände ignorieren es", Feature-Nachtrag "F6 Lichtbereiche" mit Akzeptanz, Satz "Grundhelligkeit ist die Untergrenze" korrigiert
+- M7: In Format 4 ist das Feld Pflicht, in Format 1 bis 3 bricht es ab, Länge und Werte 0 bis 3 geprüft, ohne Bereiche wieder bisheriges Format
+- M8: Hinweise im DM-Fenster berücksichtigen Bereiche. M9: Testliste ergänzt (Referenzrechnung mit Zufallsbereichen, Bereich mit Wert der Grundhelligkeit ändert nichts, Tests zu H1, H2, M4, M5, Laufzeit der Füllung, Bereiche im Dauertest), Sabotagen einzeln benannt
+- N1 eine Umrechnungstabelle, N2 Rückgängig als Differenz (Rechteck und alte Werte), N3 Klick auf eine Wandzelle nimmt die nächste freie Nachbarzelle, sonst Hinweis, N5 und N6 in den Feature-Nachtrag, N7 Test, N8 Hinweis ab 90 Prozent der Karte, N9 Tönung unter den Tokens, Vorschau immer sichtbar, N10 Felder in `SCENE_SAVED`/`SCENE_NOT_SAVED`
+Richtungsfragen an Emil im Chat: H1, H4, M3 (Strg+Y), N4 (Klick daneben), zweite Prüfung
+
+
+## Aktueller Stand (2026-11-28, Plan 36 überarbeitet, zweite Prüfung)
+- Entscheidungen Emil im Chat (2026-11-28, E-134): Fragen 1 bis 5 ja
+
+### Nachtrag zum Plan Einheit 36 (2026-11-28, ersetzt die Abschnitte Modell, Speichern, DM-Fenster, Tests und Risiken des Plans vom 2026-11-28; Ziel, Grundentscheidungen E-132 und Teilung bleiben)
+Modell (`core/scene.py`):
+- Bereichsmaske `light_areas` (uint8, Fog-Auflösung). Kodierung in einer einzigen Tabelle in `core`: 0 Grundhelligkeit, 1 hell, 2 dämmrig, 3 dunkel, Umrechnung auf die Stufen der Lichtkarte (`party.py`: dunkel 0, dämmrig 1, hell 2) nur über diese Tabelle (N1)
+- `apply_light_area(region, level)`: setzt die Stufe im Bereich, Wandzellen am Rand der Füllung gehören dazu, bei schon gesetzter Wandzelle eines anderen Bereichs gilt der dunklere Wert (H1, E-134). 0 entfernt (Wandzellen nur, wenn sie an keinen anderen Bereich grenzen). Zählung `light_areas_version` (M1)
+- Rückgängig als Differenz (Rechteck und alte Werte), höchstens 20 Schritte, getrennt vom Fog-Verlauf (N2, M3). `set_light_areas_loaded(mask)` für das Laden ohne Verlaufseintrag (M4)
+- Füllung über einen Rückruf `set_area_filler(filler)`, die App reicht `vision.areas.fill_region` herein (H4, E-134). Felder in `SCENE_SAVED`/`SCENE_NOT_SAVED` (N10)
+Füllung (`vision/areas.py`, neu):
+- Wände und alle Türen (auch offen) lückenlos gerastert (jede berührte Zelle), Ergebnis je Wandform zwischengespeichert. Füllung über zusammenhängende Läufe je Zeile mit numpy, 4er-Nachbarschaft, Kartenrand begrenzt (H3). Ergebnis: freie Zellen des Bereichs und angrenzende Wandzellen getrennt
+- Klick auf eine Wandzelle: nächste freie Nachbarzelle, sonst leer mit Hinweis (N3)
+- Messtest: Vorschau auf der größten Karte (2,1 Mio. Zellen) unter 200 ms, Stopp-Punkt
+Sicht (`vision/party.py`):
+- `Light` bekommt die Bereichsmaske nur lesbar und ohne Vergleich, der Sichtschlüssel die Zählung im Licht-Teil (M1)
+- Grundkarte aus Grundhelligkeit und Bereichen, zwischengespeichert. Lichtkarte nötig, sobald Grundkarte nicht überall hell ist, auch ohne Quellen. Vergleiche hell, dämmrig, dunkel einmal je Rechnung (M2)
+Speichern (`storage/scene_file.py`):
+- Konstanten `FORMAT_WITH_WALLS = 3`, `FORMAT_WITH_LIGHT_AREAS = 4`, höchste geschriebene Version 4, lesbar 1 bis 4 (H2). Format 4 nur bei mindestens einem Bereich, sonst wie bisher 2 oder 3. In Format 4 ist `light_areas` Pflicht, in 1 bis 3 bricht es ab. Kodierung wie die Fog-Maske, Länge und Werte 0 bis 3 streng geprüft, nie still ohne Bereiche laden (M7). Format 4 enthält immer Wände und Türen (auch leer)
+DM-Fenster (`ui_dm`):
+- Werkzeug "Lichtbereich" als eigener Modus in `ALL_MODES` und `TOOLS`, Stufe wählbar. Klick zeigt die Vorschau, zweiter Klick in die Vorschau übernimmt, Klick daneben zeigt die Vorschau der neuen Stelle, Esc bricht ab (N4, E-134). Strg+Z verwirft zuerst eine offene Vorschau, dann die letzte Füllung, nie den Fog, Strg+Y ohne Wirkung (M3). Kürzel über die zentrale Liste
+- Vorschau verfällt bei Wandänderung, Szenen- und Werkzeugwechsel (M5). Hinweis ab 90 Prozent der Karte "Wand hat vermutlich eine Lücke" (N8)
+- Tönung unter den Tokens, mit "Lichter zeigen" ausblendbar, Vorschau immer sichtbar (N9). Nie im Spielerfenster
+- Hinweise berücksichtigen Bereiche: Lichthinweis und Hinweis auf unbegrenzte Sicht (M8)
+Doku: Feature-Nachtrag "F6 Lichtbereiche" mit Akzeptanz, darin: Bereiche bleiben bei späteren Wandänderungen, wo sie sind (N5), wirken nur bei eingeschalteter Sicht, auch ohne Grid (N6), Korrektur "Grundhelligkeit ist die Untergrenze" (M6)
+Tests (M9):
+- Füllung: Raum, Kartenrand, schräge Wand ohne Diagonallücke, offene Tür begrenzt, Klick auf Wandzelle, Lücke über 4 px läuft aus, Lücke bis etwa 4 px schließt die Füllung (N7), Laufzeit
+- Wandzellen: Monster an der Höhlenwand und in der offenen Tür bei heller Grundhelligkeit unsichtbar für eine Figur ohne Dunkelsicht (H1), dunklerer Wert an gemeinsamer Wandzelle
+- Lichtkarte: Bereich ersetzt Grundhelligkeit in beide Richtungen, Bereich mit dem Wert der Grundhelligkeit ändert nichts (F5 unverändert), Lichtquelle im dunklen Bereich, hellstes gilt, Vergleich gegen eine Referenzrechnung mit Zufallsbereichen, Zwischenspeicher leer bei alles hell (Nachtrag zum bestehenden Test)
+- Format: Format 3 mit Wänden lädt mit Wänden, Szene mit Wänden ohne Bereiche bleibt Format 3, mit Bereichen Format 4, ohne Bereiche nach Entfernen wieder 3, kaputte Maske je Fehler bricht ab, Feld in Format 1 bis 3 bricht ab (H2, M7)
+- Laden ohne Verlauf, Strg+Z nach dem Laden ändert nichts (M4). Vorschau verfällt (M5). Strg+Y ohne Wirkung und Strg+Z nie am Fog (M3)
+- Whitelist und Kennwort, Gedächtnis nur bei den bisherigen Ereignissen, Leistung (drei Messfälle M2), Dauertest mit Bereichen (auch in der Vergleichsrechnung)
+Sabotagen: Wandzellen behalten die Grundhelligkeit, hellerer statt dunklerer Wert, Format 4 auch ohne Bereiche, Format 3 ohne Wände geladen, kaputte Maske lädt ohne Bereiche, Laden mit Verlaufseintrag, Strg+Z am Fog im Werkzeug, Strg+Y wirkt, Vorschau verfällt nicht, Lichtkarte ohne Quellen nicht gerechnet, Sichtschlüssel ohne Zählung, Bereich im Snapshot, Diagonallücke in der Rasterung
+Langfassungen nach E-120 in 36a und vor dem Commit von 36b.
+Größtes Risiko: Leistung der Sicht mit Bereichen (immer über die Lichtkarte), Stopp-Punkt 200 ms. Zweites Risiko: Laufzeit der Füllung auf großen Karten.
+Alternative zu H1: Wände trennen Verbindungen statt Zellen (sauberer, teurer).
+
+
+## Aktueller Stand (2026-11-28, zweite Prüfung Plan 36, Bewertung)
+Befunde: H-a (Leck in umgekehrter Richtung: dunkle Grundhelligkeit, heller Raum, Wandzellen auf der Gangseite hell; ebenso nach Wechsel der Grundhelligkeit), H-b (Wandwerte ohne Besitzer: Neufüllen heller, Entfernen, spätere Wandänderung), H-c (Innenecken und Zellen ohne freien Nachbarn bleiben auf Grundhelligkeit), M-a bis M-h, Niedrige. Am Code bestätigt: Token-Regel ein gesehener Punkt (`scene.py:541`), `ON_WALL = 0.5`, Fog lädt bei kaputter Maske zugedeckt weiter (`scene_file.py:419-426`). Alle Befunde übernommen.
+Bewertung Claude: Die Regel "Wandzelle gehört zum angrenzenden Bereich" aus E-134 ist grundsätzlich nicht dicht, weil eine Wandzelle auf beiden Seiten der Wand liegt. Empfehlung: Variante "Wände trennen Verbindungen" (Alternative der ersten und zweiten Prüfung). Jede Zelle gehört zur Seite ihrer Mitte, nach derselben Regel wie die Sicht (Maskenpunkte über ihre Mitte). Es gibt keine Wandzellen mehr, damit entfallen H-a, H-b und H-c samt Naht. Die Füllung beschriftet alle Bereiche einmal je Wandform (Läufe je Zeile, Verbindungen zwischen Läufen, Vereinigung über die Läufe), ein Klick schlägt nur nach (löst M-a). Weicht von E-134 ab, Rückfrage an Emil. Die Gegenvariante der Prüfung (dunkelster Wert der 8 Nachbarn, Grundhelligkeit zählt mit) ist dicht, hinterlässt aber eine Naht von 4 px auf der hellen Seite
+Selbst entschieden für den Nachtrag (E-121): M-b Test der Rasterung gegen geometrische Referenz (Schnitt Wand gegen Verbindung zweier Zellmitten), Fülltest mit nur diagonal berührenden Flächen, Sabotage 8er-Nachbarschaft. M-c Differenz für Rückgängig komprimiert. M-d eigene Kodierung der Bereichsmaske (2 Bit je Zelle nicht nötig, ein Byte je Zelle komprimiert) mit eigener Kennung, Abbruch bei jedem Fehler statt Muster von `decode_fog`, Format 4 mit nur 0 bricht ab, Messtest Speichern mit Bereichen unter 200 ms, Abfrage `scene_file.py:472` auf `FORMAT_WITH_WALLS`. M-e alle Aufrufe von `Light` und `BRIGHT_NO_GRID` anpassen, Zählung der Bereichsänderungen in `Light`, Grundkarte unabhängig vom Türzustand, Fall "hell mit Bereichen" im Test der leeren Zwischenspeicher. M-f Akzeptanz: Feld ganz auf der Höhlenseite bündig an der Türlinie. M-g Vorschau über dem DM-Fog wie die Pinsel-Vorschau, Tönung unter den Tokens. M-h Tests der Importregeln (ui_dm ohne vision, vision ohne Qt, core ohne vision). Niedrige: Lücken-Test mit fester Lage, ab 90 Prozent fragt der zweite Klick "Fast die ganze Karte, übernehmen?", Esc ohne Vorschau beendet das Werkzeug, eigene Taste über die zentrale Liste (frei wählen beim Bau), Beschreibungen von escape, undo_fog, redo_fog angepasst, Füllen und Rückgängig markieren die Szene als geändert, Lichthinweis prüft die Helligkeit an der Position des Lichts, Hinweis beim Füllen ohne automatische Sicht, Langfassungen in 36b vor dem Praxischeck, Vergleichsrechnung im Dauertest rechnet die Regel selbst, Tests ohne Grid, Wechsel der Grundhelligkeit nach dem Füllen, erneutes Füllen heller
+Rückfragen an Emil im Chat: Variante "Wände trennen Verbindungen" statt Regel aus E-134, kurze dritte Prüfung
+
+
+## Aktueller Stand (2026-11-28, Einheiten 36a und 36b gebaut: Lichtbereiche)
+- Entscheidungen Emil im Chat (2026-11-28, E-135): Variante "Wände trennen Verbindungen", kurze dritte Prüfung. Emil hat den Bau von 36a und 36b am Stück freigegeben, Abbruch nur bei Fehlern oder Fragen mit Entscheidungsbedarf. Die dritte Prüfung wird damit zur Prüfung nach dem Bau (kann nur Emil in frischer Sitzung anstoßen), kein Commit ohne Freigabe
+
+### Bauabschnitt 36a (Modell, Beschriftung, Sicht, Speichern)
+- `core/scene.py`: `LIGHT_AREA_CODES`/`LIGHT_AREA_LEVELS` (einzige Tabelle), Bereichsmaske `light_areas` (nur lesbar), `light_areas_version`, `apply_light_area`, `undo_light_area` (eigener Verlauf als komprimierte Differenz, 20 Schritte), `set_light_areas_loaded` (ohne Verlauf), `area_region` über die hereingereichte Beschriftung (`set_area_labeler`), `light_level_at`. `vision_light` liefert Maske und Zählung, der Sichtschlüssel enthält nur die Zählung. Kein Ereignis, kein Gedächtnis
+- `vision/areas.py` (neu): getrennte Verbindungen zwischen Zellmitten (`blocked_edges`, Berührung zählt, alle Strecken außer Kartenrand, Türzustand egal, mit Verbindungsstücken der Sicht), Beschriftung über Läufe je Zeile und vektorisierte Vereinigung (`label_regions`)
+- `vision/party.py`: `Light` mit Pflichtfeldern `areas` (nur lesbar, ohne Vergleich) und `areas_version`, `area_stage_table`, Grundkarte je (Grundhelligkeit, Zählung, Form) zwischengespeichert, mit Bereichen immer Lichtkarte (auch ohne Quellen, auch bei hell), Vergleiche der Stufen einmal je Rechnung, `VisionCache.area_labels` je Wandform
+- `app.py`: reicht `cache.area_labels` an die Szene (H4)
+- `storage/scene_file.py`: `FORMAT_WITH_WALLS = 3`, `FORMAT_WITH_LIGHT_AREAS = 4`, `FORMAT_VERSION = 4`, lesbar 1 bis 4. Format 4 nur mit Bereich, immer mit Wänden. Eigene Kodierung `light_areas` (Byte je Zelle, zlib Stufe 6, base64) mit strenger Prüfung, jeder Fehler bricht ab, nur Nullen bricht ab, Feld in Format 1 bis 3 bricht ab
+- Einzelheiten (selbst entschieden): Kompression Stufe 6 statt 9 (Stufe 9 brauchte bei verrauschter Maske ein Siebenfaches), Bereichsmaske ohne Format-3-Merker (ohne Bereiche zurück auf das bisherige Format)
+- Messungen (Last zeitweise bis 58 %, Task-Manager offen, Nachmessung ohne Last offen): Beschriftung 2,1 Mio. Zellen mit 144 Kehren und 60 schrägen Wänden samt Vorbereitung 125 ms, Nachschlagen 0,5 ms. Speichern 5800 x 5800 mit Flächen und einem Achtel Rauschen 24 ms. Ablegen bis Spielerbild mit 40 Bereichen auf Town 1000 Stücke: ohne Quellen 124 ms (Türklick 83 ms), mit 10 Lichtern hell 133 ms (Türklick 147 ms), mit 10 Lichtern dunkel 122 ms (Türklick 145 ms), Grenze 200 ms
+- Tests: neu `tests/test_unit36a.py` (52) und `tests/test_unit36a_perf.py` (3). Bewusst geändert: Aufrufe von `Light` in `test_unit31.py`, `test_unit32.py`, `test_unit33a.py` (Pflichtfelder), Dauertest mit Bereichsaktionen und eigener Umrechnung in der Vergleichsrechnung, Positivkontrolle "Bereiche ändern, was eine Figur sieht" (zuerst als "dunkel nimmt weg" gebaut, griff auf Town Square nicht, weil die Sichtweiten weiter reichen als die Sichtlinie)
+- Gegenproben 36a (13, alle erkannt): Format 4 ohne Bereiche, Format 3 ohne Wände, kaputte Maske lädt still, Laden mit Verlaufseintrag, Lichtkarte nur mit Quelle, Sichtschlüssel ohne Zählung, senkrechte Verbindungen nicht getrennt, Berührung zählt nicht, offene Türen trennen nicht, Bereich ersetzt Grundhelligkeit nicht, Grundkarte ohne Grundhelligkeit im Schlüssel, Beschriftung nie neu, dämmrig und dunkel vertauscht. Nicht als Sabotage gebaut: "Bereich im Snapshot" (es gibt keinen Weg dorthin, der Test prüft die Felder des Snapshots)
+
+### Bauabschnitt 36b (DM-Fenster)
+- `ui_dm/shortcuts.py`: Modus `LIGHT_AREA` in `ALL_MODES` und `TOOLS`, Kürzel L, Strg+Y nicht im Lichtbereich, Beschreibungen von Strg+Z, Strg+Y und Esc angepasst
+- `ui_dm/light_area_tool.py` (neu): Vorschau, zweiter Klick in die Vorschau übernimmt, Klick daneben zeigt neue Vorschau, Esc verwirft zuerst die Vorschau, Vorschau verfällt bei Wand-, Szenen- und Bereichsänderung, Rückfrage ab 90 Prozent der Karte, Klick außerhalb der Karte verwirft
+- `ui_dm/window.py`: Knopf "Lichtbereich" und Stufenknopf (hell, dämmrig, dunkel, zurück auf Grundhelligkeit), nur mit Grid wie die Wand-Werkzeuge, Werkzeugwechsel, Strg+Z im Werkzeug erst Vorschau, dann Bereich, nie Fog, Strg+Y ohne Wirkung, Hinweis nach dem Übernehmen (auch ohne automatische Sicht), Lichthinweis nach der Helligkeit an der Stelle des Lichts, Hinweis auf unbegrenzte Sicht nennt Bereiche
+- `ui_dm/renderer.py`: Tönung der Bereiche unter den Tokens, mit "Lichter zeigen" ausblendbar, Vorschau über dem DM-Fog, nie im Spielerfenster
+- Einzelheit (selbst entschieden): Das Werkzeug braucht ein Grid wie alle Werkzeuge mit Karte, die Wirkung der Bereiche gilt auch ohne Grid
+- Tests: neu `tests/test_unit36b.py` (18), "Großer Lichtbereich" in `OPENERS` (`test_unit32.py`). Testliste des Plans für 36a und 36b: alle umgesetzt
+- Gegenproben 36b (11, alle erkannt): zweiter Klick übernimmt überall, Esc beendet sofort, Strg+Z am Fog, Strg+Y am Fog (erst nach Umbau des Tests erkannt: `reveal_circle` legt keinen Fog-Schritt an, jetzt `reveal_all`), Vorschau verfällt nicht, keine Rückfrage, Tönung nicht ausblendbar, Lichthinweis nur nach Grundhelligkeit, Knopf folgt Werkzeugwechsel nicht, Vorschau unter dem Fog, Hinweis ohne Bereiche
+- Feature-Nachtrag "F6 Lichtbereiche" auf E-135 gebracht (noch ohne Haken)
+
+### Prüfläufe 36
+- Langfassungen (E-120, Änderung an `vision`, Stand 36a): Dauertest mit Sicht 20000 Aktionen in 21,6 min (mit Bereichsaktionen und Bereichen in der Vergleichsrechnung), langsamste Aktion 1147 ms (wie bisher etwa 1 s, E-115), Speicher +5 MB, ohne Sicht 2,4 min, langsamste 350 ms, Speicher -13 MB (Grenze 50 MB)
+- Ganze Suite zuerst 1 rot: `test_long_stroke_on_large_map_is_fast` 52 ms statt unter 50 bei Last (Task-Manager, Chrome). Einzeln dreimal 37 ms, alter Stand `38b6ece` im Worktree ebenso 37 ms, also Last, kein Rückschritt. Danach ohne Last 2089 grün, 2 übersprungen
+- Nachmessung ohne Last (CPU 3 %): Ablegen bis Spielerbild mit Bereichen 122 bis 129 ms, Türklick 75 bis 142 ms, Beschriftung der größten Karte 90 ms, Speichern 25 ms
+- Wartet auf Livetest Emil, Prüfung nach dem Bau in frischer Sitzung und Freigabe der Commits
+
+
+## Aktueller Stand (2026-11-28, Einheit 36: Livetest, Fehlerbehebung, Freigabe und Commit)
+- Livetest Emil im Chat (2026-11-28): Schritte 1 bis 9 ja. Bei Schritt 2 meldete das Terminal bei jedem Loslassen der Maus `TypeError: LightAreaTool.release() got multiple values for argument 'ctrl'`. Ursache: `release` hatte nicht dieselbe Signatur wie beim Wand-Werkzeug (`px` fehlte), die Tests riefen das Werkzeug nur direkt auf, nie über echte Mausereignisse der Kartenansicht. Ohne Folgen für die Funktion (Übernehmen geschieht beim Drücken)
+- Behoben: `move` und `release` mit den Signaturen von `WallTool`. Neue Tests: echte Mausklicks, Doppelklick und Loslassen durch die Kartenansicht ohne Traceback, Signaturen gleich dem Wand-Werkzeug. Gegenprobe mit der alten Signatur: beide Tests rot. Ganze Suite 2091 grün, 2 übersprungen
+- Haken am Nachtrag "F6 Lichtbereiche (Einheit 36)" (Emil im Chat, 2026-11-28). Commit 36a und 36b gemeinsam freigegeben (Emil im Chat), mit der Fehlerbehebung aus dem Livetest
+- Offen: Prüfung nach dem Bau in frischer Sitzung (zugleich die dritte Prüfung aus E-135), Prompt im Chat

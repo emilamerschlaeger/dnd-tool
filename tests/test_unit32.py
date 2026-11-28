@@ -56,6 +56,7 @@ OPENERS = {
     "Bibliothek": lambda w: w.manage_library(lambda: [], lambda a, b: None, lambda a: None),
     # 34b: Lichtbibliothek (E-115, M5 der zweiten Prüfung des Plans 34)
     "Neues Licht": lambda w: w.ask_new_light(),  # 34c
+    "Großer Lichtbereich": lambda w: w.ask_large_area(),  # 36b
     "Lichtbibliothek": lambda w: w.manage_light_library(
         lambda: [], lambda a, b: None, lambda a: None
     ),
@@ -129,7 +130,12 @@ def test_vision_caches_stay_bounded():
             for i in range(3)
         ]
         light = Light(
-            ambient=levels[step % 3], cell=40.0, feet_per_cell=(5, 10)[step % 2], sources=()
+            ambient=levels[step % 3],
+            cell=40.0,
+            feet_per_cell=(5, 10)[step % 2],
+            sources=(),
+            areas=None,
+            areas_version=0,
         )
         cache.compute([], figures, light)
         assert len(cache._figures) <= 3

@@ -56,6 +56,7 @@ from dnd_tool.core.scene import (
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
+from dnd_tool.ui_dm.light_area_tool import LightAreaTool
 from dnd_tool.ui_dm.light_library_dialog import (
     LightLibraryDialog,
     LightTemplateDialog,
@@ -73,6 +74,7 @@ from dnd_tool.ui_dm.shortcuts import (
     BRUSH,
     BY_NAME,
     DOOR_PLACE,
+    LIGHT_AREA,
     NORMAL,
     PICK,
     SHORTCUTS,
@@ -84,6 +86,14 @@ from dnd_tool.ui_dm.shortcuts import (
     overview_rows,
 )
 from dnd_tool.ui_dm.wall_tool import WallTool
+
+# Stufen des Lichtbereich-Werkzeugs (E-132): None heißt zurück auf Grundhelligkeit
+LIGHT_AREA_CHOICES: tuple[tuple[str | None, str], ...] = (
+    (LIGHT_BRIGHT, "hell"),
+    (LIGHT_DIM, "dämmrig"),
+    (LIGHT_DARK, "dunkel"),
+    (None, "zurück auf Grundhelligkeit"),
+)
 
 # Erste Wand in einer Szene im Format 2 (E-065, M8)
 FORMAT3_QUESTION = (
@@ -815,6 +825,25 @@ class DmWindow(QMainWindow):
         self.action_doors = QAction("Türen setzen", self)
         self.action_doors.setCheckable(True)
         self.action_doors.toggled.connect(lambda on: self._wall_toggled(DOOR_PLACE, on))
+        # Lichtbereiche (F6, Einheit 36b, E-132 bis E-135): Werkzeug mit wählbarer Stufe,
+        # nur mit Grid wie die Wand-Werkzeuge
+        self.light_area_level: str | None = LIGHT_DARK
+        self.action_light_areas = QAction("Lichtbereich", self)
+        self.action_light_areas.setCheckable(True)
+        self.action_light_areas.toggled.connect(self._light_area_toggled)
+        self.light_area_button = QToolButton(self)
+        self.light_area_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        area_menu = QMenu(self.light_area_button)
+        area_group = QActionGroup(area_menu)
+        self.light_area_level_actions: dict[str | None, QAction] = {}
+        for level, label in LIGHT_AREA_CHOICES:
+            choice = area_menu.addAction(label)
+            choice.setCheckable(True)
+            area_group.addAction(choice)
+            choice.triggered.connect(lambda _=False, lv=level: self.set_light_area_level(lv))
+            self.light_area_level_actions[level] = choice
+        self.light_area_button.setMenu(area_menu)
+        self._update_light_area_button()
         # Tür-Klick im normalen Modus (W3) und Meldungen der Werkzeuge
         self.view.on_door_click = self.door_clicked
         # Verzögertes Öffnen (25b): (Szene, Tür) und ein Einmal-Timer
@@ -841,6 +870,7 @@ class DmWindow(QMainWindow):
             self.action_walls_draw,
             self.action_walls_select,
             self.action_doors,
+            self.action_light_areas,
             self.action_vision,
             self.action_auto_vision,
             self.action_lights,
@@ -855,6 +885,7 @@ class DmWindow(QMainWindow):
         # Direkt hinter "Automatische Sicht", nicht am Ende hinter dem Überlauf (N2)
         toolbar.insertWidget(self.action_player_here, self.light_button)
         toolbar.insertWidget(self.action_player_here, self.feet_button)
+        toolbar.insertWidget(self.action_vision, self.light_area_button)  # Stufe am Werkzeug
         self._install_shortcuts()
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
@@ -925,6 +956,7 @@ class DmWindow(QMainWindow):
             "walls_draw": press(self.action_walls_draw),
             "walls_select": press(self.action_walls_select),
             "doors": press(self.action_doors),
+            "light_areas": press(self.action_light_areas),
             "vision_preview": press(self.action_vision),
             "auto_vision": press(self.action_auto_vision),
             "reveal_all": press(self.action_reveal),
@@ -1016,6 +1048,9 @@ class DmWindow(QMainWindow):
         self.action_walls_draw.setEnabled(has_grid)  # Wände nur mit Grid (E-063)
         self.action_walls_select.setEnabled(has_grid)
         self.action_doors.setEnabled(has_grid)
+        self.action_light_areas.setEnabled(has_grid)
+        if isinstance(self.view.tool, LightAreaTool):
+            self.view.tool.check_stale()  # Wände oder Bereiche geändert (M5)
         self._update_wall_hint()
         self._update_vision_hint()
         # Knopf zeigt den Zustand der aktuellen Szene, auch nach Laden (N2 zu 25a)
@@ -1059,8 +1094,10 @@ class DmWindow(QMainWindow):
         unlimited = model.figures_unlimited_in(level)
         if not unlimited:
             return False
+        # Mit Lichtbereichen gilt die Grundhelligkeit nur außerhalb (M8 zu Plan 36)
+        where = " außerhalb der Lichtbereiche" if model.has_light_areas else " hier"
         hint = (
-            f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
+            f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen{where} unbegrenzt "
             f"(Rechtsklick auf die Figur, Sicht {level})."
         )
         if prefix:
@@ -1358,6 +1395,69 @@ class DmWindow(QMainWindow):
 
     # --- Wand-Editor (W1b, E-068, E-069) ---
 
+    # --- Lichtbereiche (F6, Einheit 36b, E-132 bis E-135) ---
+
+    def _light_area_toggled(self, on: bool) -> None:
+        if on:
+            self.start_light_area_tool()
+        elif isinstance(self.view.tool, LightAreaTool):
+            self.stop_wall_tool()
+
+    def start_light_area_tool(self) -> None:
+        if self.renderer.model.grid is None:
+            self._set_wall_checked()
+            return
+        if self.view.brushing:
+            self.stop_brush()
+        if self.view.picking:
+            self.view.stop_picking()
+            self._corners = []
+        if self.view.tool is not None:
+            self.view.stop_tool()
+            self.renderer.clear_wall_edit()
+            self.renderer.set_open_ends_visible(False)
+        self.renderer.end_motion()  # Moduswechsel beendet Ziehen und Gleiten (E-067)
+        tool = LightAreaTool(
+            self.renderer, self.light_area_level, self.ask_large_area, self._light_area_applied
+        )
+        self.view.start_tool(tool, self.stop_wall_tool)
+        self._set_wall_checked()
+        self.statusBar().showMessage(tool.hint)
+
+    def set_light_area_level(self, level: str | None) -> None:
+        """Stufe des Werkzeugs: hell, dämmrig, dunkel oder None (Grundhelligkeit)."""
+        self.light_area_level = level
+        self._update_light_area_button()
+        tool = self.view.tool
+        if isinstance(tool, LightAreaTool):
+            tool.set_level(level)
+            self.statusBar().showMessage(tool.hint)
+
+    def _update_light_area_button(self) -> None:
+        label = dict(LIGHT_AREA_CHOICES)[self.light_area_level]
+        self.light_area_button.setText(f"Stufe: {label}")
+        for level, action in self.light_area_level_actions.items():
+            action.setChecked(level == self.light_area_level)
+
+    def ask_large_area(self) -> bool:
+        """Füllt die Vorschau fast die ganze Karte, fragt der zweite Klick nach (N8)."""
+        answer = QMessageBox.question(
+            self,
+            "Lichtbereich",
+            "Der Bereich füllt fast die ganze Karte. Vermutlich hat eine Wand eine Lücke. "
+            "Trotzdem übernehmen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _light_area_applied(self, level: str | None) -> None:
+        label = dict(LIGHT_AREA_CHOICES)[level]
+        text = f"Lichtbereich übernommen ({label}). Strg+Z nimmt zurück."
+        if not self.renderer.model.auto_vision:
+            text += " Er wirkt nur bei eingeschalteter automatischer Sicht."
+        self.statusBar().showMessage(text, 8000)
+
     def _wall_toggled(self, mode: str, on: bool) -> None:
         if on:
             self.start_wall_tool(mode)
@@ -1399,7 +1499,7 @@ class DmWindow(QMainWindow):
 
     def _update_wall_hint(self) -> None:
         """Statuszeile im Wand-Werkzeug nachführen, wenn sich die Zahl der Stücke ändert."""
-        if self.view.tool is None:
+        if self.view.tool is None or isinstance(self.view.tool, LightAreaTool):
             return
         count = len(self.renderer.model.walls)
         if count == getattr(self, "_shown_wall_count", None):
@@ -1418,11 +1518,13 @@ class DmWindow(QMainWindow):
             self.statusBar().clearMessage()
 
     def _set_wall_checked(self) -> None:
+        """Knöpfe aller Werkzeuge mit Karte (Wände, Türen, Lichtbereich) folgen dem Modus."""
         mode = self.view.tool.mode if self.view.tool is not None else None
         for action, own in (
             (self.action_walls_draw, WALL_DRAW),
             (self.action_walls_select, WALL_SELECT),
             (self.action_doors, DOOR_PLACE),
+            (self.action_light_areas, LIGHT_AREA),
         ):
             action.blockSignals(True)
             action.setChecked(mode == own)
@@ -1585,7 +1687,15 @@ class DmWindow(QMainWindow):
         self.delete_selected()
 
     def undo_pressed(self) -> None:
-        """Strg+Z: im Wand-Werkzeug Wände, sonst Fog (F7 unverändert, E-064)."""
+        """Strg+Z: im Wand-Werkzeug Wände, im Lichtbereich zuerst die Vorschau, dann die
+        letzte Füllung, nie den Fog (M3, E-134), sonst Fog (F7 unverändert, E-064)."""
+        if self.mode() == LIGHT_AREA:
+            tool = self.view.tool
+            if tool is not None and tool.finish():
+                return
+            if self.renderer.model.undo_light_area():
+                self.statusBar().showMessage("Lichtbereich: Schritt zurückgenommen.", 4000)
+            return
         if self.mode() in WALL_MODES:
             tool = self.view.tool
             if tool is not None:
@@ -1596,6 +1706,8 @@ class DmWindow(QMainWindow):
         self.undo_fog()
 
     def redo_pressed(self) -> None:
+        if self.mode() == LIGHT_AREA:
+            return  # Strg+Y ohne Wirkung im Lichtbereich, nie am Fog (M3, E-134)
         if self.mode() in WALL_MODES:
             if self.renderer.model.redo_walls():
                 self.statusBar().showMessage("Wände: Schritt wiederhergestellt.", 4000)
@@ -1981,7 +2093,7 @@ class DmWindow(QMainWindow):
         geht dabei wieder an (N7 der zweiten Prüfung). Werte und Name aus einer Vorlage."""
         light = self.renderer.model.add_light(kind, x, y, bright, dim, name)
         self.action_lights.setChecked(True)
-        self._light_hint()
+        self._light_hint(light.id)
         return light.id
 
     def carry_light(
@@ -1996,14 +2108,22 @@ class DmWindow(QMainWindow):
         model = self.renderer.model
         if model.carried_light(token_id) is not None and not self.ask_replace_light():
             return
-        model.carry_light(token_id, kind, True, bright, dim, name)
+        light = model.carry_light(token_id, kind, True, bright, dim, name)
         self.action_lights.setChecked(True)
-        self._light_hint()
+        self._light_hint(light.id)
 
-    def _light_hint(self) -> None:
-        """Hinweis, wenn ein Licht gerade nichts bewirkt (N3 der Prüfung zu Plan 33)."""
+    def _light_hint(self, light_id: str | None = None) -> None:
+        """Hinweis, wenn ein Licht gerade nichts bewirkt (N3 der Prüfung zu Plan 33). Mit
+        Lichtbereichen zählt die Helligkeit an der Stelle des Lichts (M8 zu Plan 36)."""
         model = self.renderer.model
-        if model.ambient_light == LIGHT_BRIGHT:
+        level = model.ambient_light
+        light = model.lights.get(light_id) if light_id is not None else None
+        if light is not None:
+            token = model.tokens.get(light.token_id) if light.token_id else None
+            x, y = (token.x, token.y) if token is not None else (light.x, light.y)
+            if x is not None and y is not None:
+                level = model.light_level_at(x, y)
+        if level == LIGHT_BRIGHT:
             self.statusBar().showMessage(
                 "Licht gesetzt. Es wirkt erst bei Licht dämmrig oder dunkel.", 8000
             )

@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Callable
+import zlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,9 @@ if TYPE_CHECKING:  # nur für die Typangabe, library importiert scene (T4)
 Listener = Callable[[], None]
 # Rechenfunktion der Sicht, vom Startpunkt gesetzt (E-075). Rückgabe: Ergebnis von vision
 VisionProvider = Callable[["Scene"], object]
+# Beschriftung der Lichtbereiche (E-135): Wände der Szene → Bereichsnummer je Maskenpunkt.
+# Liegt in ``vision``, die App reicht sie herein (H4 der Prüfung des Plans 36)
+AreaLabeler = Callable[[Iterable["Wall"]], np.ndarray]
 
 # Ereignisse, bei denen Gedächtnis entsteht (E-067): nur diese, nur hier gemeldet
 EVENT_DROP = "ablegen"
@@ -97,6 +101,12 @@ LIGHT_DEFAULTS: dict[str, tuple[int, int]] = {
     "torch": (20, 20),
 }
 LIGHT_NAME_SUBJECT = "Der Lichtname"  # Fehlertext von clean_name (N5 der zweiten Prüfung)
+# Lichtbereiche (F6, E-132 bis E-135): ein Wert je Maskenpunkt. Einzige Umrechnungstabelle
+# (N1 der Prüfung des Plans 36): 0 heißt Grundhelligkeit, sonst die Stufe
+LIGHT_AREA_NONE = 0
+LIGHT_AREA_CODES: dict[str, int] = {LIGHT_BRIGHT: 1, LIGHT_DIM: 2, LIGHT_DARK: 3}
+LIGHT_AREA_LEVELS: dict[int, str] = {code: level for level, code in LIGHT_AREA_CODES.items()}
+LIGHT_AREA_UNDO_STEPS = 20  # wie der Fog, eigener Verlauf (M3 der Prüfung des Plans 36)
 # Status "leuchtet" einer Lichtquelle: hier, damit ui_dm ihn ohne vision kennt (Regel: ui_dm
 # importiert nur core und ui_common). Die Sicht setzt die Status, die Anzeige liest sie
 LIGHT_STATUS_SHINES = "leuchtet"
@@ -420,6 +430,15 @@ class Scene:
         self.lights: dict[str, LightSource] = {}
         self._next_light_number = 1
         self.light_moving: dict[str, tuple[float, float]] | None = None
+        # Lichtbereiche (F6, E-132 bis E-135): Wert je Maskenpunkt (LIGHT_AREA_CODES), DM-Daten,
+        # nie im Snapshot. Die Zählung steht im Licht-Teil des Sichtschlüssels (M1). Eigener
+        # Verlauf als Differenzen (Rechteck, alte Werte komprimiert, N2, M-c). Die
+        # Beschriftung der Bereiche reicht die App herein (H4, wie die Sicht)
+        self._light_areas = np.zeros((self.fog.mask_height, self.fog.mask_width), dtype=np.uint8)
+        self._light_areas.setflags(write=False)
+        self.light_areas_version = 0
+        self._area_undo: list[tuple[int, int, int, int, bytes]] = []
+        self._area_labeler: AreaLabeler | None = None
         # Automatische Sicht (F3, 25a): Standard aus. Gespeichert erst ab 25b (E-076)
         self.auto_vision = False
         # Zwischenspeicher der Spielerstufen (levels), nach Fog-Version und Sicht
@@ -599,6 +618,9 @@ class Scene:
             "cell": self.grid.cell_size if self.grid is not None else None,
             "feet_per_cell": self.feet_per_cell,
             "sources": tuple(self.vision_lights()),
+            # Lichtbereiche (E-132): Maske nur lesbar, im Schlüssel steht nur die Zählung (M1)
+            "areas": self._light_areas,
+            "areas_version": self.light_areas_version,
         }
 
     def vision_lights(self) -> list[dict[str, object]]:
@@ -640,6 +662,7 @@ class Scene:
         if self._vision_provider is None:
             return
         light_values = self.vision_light()
+        light_values.pop("areas")  # die Maske nie vergleichen, die Zählung steht im Schlüssel
         sources = tuple(tuple(source.items()) for source in light_values.pop("sources"))
         light = (tuple(sorted(light_values.items())), sources)
         figures = tuple(tuple(figure.items()) for figure in self.vision_figures())
@@ -859,6 +882,101 @@ class Scene:
         if light.on == on:
             return
         light.on = on
+        self._changed()
+
+    # --- Lichtbereiche (F6, E-132 bis E-135) ---
+    # Kein Ereignis: Bereiche ändern nur die aktuelle Sicht, das Gedächtnis entsteht bei den
+    # bisherigen Ereignissen (E-122). Jede Zelle gehört zur Seite ihrer Mitte (E-135)
+
+    @property
+    def light_areas(self) -> np.ndarray:
+        """Bereichsmaske (nur lesbar), Werte aus LIGHT_AREA_CODES, 0 Grundhelligkeit."""
+        return self._light_areas
+
+    @property
+    def has_light_areas(self) -> bool:
+        return bool(self._light_areas.any())
+
+    def set_area_labeler(self, labeler: AreaLabeler | None) -> None:
+        """Beschriftung der Bereiche aus ``vision``, von der App hereingereicht (H4)."""
+        self._area_labeler = labeler
+
+    def area_region(self, x: float, y: float) -> np.ndarray | None:
+        """Maske des Bereichs um den Punkt (x, y): alle Zellen, die ohne Wand oder Tür (auch
+        offen) mit der Zelle des Punkts verbunden sind. None ohne Beschriftung oder außerhalb
+        der Karte."""
+        if self._area_labeler is None:
+            return None
+        if not (0 <= x < self.map_width and 0 <= y < self.map_height):
+            return None
+        labels = self._area_labeler(self.walls.values())
+        row = min(int(y // MASK_SCALE), labels.shape[0] - 1)
+        col = min(int(x // MASK_SCALE), labels.shape[1] - 1)
+        return labels == labels[row, col]
+
+    def apply_light_area(self, region: np.ndarray, level: str | None) -> bool:
+        """Stufe im Bereich setzen (hell, dämmrig, dunkel), None entfernt ihn (zurück auf
+        Grundhelligkeit). Legt einen Schritt in den eigenen Verlauf. False, wenn sich nichts
+        ändert."""
+        if region.shape != self._light_areas.shape or region.dtype != bool:
+            raise ValueError("Bereich passt nicht zur Maske.")
+        if level is not None and level not in LIGHT_AREA_CODES:
+            raise ValueError(f"Unbekannte Lichtstufe: {level!r}")
+        code = LIGHT_AREA_NONE if level is None else LIGHT_AREA_CODES[level]
+        changed = region & (self._light_areas != code)
+        if not changed.any():
+            return False
+        rows = np.flatnonzero(changed.any(axis=1))
+        cols = np.flatnonzero(changed.any(axis=0))
+        r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+        old = self._light_areas[r0:r1, c0:c1]
+        self._area_undo.append((r0, r1, c0, c1, zlib.compress(old.tobytes(), 6)))
+        del self._area_undo[:-LIGHT_AREA_UNDO_STEPS]
+        areas = self._light_areas.copy()
+        areas[changed] = code
+        self._set_areas(areas)
+        return True
+
+    def undo_light_area(self) -> bool:
+        """Letzte Füllung zurück, nie der Fog (M3). False ohne Schritt."""
+        if not self._area_undo:
+            return False
+        r0, r1, c0, c1, packed = self._area_undo.pop()
+        old = np.frombuffer(zlib.decompress(packed), dtype=np.uint8).reshape(r1 - r0, c1 - c0)
+        areas = self._light_areas.copy()
+        areas[r0:r1, c0:c1] = old
+        self._set_areas(areas)
+        return True
+
+    @property
+    def can_undo_light_area(self) -> bool:
+        return bool(self._area_undo)
+
+    def light_level_at(self, x: float, y: float) -> str:
+        """Helligkeit ohne Lichtquellen an der Stelle: Stufe des Bereichs, sonst die
+        Grundhelligkeit (für Hinweise im DM-Fenster, M8 der Prüfung des Plans 36)."""
+        rows, cols = self._light_areas.shape
+        row = min(max(int(y // MASK_SCALE), 0), rows - 1)
+        col = min(max(int(x // MASK_SCALE), 0), cols - 1)
+        code = int(self._light_areas[row, col])
+        return LIGHT_AREA_LEVELS.get(code, self.ambient_light)
+
+    def set_light_areas_loaded(self, areas: np.ndarray) -> None:
+        """Für das Laden: Maske setzen ohne Verlaufseintrag (M4) und ohne Speicherstand."""
+        if areas.shape != self._light_areas.shape or areas.dtype != np.uint8:
+            raise ValueError("Bereichsmaske passt nicht zur Karte.")
+        if int(areas.max(initial=0)) > max(LIGHT_AREA_LEVELS):
+            raise ValueError("Unbekannter Wert in der Bereichsmaske.")
+        self._area_undo.clear()
+        areas = areas.copy()
+        areas.setflags(write=False)
+        self._light_areas = areas
+        self.light_areas_version += 1
+
+    def _set_areas(self, areas: np.ndarray) -> None:
+        areas.setflags(write=False)
+        self._light_areas = areas
+        self.light_areas_version += 1
         self._changed()
 
     def begin_light_move(self, light_ids: list[str]) -> None:

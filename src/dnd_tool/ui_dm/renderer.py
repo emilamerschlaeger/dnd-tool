@@ -66,6 +66,13 @@ OPEN_END_STUB = 1e-3  # Kartenpixel, unsichtbar kurz, aber nicht null
 # (das Token hat beim Klicken Vorrang, E-118), Reichweiten darunter und ohne Maus
 Z_LIGHT_RANGES = 8
 Z_LIGHT_SYMBOLS = 9
+# Lichtbereiche (F6, E-132 bis E-135): Tönung unter den Tokens, Vorschau über dem DM-Fog wie
+# die Pinsel-Vorschau (M-g, N9 der Prüfungen des Plans 36). Nur im DM-Fenster
+Z_LIGHT_AREAS = 7
+Z_AREA_PREVIEW = 190
+# Tönung je Wert der Bereichsmaske (0 keine, 1 hell, 2 dämmrig, 3 dunkel), ARGB
+LIGHT_AREA_TINTS = (0x00000000, 0x50FFE066, 0x5A4F7FD9, 0x70301040)
+AREA_PREVIEW_ARGB = 0x7000C8C8
 LIGHT_SYMBOL_CELLS = 0.25  # Durchmesser des Symbols in Feldern
 LIGHT_COLORS = {
     "candle": "#fff2a0",
@@ -321,6 +328,11 @@ class DmRenderer:
         self.scene.addItem(self._vision_item)
         self._drawn_vision: object | None = None
         self.vision_preview = True
+        # Lichtbereiche: Tönung (mit "Lichter zeigen" ausblendbar) und Vorschau der Füllung
+        self._areas_item = self._mask_item(Z_LIGHT_AREAS, model.fog.scale)
+        self._areas_version: int | None = None
+        self._area_preview = self._mask_item(Z_AREA_PREVIEW, model.fog.scale)
+        self._area_preview.setVisible(False)
         # Bewegung des DM: Sicherheitsprüfung, falls ein Ende nicht ankommt
         self._motion_timer = QTimer()
         self._motion_timer.setInterval(MOTION_CHECK_MS)
@@ -449,6 +461,8 @@ class DmRenderer:
             self._draw_open_ends()
         if self.model.vision is not self._drawn_vision:
             self._draw_vision()
+        if self.model.light_areas_version != self._areas_version:
+            self._draw_light_areas()
         self._sync_lights()
 
     # --- Lichtquellen (F6, E-116 bis E-119) ---
@@ -509,9 +523,51 @@ class DmRenderer:
             self.light_ranges[name].setVisible(self.lights_visible)
 
     def set_lights_visible(self, visible: bool) -> None:
-        """Knopf "Lichter zeigen" (E-116): aus heißt unsichtbar und nicht klickbar."""
+        """Knopf "Lichter zeigen" (E-116): aus heißt unsichtbar und nicht klickbar. Blendet
+        auch die Tönung der Lichtbereiche aus, die Vorschau bleibt sichtbar (N9)."""
         self.lights_visible = visible
+        self._areas_item.setVisible(visible)
         self._sync_lights()
+
+    # --- Lichtbereiche (F6, E-132 bis E-135) ---
+
+    def _mask_item(self, z: float, scale: int) -> QGraphicsPixmapItem:
+        item = QGraphicsPixmapItem()
+        item.setZValue(z)
+        item.setScale(scale)
+        item.setTransformationMode(Qt.TransformationMode.FastTransformation)
+        item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.scene.addItem(item)
+        return item
+
+    @staticmethod
+    def _mask_pixmap(argb: np.ndarray) -> QPixmap:
+        h, w = argb.shape
+        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
+        return QPixmap.fromImage(image)
+
+    def _draw_light_areas(self) -> None:
+        areas = self.model.light_areas
+        self._areas_version = self.model.light_areas_version
+        if not areas.any():
+            self._areas_item.setPixmap(QPixmap())
+            return
+        tints = np.array(LIGHT_AREA_TINTS, dtype=np.uint32)
+        self._areas_item.setPixmap(self._mask_pixmap(tints[areas]))
+
+    def show_area_preview(self, region: np.ndarray) -> None:
+        """Vorschau der Füllung über dem DM-Fog (M-g)."""
+        argb = np.where(region, np.uint32(AREA_PREVIEW_ARGB), np.uint32(0)).astype(np.uint32)
+        self._area_preview.setPixmap(self._mask_pixmap(argb))
+        self._area_preview.setVisible(True)
+
+    def hide_area_preview(self) -> None:
+        self._area_preview.setVisible(False)
+        self._area_preview.setPixmap(QPixmap())
+
+    @property
+    def area_preview_visible(self) -> bool:
+        return self._area_preview.isVisible()
 
     def light_at(self, x: float, y: float) -> str | None:
         """Oberstes sichtbares Lichtsymbol an der Kartenstelle."""

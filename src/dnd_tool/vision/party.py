@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
+    LIGHT_AREA_LEVELS,
+    LIGHT_AREA_NONE,
     LIGHT_BRIGHT,
     LIGHT_DIM,
     LIGHT_LEVELS,
@@ -27,6 +29,7 @@ from dnd_tool.core.scene import (
     valid_feet_per_cell,
 )
 from dnd_tool.core.walls import Wall
+from dnd_tool.vision.areas import label_regions
 from dnd_tool.vision.footprint import (
     ORIGIN_CLEARANCE,
     SEES,
@@ -112,8 +115,20 @@ class Light:
     # Lichtquellen (F6, E-116 bis E-118), ohne Standardwert wie M4: Wer sie nicht
     # durchreicht, bekommt einen Fehler statt still einer Szene ohne Licht
     sources: tuple[LightInput, ...]
+    # Lichtbereiche (F6, E-132 bis E-135), ohne Standardwert wie die Quellen: Maske je
+    # Maskenpunkt (None: keine) nur lesbar und nie verglichen, die Zählung schlüsselt den
+    # Zwischenspeicher der Grundkarte (M1, M-e der Prüfungen des Plans 36)
+    areas: np.ndarray | None = field(compare=False)
+    areas_version: int
 
     def __post_init__(self) -> None:
+        areas = self.areas
+        if areas is not None and (
+            not isinstance(areas, np.ndarray) or areas.dtype != np.uint8 or areas.ndim != 2
+        ):
+            raise ValueError("Lichtbereiche als Maske (uint8, zweidimensional)")
+        if isinstance(self.areas_version, bool) or not isinstance(self.areas_version, int):
+            raise ValueError(f"Unbekannte Zählung der Lichtbereiche: {self.areas_version!r}")
         if self.ambient not in LIGHT_LEVELS:
             raise ValueError(f"Unbekannte Lichtstufe: {self.ambient!r}")
         if not valid_feet_per_cell(self.feet_per_cell):
@@ -153,8 +168,23 @@ class Light:
 
 # Für Tests ohne Licht
 BRIGHT_NO_GRID = Light(
-    ambient=LIGHT_BRIGHT, cell=None, feet_per_cell=DEFAULT_FEET_PER_CELL, sources=()
+    ambient=LIGHT_BRIGHT,
+    cell=None,
+    feet_per_cell=DEFAULT_FEET_PER_CELL,
+    sources=(),
+    areas=None,
+    areas_version=0,
 )
+
+
+def area_stage_table(ambient: str) -> np.ndarray:
+    """Stufe der Lichtkarte je Wert der Bereichsmaske: 0 Grundhelligkeit, sonst die Stufe
+    des Bereichs. Einzige Umrechnung (N1 der Prüfung des Plans 36)."""
+    table = np.full(max(LIGHT_AREA_LEVELS) + 1, AMBIENT_LEVEL[ambient], dtype=np.uint8)
+    for code, level in LIGHT_AREA_LEVELS.items():
+        table[code] = AMBIENT_LEVEL[level]
+    table[LIGHT_AREA_NONE] = AMBIENT_LEVEL[ambient]
+    return table
 
 
 @dataclass(frozen=True)
@@ -199,6 +229,41 @@ class VisionCache:
         self._light_values: dict[tuple, tuple[tuple[int, int, int, int], np.ndarray]] = {}
         self.light_polygons_computed = 0  # für Tests
         self.light_values_computed = 0
+        # Lichtbereiche (E-132 bis E-135): Grundkarte aus Grundhelligkeit und Bereichen je
+        # (Grundhelligkeit, Zählung, Form), unabhängig vom Türzustand (M-e). Beschriftung der
+        # Bereiche je Wandform (M-a)
+        self._base_key: tuple | None = None
+        self._base: np.ndarray | None = None
+        self._labels_shape: tuple | None = None
+        self._labels: np.ndarray | None = None
+        self.labels_computed = 0  # für Tests
+
+    def area_labels(self, walls: Iterable[Wall]) -> np.ndarray:
+        """Bereichsnummer je Maskenpunkt für die Füllung (E-135), einmal je Wandform."""
+        self._update_walls(list(walls))
+        if self._labels is None or self._labels_shape != self._shape:
+            labels = label_regions(self._prepared)
+            labels.setflags(write=False)
+            self._labels = labels
+            self._labels_shape = self._shape
+            self.labels_computed += 1
+        return self._labels
+
+    def _base_level(self, light: Light, shape) -> np.ndarray | None:
+        """Grundkarte: Grundhelligkeit außerhalb, Stufe des Bereichs innerhalb. None ohne
+        Bereiche (dann gilt die Grundhelligkeit überall, Weg wie vor F6-Bereichen)."""
+        areas = light.areas
+        if areas is None or not areas.any():
+            self._base_key, self._base = None, None
+            return None
+        if areas.shape != shape:
+            raise ValueError("Lichtbereiche passen nicht zur Karte.")
+        key = (light.ambient, light.areas_version, shape)
+        if key != self._base_key or self._base is None:
+            base = area_stage_table(light.ambient)[areas]
+            base.setflags(write=False)
+            self._base_key, self._base = key, base
+        return self._base
 
     def _update_walls(self, walls: list[Wall]) -> None:
         shape = shape_key(walls, self.width, self.height)
@@ -254,13 +319,20 @@ class VisionCache:
         # nicht bei hell und nicht ohne Spielerfiguren (M5, N8)
         statuses = self._light_statuses(light.sources)
         level = None
-        if light.ambient != LIGHT_BRIGHT and figures:
+        # Mit Lichtbereichen beginnt die Lichtkarte bei der Grundkarte und ist auch ohne
+        # Quellen nötig, auch bei heller Grundhelligkeit (M2 der Prüfung des Plans 36)
+        base = self._base_level(light, union.shape)
+        if base is not None and figures:
+            level = self._light_level(light, statuses, union.shape, base)
+        elif base is None and light.ambient != LIGHT_BRIGHT and figures:
             if any(s.status == LIGHT_SHINES for s in statuses.values()):
-                level = self._light_level(light, statuses, union.shape)
+                level = self._light_level(light, statuses, union.shape, None)
         else:
             # Keine Lichtkarte: auch keine alten Polygone und Beiträge halten (N7)
             self._light_values = {}
             self._light_polygons = {}
+        # Vergleiche der Stufen einmal je Rechnung, nicht je Figur (M2)
+        stages = None if level is None else (level == BRIGHT, level == DIM, level == DARK)
         for figure in figures:
             key = (figure.x, figure.y, figure.diameter, figure.visible)
             cached = self._figures.get(key)
@@ -270,8 +342,8 @@ class VisionCache:
             keep[key] = cached
             vision, mask, _ = cached
             result[figure.id] = vision
-            if level is not None:
-                union |= mask & self._allowed(figure, light, level, keep_areas)
+            if stages is not None:
+                union |= mask & self._allowed(figure, light, stages, keep_areas)
                 continue
             reach = light.reach_px(figure)
             if reach is None:
@@ -293,19 +365,20 @@ class VisionCache:
         keep_areas[area_key] = area
         return area
 
-    def _allowed(self, figure: Figure, light: Light, level: np.ndarray, keep_areas) -> np.ndarray:
+    def _allowed(self, figure: Figure, light: Light, stages, keep_areas) -> np.ndarray:
         """Wo die Figur nach Licht sehen darf (Formel aus 31b, E-109): hell überall,
         dämmrig im Bereich ihrer Sichtweite dämmrig, dunkel im Bereich ihrer Sichtweite
-        dunkel (None: unbegrenzt)."""
-        allowed = level == BRIGHT
-        field = light.cell if light.cell is not None else figure.diameter
-        for stage, feet in ((DIM, figure.sight_dim), (DARK, figure.sight_dark)):
-            selected = level == stage
+        dunkel (None: unbegrenzt). ``stages``: Masken hell, dämmrig, dunkel (einmal je
+        Rechnung gebildet, M2 der Prüfung des Plans 36)."""
+        bright, dim, dark = stages
+        allowed = bright.copy()
+        field_px = light.cell if light.cell is not None else figure.diameter
+        for selected, feet in ((dim, figure.sight_dim), (dark, figure.sight_dark)):
             if feet is None:
                 allowed |= selected
                 continue
-            reach = feet / light.feet_per_cell * field
-            r0, r1, c0, c1, inside = self._area(figure, reach, level.shape, keep_areas)
+            reach = feet / light.feet_per_cell * field_px
+            r0, r1, c0, c1, inside = self._area(figure, reach, bright.shape, keep_areas)
             allowed[r0:r1, c0:c1] |= selected[r0:r1, c0:c1] & inside
         return allowed
 
@@ -352,11 +425,17 @@ class VisionCache:
         self._light_places = keep_places
         return statuses
 
-    def _light_level(self, light: Light, statuses: dict[str, LightStatus], shape) -> np.ndarray:
-        """Lichtkarte je Maskenpunkt: Grundhelligkeit als Untergrenze, je leuchtende Quelle
-        hell bis R_hell und dämmrig bis R_hell + R_dämmrig im Lichtpolygon, an jeder Stelle
-        das hellste Licht (E-116, E-117)."""
-        level = np.full(shape, AMBIENT_LEVEL[light.ambient], dtype=np.uint8)
+    def _light_level(
+        self, light: Light, statuses: dict[str, LightStatus], shape, base: np.ndarray | None
+    ) -> np.ndarray:
+        """Lichtkarte je Maskenpunkt: Grundkarte als Untergrenze (Grundhelligkeit, mit
+        Lichtbereichen deren Stufe, E-132), je leuchtende Quelle hell bis R_hell und dämmrig
+        bis R_hell + R_dämmrig im Lichtpolygon, an jeder Stelle das hellste Licht (E-116,
+        E-117)."""
+        if base is None:
+            level = np.full(shape, AMBIENT_LEVEL[light.ambient], dtype=np.uint8)
+        else:
+            level = base.copy()
         keep_polygons: dict[tuple[float, float], np.ndarray] = {}
         keep_values: dict[tuple, tuple[tuple[int, int, int, int], np.ndarray]] = {}
         for source in light.sources:
