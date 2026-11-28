@@ -1,4 +1,5 @@
-"""Sicherung des Projektordners (S1, E-060, Q-16). Ohne Qt, nur Standardbibliothek.
+"""Sicherung des Projektordners (S1, E-060, Q-16). Ohne Qt. Die Prüfung nutzt die Loader der
+Bibliotheken und die Namen der Autosave-Dateien aus ``storage`` (Einheit 35).
 
 Eine Sicherung ist eine datierte ZIP-Datei des ganzen Projektordners mit Git-Historie,
 Karten, Token-Bildern, Szenen und Anzeige-Profilen, abgelegt in
@@ -18,9 +19,13 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
+
+from dnd_tool.storage.library import library_file, load_library_file
+from dnd_tool.storage.light_library import light_library_path, load_light_library_file
+from dnd_tool.storage.scene_file import AUTOSAVE_FILE_NAME, UNSAVED_SCENE_DIR
 
 TARGET_NAME = "dnd-tool-backup"
 PREFIX = "dnd-tool_"
@@ -153,6 +158,10 @@ def verify_backup(zip_path: Path, base_dir: Path | None = None) -> list[str]:
             with tempfile.TemporaryDirectory(prefix="dnd-tool-pruefen_") as tmp:
                 zf.extractall(tmp)
                 restored = Path(tmp)
+                if base_dir is not None:
+                    problems.extend(
+                        _library_problems(base_dir, restored, set(names), _made(zip_path))
+                    )
                 if not (restored / ".git" / "HEAD").is_file():
                     problems.append("Git-Historie fehlt (.git/HEAD)")
                 elif shutil.which("git"):
@@ -170,7 +179,71 @@ def verify_backup(zip_path: Path, base_dir: Path | None = None) -> list[str]:
         stored = sum(1 for n in names if n.startswith("assets/"))
         if stored != expected:
             problems.append(f"Karten und Bilder: {stored} gesichert, {expected} im Projekt")
+        problems.extend(_missing_user_files(base_dir, set(names), zip_path))
     return problems
+
+
+def _newer_than(path: Path, made: float | None) -> bool:
+    """Datei nach der Sicherung entstanden oder geändert (dann gehört sie nicht hinein)."""
+    if made is None:
+        return False
+    try:
+        return path.stat().st_mtime > made
+    except OSError:
+        return False
+
+
+def _made(zip_path: Path) -> float | None:
+    try:
+        return zip_path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _library_problems(
+    base_dir: Path, restored: Path, names: set[str], made: float | None
+) -> list[str]:
+    """Bibliotheken (T4, F6, Einheit 35): Jede, die im Projekt liegt, muss in der Sicherung
+    stecken und sich dort mit dem strengen Loader laden lassen. Kein Vergleich der Bytes:
+    Bei offenem Tool darf sie sich nach dem Sichern geändert haben (kein Fehlalarm)."""
+    loaders: list[tuple[Path, Callable[[Path], object]]] = [
+        (library_file(Path()), lambda f: load_library_file(f, restored)),
+        (light_library_path(Path()), load_light_library_file),
+    ]
+    problems = []
+    for relative, load in loaders:
+        if not (base_dir / relative).is_file():
+            continue
+        if relative.as_posix() not in names:
+            if not _newer_than(base_dir / relative, made):  # erst danach entstanden: kein Fehler
+                problems.append(f"Bibliothek fehlt in der Sicherung: {relative.as_posix()}")
+            continue
+        try:
+            load(restored / relative)
+        except ValueError as error:
+            problems.append(
+                f"Bibliothek in der Sicherung nicht ladbar: {relative.as_posix()} ({error})"
+            )
+    return problems
+
+
+def _missing_user_files(base_dir: Path, names: set[str], zip_path: Path) -> list[str]:
+    """Szenen und Anzeige-Profile (Einheit 35): Jede Datei, die im Projekt liegt, steckt in
+    der Sicherung. Ausgenommen Autosave (das offene Tool schreibt es alle 30 Sekunden neu)
+    und Dateien, die nach der Sicherung entstanden oder geändert worden sind."""
+    made = _made(zip_path)
+    missing = []
+    for relative in project_files(base_dir):
+        parts = relative.parts
+        if parts[:1] not in (("szenen",), ("einstellungen",)):
+            continue
+        if relative.name == AUTOSAVE_FILE_NAME or parts[:2] == ("szenen", UNSAVED_SCENE_DIR):
+            continue
+        if _newer_than(base_dir / relative, made):
+            continue  # neuer als die Sicherung
+        if relative.as_posix() not in names:
+            missing.append(f"Fehlt in der Sicherung: {relative.as_posix()}")
+    return missing
 
 
 def project_dir() -> Path:

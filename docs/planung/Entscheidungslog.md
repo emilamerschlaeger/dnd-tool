@@ -139,6 +139,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-128 | 2026-11-28 | F6 am Laptop abgenommen: Checkliste A bis H bestanden (Lichtquellen, Sicht, Zusammenspiel mit F5, Gedächtnis, Bibliothek, Speichern, Informationsschutz, Tempo). Vorarbeit: Langfassungen grün (Speicher +23 MB und -8 MB), Abnahmemessung mit 10 Lichtern 94 ms und Türklick 145 ms. Beamer-Teil in M2 offen (E-127) | Abnahme F6, Ergebnis Emil im Chat | gültig |
 | E-129 | 2026-11-28 | Reichweitenkreise aller wirksamen Lichter im DM-Fenster in #A927F5, frei und getragen. Unwirksame grau. Symbole freier Lichter behalten die Farbe der Art. Kein Knopf "Auf Karte setzen" im Verwalten-Dialog, stattdessen einheitliche Struktur im Rechtsklick-Menü der Karte (Einheit 34c, Auslegung von Emil zu bestätigen) | Plan 34c, Wunsch Emil, Entscheidung Emil im Chat | gültig, ändert E-126 (Farbe nur für getragene), Struktur bestätigt durch E-130 |
 | E-130 | 2026-11-28 | Rechtsklick-Menü der Karte einheitlich: "Token hier anlegen" (Farben, Trennstrich, "Token-Bibliothek verwalten …"), "Aus Token-Bibliothek", "Licht hier anlegen" ("Neues Licht …" mit Dialog Name, Art, hell, dämmrig, Name optional, Licht an der Klickstelle; Trennstrich, "Lichtbibliothek verwalten …"), "Aus Lichtbibliothek" (Vorlagen, Rückfall und Sperre nach E-125). "Licht tragen" im Token-Menü bleibt unverändert. Farbe und Menüstruktur in einem Commit | Rückfrage zu 34c mit Skizze, Entscheidung Emil im Chat (Umbenennung "Licht hier setzen" in "Licht hier anlegen") | gültig, präzisiert E-129 |
+| E-131 | 2026-11-28 | S1 (Einheit 35): Die Sicherungsprüfung (`--pruefen`) prüft zusätzlich beide Bibliotheken (vorhanden und ladbar, kein Vergleich der Bytes) sowie Szenen und Anzeige-Profile (vorhanden). Ausgenommen Autosave, `szenen/_ungespeichert/` und Dateien, die nach der Sicherung entstanden oder geändert worden sind | Merkposten N7 der Prüfung des Plans 34, Plan 35, Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -348,3 +349,5 @@ Umgesetzt (Claude, 2026-11-28): E-128 (F6 am Laptop abgenommen) neu.
 Umgesetzt (Claude, 2026-11-28): E-129 (Lila für alle wirksamen Kreise, Menüstruktur statt Knopf) neu, Status von E-126 ergänzt.
 
 Umgesetzt (Claude, 2026-11-28): E-130 (einheitliches Kartenmenü, Neues Licht) neu, Status von E-129 ergänzt.
+
+Umgesetzt (Claude, 2026-11-28): E-131 (Sicherungsprüfung mit Bibliotheken, Szenen und Profilen) neu.

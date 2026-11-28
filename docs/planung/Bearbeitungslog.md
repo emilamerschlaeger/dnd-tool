@@ -3354,3 +3354,34 @@ Alternative: F6 nicht einzeln abnehmen, sondern mit Phase 3 nach Session 1. Weni
 - Praxischeck im Fenstermodus (Emil im Chat, 2026-11-28): Kartenmenü und Untermenüs, Neues Licht an der Klickstelle, Farben, Spielerfenster ohne Licht-Daten, alle ja
 - Haken am Nachtrag "F6 und T4 Bedienung nach Einheit 34c" (Emil im Chat, 2026-11-28). Commit 34c freigegeben
 - Offen: E-121 (wann Lichtsymbole im DM-Fenster ausgeblendet werden, Farben hell und dämmrig teilweise erledigt durch E-129), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild am Beamer, E1), E-115 (Ausreißer am Beamer), S1 (`verify_backup` prüft keine Bibliothek), Phase 3 (T4 in Session, W4), E-094 Vorschlag. Prüfung nach dem Bau 34c in frischer Sitzung nach Wunsch
+
+
+## Aktueller Stand (2026-11-28, Plan Einheit 35 S1: Bibliotheken in der Sicherungsprüfung, Vorschlag)
+- Entscheidung Emil im Chat (2026-11-28): keine Prüfung nach dem Bau für 34c (begrenzt auf DM-Fenster, Gegenproben und Praxischeck bestanden). Nächster Schritt Plan S1
+- Lage [Sicher]: `verify_backup` prüft Git-Historie und die Anzahl der Dateien unter `assets/`. Die Bibliotheken (`bibliothek/vorlagen.json`, `bibliothek/licht.json`) werden gesichert (ganzer Projektordner), aber nicht geprüft. Fehlen sie in einer Sicherung oder sind sie dort beschädigt, meldet `--pruefen` trotzdem "bestanden"
+
+### Plan Einheit 35 (S1)
+- Ziel: Die Prüfung meldet eine Bibliothek, die im Projekt liegt, aber in der Sicherung fehlt oder sich dort nicht laden lässt
+- `storage/backup.py`: in `verify_backup` mit `base_dir` je Bibliotheksdatei, die im Projekt liegt: in der Sicherung vorhanden und mit dem strengen Loader aus der wiederhergestellten Kopie ladbar (`load_library_file`, `load_light_library_file`). Kein Vergleich der Bytes: Die Bibliothek darf sich zwischen Sichern und Prüfen ändern (Tool offen), das wäre ein Fehlalarm. Meldung nennt die Datei. Docstring: Das Modul nutzt jetzt die Loader aus `storage`
+- Feature-Datei: Nachtrag zur Akzeptanz von S1 ("Bibliotheken vorhanden und ladbar"), eigener Haken
+- Tests: Bibliothek fehlt in der Sicherung (je Datei), beschädigt in der Sicherung, Projekt ohne Bibliotheken ohne Meldung, beide vorhanden und gültig ohne Meldung, nach dem Sichern geänderte Bibliothek ohne Meldung. Gegenproben: Prüfung entfernt, nur eine Datei geprüft, Bytes verglichen (Fehlalarm)
+- Langfassung nicht nötig (E-120). Praxischeck: `--pruefen` auf der echten Sicherung
+- Größtes Risiko: gering, der Prüfbefehl wird strenger und meldet bei einer schon beschädigten echten Sicherung erstmals ein Problem (gewollt). Alternative: Vergleich der Bytes (strenger, aber Fehlalarm bei offenem Tool)
+- Offen als Frage an Emil: Szenen und Anzeige-Profile (`szenen/`, `einstellungen/`) ebenfalls prüfen (Anzahl wie bei `assets/`)
+- Entscheidungen Emil im Chat (2026-11-28, E-131): Plan 35 freigegeben, Szenen und Anzeige-Profile werden ebenfalls geprüft (Autosave-Dateien ausgenommen)
+
+
+## Aktueller Stand (2026-11-28, Einheit 35 gebaut: Sicherungsprüfung vollständig)
+- `storage/backup.py`: `verify_backup` mit `base_dir` prüft zusätzlich beide Bibliotheken (vorhanden und mit dem strengen Loader aus der wiederhergestellten Kopie ladbar, kein Vergleich der Bytes) und jede Datei unter `szenen/` und `einstellungen/` (vorhanden). Ausgenommen: `autosave.json`, `szenen/_ungespeichert/` und Dateien, die nach der Sicherung entstanden oder geändert worden sind (Änderungszeit jünger als die ZIP-Datei), das gilt auch für Bibliotheken. Meldungen je Datei in einer Zeile
+- Einzelheit (selbst entschieden): Ausnahme "neuer als die Sicherung" auch für fehlende Bibliotheken, sonst Fehlalarm, wenn `licht.json` erst nach der letzten Sicherung entstanden ist (beim Praxischeck bemerkt, vor dem Bau des Tests)
+- Tests: neu `tests/test_unit35.py` (13): vollständig ohne Meldung, je Bibliothek fehlt, je Bibliothek beschädigt, Projekt ohne Bibliotheken, nach dem Sichern geändert ohne Alarm, Szene und Profil fehlen, Autosave und `_ungespeichert` nicht verlangt, nach der Sicherung entstandene Bibliothek und Szene nicht verlangt. `test_backup.py` unverändert grün
+- Testliste des Plans: alle umgesetzt, dazu der Test zur nach der Sicherung entstandenen Bibliothek
+- Gegenproben (7, alle erkannt): Bibliotheken nicht geprüft, nur Token-Bibliothek, Bytes verglichen (Fehlalarm), Autosave nicht ausgenommen, neuere Dateien nicht ausgenommen, neuere Bibliothek nicht ausgenommen, Szenen und Profile nicht geprüft. Caches gelöscht
+- Ganze Suite: 2012 grün, 2 übersprungen. `--pruefen` auf der echten Sicherung: bestanden, aber die neueste Sicherung ist vom 2026-11-18 (älter als die Bibliotheken), erst eine frische Sicherung prüft sie wirklich
+- Nachtrag S1 in der Feature-Datei, Haken offen. Wartet auf Praxischeck (frische Sicherung, dann `--pruefen`)
+
+
+## Aktueller Stand (2026-11-28, Einheit 35: Praxischeck, Freigabe und Commit)
+- Praxischeck: Emil hat eine frische Sicherung angelegt, `--pruefen` (von Claude auf Wunsch Emil ausgeführt): `dnd-tool_2026-11-28_142956.zip` bestanden. Darin `bibliothek/vorlagen.json`, `bibliothek/licht.json`, `einstellungen/anzeige.json` und 6 Szenen, die neuen Prüfungen haben also gegriffen
+- Haken am Nachtrag S1 und Commit freigegeben (Emil im Chat, 2026-11-28)
+- Offen: E-121 (wann Lichtsymbole im DM-Fenster ausgeblendet werden), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild am Beamer, E1), E-115 (Ausreißer am Beamer), Phase 3 (T4 in Session, W4), E-094 Vorschlag

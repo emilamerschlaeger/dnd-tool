@@ -533,3 +533,9 @@ Anlass: Wünsche nach der Abnahme F6, Entscheidungen Emil im Chat (E-129, E-130)
 - Akzeptanz: Ein neues Licht entsteht genau an der Klickstelle mit den Werten aus dem Dialog. Verwalten beider Bibliotheken ist ganz unten im jeweiligen Anlegen-Menü erreichbar. Spieler sehen weiter keine Symbole, Kreise, Namen oder Werte.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)
+
+## Nachtrag (Claude, 2026-11-28): S1 Prüfung der Bibliotheken, Szenen und Anzeige-Profile (Einheit 35)
+Anlass: Merkposten N7 der Prüfung des Plans 34, Entscheidung Emil im Chat (E-131). Ergänzt die Akzeptanz von S1 aus dem Nachtrag vom 2026-11-17, der freigegebene Text bleibt stehen.
+- Akzeptanz (Ergänzung): Der Prüfbefehl meldet jede Bibliothek (`bibliothek/vorlagen.json`, `bibliothek/licht.json`), die im Projekt liegt, aber in der Sicherung fehlt oder sich dort nicht laden lässt, und jede Szene oder jedes Anzeige-Profil, das im Projekt liegt, aber in der Sicherung fehlt. Autosave-Dateien und Dateien, die nach der Sicherung entstanden oder geändert worden sind, zählen nicht. Eine Bibliothek, die sich nach dem Sichern geändert hat, ist kein Fehler.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)
