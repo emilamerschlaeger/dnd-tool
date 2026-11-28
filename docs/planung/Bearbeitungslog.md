@@ -3231,3 +3231,34 @@ Feature-Nachtrag "F6 Lichtbibliothek" ergänzt, noch nicht freigegeben (M3): Umb
 - Umgesetzt in `ui_dm/renderer.py`: `LIGHT_CARRIED_COLOR`, zwei weitere Pfade `bright_carried` und `dim_carried`. Test `test_carried_light_has_no_symbol_but_ranges` (33b) bewusst geändert: getragen im eigenen Pfad, Farbe, aus wieder grau. Gegenproben (Pfad der freien Quellen, falsche Farbe) erkannt
 - Eigener Commit nach dem Commit 34b (eine Änderung pro Commit)
 - Ganze Suite zuerst 1 rot (Farbe gelb): veralteter Bytecode nach der Gegenprobe "falsche Farbe" (gleich lange Ersetzung in derselben Sekunde wiederhergestellt, Python prüft nur Zeit und Größe). Caches gelöscht, danach 1985 grün, 2 übersprungen. Regel für Sabotage-Skripte im Gedächtnis von Claude
+
+
+## Aktueller Stand (2026-11-28, Einheit 34b und E-126: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-28): Commit 34b `122efb5` und Commit E-126 `8a970e1` (getrennt, für 34b die E-126-Stellen vorübergehend herausgenommen, Stand dazwischen getestet)
+- Nächster Schritt: Prüfung nach dem Bau 34a und 34b in frischer Sitzung, Prüfprompt im Chat
+- Merkposten unverändert: E-121/E-122 (wann Lichtsymbole im DM-Fenster ausgeblendet werden, Farben hell und dämmrig, getragene Lichter erledigt durch E-126), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild, E1), E-115 (Ausreißer am Beamer), `verify_backup` prüft keine Bibliothek (S1, N7), F6-Abnahme und Phase 3
+
+
+## Aktueller Stand (2026-11-28, Prüfung nach dem Bau 34, Bewertung und Plan Nacharbeit)
+Befunde: kein hoher, M1, N1 bis N8. Alle übernommen.
+
+### Plan Nacharbeit nach Prüfung zu 34 (freigegeben, Emil im Chat, 2026-11-28)
+- M1: Tests für Anlegen mit vergebenem Namen (auch andere Schreibweise, vorhandene Vorlage bleibt unverändert) und Ändern nur in der Schreibweise (Lagerfeuer zu lagerfeuer). Sabotage: `old is None` aus der Bedingung genommen
+- N1: Kommentar in `light_library_dialog.py` korrigiert (E-115 gilt nur für die Bibliothek, `deleteLater` hier vorsorglich). Begründung im Log richtiggestellt: Unterscheidend ist vermutlich [Vermutung] das Lambda mit `self` an `currentRowChanged`, das den Bibliotheksdialog am Leben hält. Test bleibt als Verhaltensprüfung
+- N2: Testname ohne "plain_text". Sperrgrund-Tooltips in `window.py` ebenfalls maskiert
+- N3: Test getragenes Licht eines versteckten Trägers grau statt #A927F5. "An der Wand" gilt nur für freie Quellen (E-117), kein Test nötig
+- N4: Test getragenes Licht ohne eigenen Namen hat genau `LIGHT_CARRIED_KEYS`
+- N5: `remove_light_template` fängt `KeyError` ab und meldet "Lichtvorlage „…“ gibt es nicht", `put_light_template` ebenso statt rohem Schlüssel
+- N6: `NamedLibrary.rename` prüft die umbenannte Vorlage, bevor die alte gelöscht wird (Test mit fehlschlagender Prüfung: alte bleibt)
+- N7: Schutz vor modalem Hängen in `make_app` von `test_unit30.py` statt nur im Fixture
+- N8: `LightTemplateDialog` legt `name_edit` nach dem Aufbau der Basisklasse an, `_valid` verträgt das fehlende Feld
+- Langfassung nicht nötig (E-120). Größtes Risiko: N6 berührt T4, Gegenmaßnahme T4-Tests unverändert grün. Alternative: N6 und N8 nur als Merkposten (heute ohne Folgen)
+
+
+## Aktueller Stand (2026-11-28, Nacharbeit nach Prüfung zu 34 gebaut)
+- Umgesetzt (Claude, 2026-11-28): M1, N1 bis N8 wie geplant. `core/library.py` (Umbenennen prüft vor dem Löschen), `app.py` (`_missing_light_template` für Ändern und Löschen unbekannter Vorlagen, kein roher `KeyError`), `ui_dm/light_library_dialog.py` (Namensfeld nach dem Aufbau der Basisklasse, Kommentar zu E-115), `ui_dm/window.py` (Sperrgrund im Tooltip maskiert)
+- Tests: neu Anlegen mit vergebenem Namen in drei Schreibweisen, Ändern nur der Schreibweise, unbekannte Vorlage, getragenes Licht ohne Namen mit genau `LIGHT_CARRIED_KEYS`, Umbenennen mit scheiternder Prüfung, getragenes Licht eines versteckten Trägers grau. Testname zum Tooltip ohne "plain_text". `test_unit30.py`: Schutz vor modalem Hängen in `make_app`
+- Testliste der Nacharbeit: alle umgesetzt
+- Gegenproben (3, alle erkannt): Anlegen ersetzt still, Umbenennen prüft erst nach dem Löschen, fehlende Vorlage roh gemeldet. Caches danach gelöscht
+- Ganze Suite: 1992 grün, 2 übersprungen (CPU 3 %). Langfassung nicht nötig (E-120). Kein Praxischeck nötig: sichtbar ändert sich nur die Maskierung des Sperrgrunds
+- Wartet auf Freigabe des Commits

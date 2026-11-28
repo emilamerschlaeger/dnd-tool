@@ -83,6 +83,16 @@ def test_carried_light_has_no_symbol_but_ranges(app):
     assert ranges["dim_carried"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
 
 
+def test_carried_light_of_hidden_token_grey(app):
+    """N3 nach 34: Licht eines für Spieler versteckten Trägers wirkt nicht, also grau statt
+    #A927F5 (E-117, E-126)."""
+    app.scene.add_token(Token("v", 300, 220, "#202020", False))
+    app.dm_window.carry_light("v", "lamp")
+    QApplication.processEvents()
+    ranges = app.dm_renderer.light_ranges
+    assert ranges["dim_carried"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
+
+
 def test_inactive_light_grey_with_reason(app):
     app.scene.set_walls([Wall("w", 100, 200, 500, 200)])
     light_id = app.dm_window.set_light("torch", 300, 200)

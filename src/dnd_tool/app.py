@@ -105,6 +105,10 @@ def load_pixmap(map_path: Path) -> QPixmap:
     return pixmap
 
 
+def _missing_light_template(name: str) -> str:
+    return f"Eine Lichtvorlage „{name}“ gibt es nicht."
+
+
 class App:
     """Hält Modell, Renderer und Fenster zusammen."""
 
@@ -488,6 +492,8 @@ class App:
             return problem
         raw_name, kind, bright, dim = values
         changed = self._light_library_copy()
+        if old is not None and old not in changed:
+            return _missing_light_template(old)  # N5 der Prüfung nach dem Bau 34
         try:
             template = LightTemplate(clean_name(raw_name), kind, bright, dim)
             taken = template.name in changed and (
@@ -498,7 +504,7 @@ class App:
             if old is not None:
                 changed.remove(old)
             changed.put(template)
-        except (ValueError, KeyError) as error:
+        except ValueError as error:
             return str(error)
         return self.light_library_file.write(changed)
 
@@ -507,6 +513,8 @@ class App:
         if problem is not None:
             return problem
         changed = self._light_library_copy()
+        if name not in changed:
+            return _missing_light_template(name)
         changed.remove(name)
         return self.light_library_file.write(changed)
 

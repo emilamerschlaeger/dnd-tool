@@ -354,9 +354,12 @@ def test_name_written_only_when_own(tmp_path):
     scene.add_token(Token("m", 300, 200, "#202020", True))
     scene.add_light("torch", 100, 100, 20, 20, "Fackel")
     scene.carry_light("m", "fire", bright=20, dim=40, name="Lagerfeuer")
+    scene.add_token(Token("n", 400, 200, "#202020", True))
+    scene.carry_light("n", "lamp")  # getragen ohne eigenen Namen (N4 nach 34)
     data, loaded = roundtrip(scene, tmp_path)
     assert set(data["lights"][0]) == sf.LIGHT_FREE_KEYS  # kein name
     assert data["lights"][1]["name"] == "Lagerfeuer"
+    assert set(data["lights"][2]) == sf.LIGHT_CARRIED_KEYS
     assert loaded.scene.lights == scene.lights
 
 
@@ -687,7 +690,7 @@ def test_ampersand_masked_in_light_menus(app):
     assert "Licht hier: Tom && Jerry" in titles(app.dm_window.context_menu(300, 220, "m"))
 
 
-def test_tooltip_plain_text_with_name_and_kind(app):
+def test_tooltip_escaped_with_name_and_kind(app):
     light_id = app.dm_window.set_light("magic", 300, 220, 10, 10, "<b>Irrlicht</b>")
     QApplication.processEvents()
     tip = app.dm_renderer.light_items[light_id].toolTip()
@@ -732,6 +735,35 @@ def test_manage_dialog_add_edit_delete(app, monkeypatch):
     assert "Großfeuer" not in app.light_library
     assert json.loads(light_library_path(app.base_dir).read_text(encoding="utf-8"))
     dialog.deleteLater()
+
+
+@pytest.mark.parametrize("name", ["Kerze", "KERZE", "  kerze "])
+def test_add_with_taken_name_reports_and_keeps_template(app, tmp_path, name):
+    """M1 der Prüfung nach dem Bau 34: Anlegen mit vergebenem Namen (jede Schreibweise)
+    ersetzt die vorhandene Vorlage nie still."""
+    problem = app.put_light_template(None, (name, "fire", 60, 60))
+    assert problem == f"Eine Lichtvorlage „{name.strip()}“ gibt es schon."
+    assert app.light_library.get("Kerze") == LightTemplate("Kerze", "candle", 5, 5)
+    assert not light_library_path(tmp_path).exists()  # nichts geschrieben
+
+
+def test_edit_only_case_of_name(app):
+    """M1: Ändern nur in der Schreibweise ist kein Konflikt mit sich selbst."""
+    assert app.put_light_template(None, ("Lagerfeuer", "fire", 20, 40)) is None
+    assert app.put_light_template("Lagerfeuer", ("lagerfeuer", "fire", 30, 40)) is None
+    assert app.light_library.names().count("lagerfeuer") == 1
+    assert app.light_library.get("LAGERFEUER") == LightTemplate("lagerfeuer", "fire", 30, 40)
+
+
+def test_missing_template_reported_readably(app):
+    """N5: unbekannte Vorlage beim Ändern und Löschen als lesbare Meldung."""
+    assert (
+        app.remove_light_template("Gibtsnicht") == "Eine Lichtvorlage „Gibtsnicht“ gibt es nicht."
+    )
+    assert app.put_light_template("Gibtsnicht", ("X", "fire", 5, 5)) == (
+        "Eine Lichtvorlage „Gibtsnicht“ gibt es nicht."
+    )
+    assert len(app.light_library) == 5
 
 
 def test_manage_dialog_shows_kind_and_values(app):

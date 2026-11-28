@@ -96,6 +96,21 @@ def test_named_library_rename_keeps_fields_and_checks_conflict():
     assert lib.names() == ["B", "c"]
 
 
+class PickyLibrary(NamedLibrary[Thing]):
+    def _check(self, template: Thing) -> None:
+        if template.name == "Verboten":
+            raise ValueError("verboten")
+
+
+def test_rename_checks_before_removing_old():
+    """N6 der Prüfung nach dem Bau 34: Scheitert die Prüfung der umbenannten Vorlage, bleibt
+    die alte erhalten."""
+    lib = PickyLibrary([Thing("A", 1)])
+    with pytest.raises(ValueError, match="verboten"):
+        lib.rename("A", "Verboten")
+    assert lib.names() == ["A"] and lib.get("A") == Thing("A", 1)
+
+
 def test_token_library_still_checks_size():
     with pytest.raises(ValueError, match="Token-Größe"):
         TokenLibrary([TokenTemplate("A", 0.7, RED, True)])

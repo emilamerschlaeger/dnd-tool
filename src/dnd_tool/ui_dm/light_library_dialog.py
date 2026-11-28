@@ -101,10 +101,10 @@ class LightTemplateDialog(LightValuesDialog):
     def __init__(self, parent: QWidget | None, template: LightTemplate | None) -> None:
         kind = template.kind if template is not None else "torch"
         bright, dim = (template.bright, template.dim) if template else start_values(kind)
-        self.name_edit = QLineEdit()  # vor dem ersten _check der Basisklasse
+        self.name_edit: QLineEdit | None = None  # die Basisklasse prüft schon im Aufbau
         super().__init__(parent, bright, dim)
         self.setWindowTitle("Lichtvorlage ändern" if template else "Lichtvorlage anlegen")
-        self.name_edit.setParent(self)
+        self.name_edit = QLineEdit(self)  # nach dem Aufbau der Basisklasse (N8)
         self.name_edit.setMaxLength(200)  # bereinigt und geprüft wird in der App
         self.name_edit.setText(template.name if template else "")
         self.kind_box = QComboBox(self)
@@ -127,9 +127,11 @@ class LightTemplateDialog(LightValuesDialog):
         return self.kind_box.currentData()
 
     def _valid(self) -> bool:
-        return super()._valid() and bool(self.name_edit.text().strip())
+        name = self.name_edit
+        return super()._valid() and name is not None and bool(name.text().strip())
 
     def result_input(self) -> TemplateInput:
+        assert self.name_edit is not None
         bright, dim = self.values()
         return self.name_edit.text(), self.kind(), bright, dim
 
@@ -204,7 +206,7 @@ class LightLibraryDialog(QDialog):
         dialog = LightTemplateDialog(self, template)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         result = dialog.result_input() if accepted else None
-        dialog.deleteLater()  # wie die anderen Dialoge abräumen (E-115)
+        dialog.deleteLater()  # vorsorglich, E-115 betraf nur den Bibliotheksdialog (N1 nach 34)
         return result
 
     def confirm_delete(self, name: str) -> bool:

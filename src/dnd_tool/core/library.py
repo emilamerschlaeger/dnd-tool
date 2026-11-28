@@ -106,8 +106,10 @@ class NamedLibrary[T: _Named]:
         new = clean_name(new)
         if self._key(new) != self._key(old) and new in self:
             raise ValueError(f"Eine Vorlage „{new}“ gibt es schon.")
+        renamed = replace(template, name=new)  # type: ignore[type-var]
+        self._check(renamed)  # vor dem Löschen prüfen (N6 der Prüfung nach dem Bau 34)
         del self._templates[self._key(old)]
-        self.put(replace(template, name=new))  # type: ignore[type-var]
+        self.put(renamed)
 
     def remove(self, name: str) -> None:
         del self._templates[self._key(name)]

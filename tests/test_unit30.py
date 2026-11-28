@@ -52,6 +52,9 @@ def make_app(base: Path) -> App:
     a = App(path, base_dir=base)
     a.scene.set_grid(Grid(0, 0, CELL))
     a.dm_window.refresh_actions()
+    # Für jede Test-App, auch ohne Fixture (N7 nach 34). Tests, die eine Meldung erwarten,
+    # ersetzen show_error selbst
+    a.dm_window.show_error = unexpected_error
     return a
 
 
@@ -64,7 +67,6 @@ def unexpected_error(title: str, message: str) -> None:
 @pytest.fixture
 def app(qapp, tmp_path):
     a = make_app(tmp_path)
-    a.dm_window.show_error = unexpected_error  # Tests, die eine Meldung erwarten, ersetzen sie
     yield a
     a.player_window.close()
     a.dm_window.hide()

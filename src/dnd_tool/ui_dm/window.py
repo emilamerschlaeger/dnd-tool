@@ -1929,7 +1929,7 @@ class DmWindow(QMainWindow):
         save = self._on_save_light_template
         to_library.setEnabled(save is not None and problem is None)
         if problem is not None:
-            to_library.setToolTip(problem)
+            to_library.setToolTip(escape(problem))  # Grund als Text (N2 nach 34)
             menu.setToolTipsVisible(True)
         if save is not None:
             to_library.triggered.connect(lambda: save(light_id))
@@ -1945,7 +1945,7 @@ class DmWindow(QMainWindow):
         if problem is not None:
             locked = menu.addAction("Lichtbibliothek gesperrt")
             locked.setEnabled(False)
-            locked.setToolTip(problem)
+            locked.setToolTip(escape(problem))
             menu.setToolTipsVisible(True)
 
     def _add_light_section(self, menu: QMenu, token_id: str, x, y) -> None:
