@@ -3262,3 +3262,71 @@ Befunde: kein hoher, M1, N1 bis N8. Alle übernommen.
 - Gegenproben (3, alle erkannt): Anlegen ersetzt still, Umbenennen prüft erst nach dem Löschen, fehlende Vorlage roh gemeldet. Caches danach gelöscht
 - Ganze Suite: 1992 grün, 2 übersprungen (CPU 3 %). Langfassung nicht nötig (E-120). Kein Praxischeck nötig: sichtbar ändert sich nur die Maskierung des Sperrgrunds
 - Wartet auf Freigabe des Commits
+
+
+## Aktueller Stand (2026-11-28, Nacharbeit nach Prüfung zu 34: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-28): Commit `354b697`. Einheit 34 (F6 Lichtbibliothek) damit abgeschlossen
+- Offen: E-121/E-122 (wann Lichtsymbole im DM-Fenster ausgeblendet werden, Farben hell und dämmrig), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild, E1), E-115 (Ausreißer am Beamer), S1 (`verify_backup` prüft keine Bibliothek), F6-Abnahme und Phase 3 abnehmen (W4 zurückgestellt), E-094 weiter Vorschlag
+
+
+## Aktueller Stand (2026-11-28, Plan Abnahme F6, Vorschlag)
+Status: Vorschlag Claude, wartet auf Entscheidungen Emil im Chat. Grundlage: Roadmap Phase 3 (Abnahme "Lichtquellen verändern die Sicht nachvollziehbar, Token-Bibliothek wird in Session genutzt"), Feature-Datei Nachträge F6 (33a/33b, Korrektur Gedächtnis, Lichtbibliothek), E-099 als Muster (Teil Laptop, Teil Beamer), E-120 (Langfassungen vor jeder Abnahme).
+
+Lage [Sicher]: F6 ist mit 33a, 33b, 34a, 34b, E-126 und beiden Nacharbeiten gebaut, geprüft und committet. Zur Phase 3 gehören noch T4 (gebaut, "in Session genutzt" erst ab Session 1), F5 (gebaut) und W4 (zurückgestellt bis `.dd2vtt`-Dateien vorliegen).
+
+Ziel: F6 am Laptop im Fenstermodus abnehmen. Lesbarkeit von Licht am Beamer als Ergänzung von M2.
+
+Claude vorher (im Hintergrund, Last vorher geprüft):
+- Langfassungen beider Dauertests (`DND_LANGTEST=1`, etwa 2,5 und 18 min), Speichergrenze 50 MB über die robuste Steigung (E-122)
+- Ganze Suite mit der Abnahmemessung "Ablegen bis Spielerbild und Türklick mit 10 Lichtquellen" (33b, M4), Werte im Chat
+- Kein Code im Repo
+
+Emil, Checkliste im Chat (etwa 45 min): Szene "LMoP 1-02 Cragmaw Hideout 28x19" laden und sofort unter neuem Namen speichern, die Szene von Emil bleibt unberührt. Licht dunkel, Sicht an, Spielerfiguren ohne Dunkelsicht und mit
+- A Lichtquellen: setzen aus der Bibliothek, tragen, ablegen, abnehmen, an und aus, Werte ändern, ziehen
+- B Sicht: Fackel im dunklen Raum, Figur ohne Dunkelsicht sieht den beleuchteten Bereich mit Sichtlinie, hinter Wand und geschlossener Tür dunkel, Tür öffnen lässt Licht durch, Licht eines versteckten Trägers wirkt nicht, freies Licht an der Wand wirkt nicht
+- C Zusammenspiel mit F5: Grundhelligkeit dämmrig und dunkel, Sichtweiten der Figuren, hellstes Licht gilt
+- D Gedächtnis: Licht ändert nur die aktuelle Sicht, erkundet entsteht erst beim Ablegen einer Figur (E-122)
+- E Bibliothek: eigene Vorlage anlegen und im Spiel setzen
+- F Speichern, Laden, Autosave mit Lichtern
+- G Informationsschutz: keine Symbole, Kreise, Namen oder Werte im Spielerfenster, Monster im Licht hinter Wand unsichtbar
+- H Tempo: Figur mit Licht ziehen und ablegen, kein spürbares Warten
+- Ergebnis je Buchstabe im Chat, Folgearbeiten als eigene Einheiten
+
+Teil Beamer (M2, Januar), als Nachtrag in die Roadmap: Lesbarkeit von hell, dämmrig und dunkel im Spielerbild aus 3 bis 4 Metern, Abnahmemessung mit 10 Lichtern im Vollbild. Merkposten E-116 (Darstellung von dämmrig im Spielerbild) wird dort entschieden.
+
+Nach der Abnahme: F6 als abgenommen im Log, Git-Tag als Rückfallstand. Der Haken "Phase 3 abgenommen" bleibt offen (T4 in Session, W4).
+Größtes Risiko: Die Langfassung mit Sicht und Lichtern zeigt ein Speicher- oder Zeitproblem, dann Stopp und eigene Einheit vor der Checkliste.
+Alternative: F6 nicht einzeln abnehmen, sondern mit Phase 3 nach Session 1. Weniger Aufwand, aber Fehler im Licht kämen erst am Tisch.
+
+
+## Aktueller Stand (2026-11-28, Plan Abnahme F6 freigegeben)
+- Entscheidungen Emil im Chat (2026-11-28, E-127): Plan freigegeben, Haken "Phase 3 abgenommen" bleibt offen bis T4 in einer Session genutzt wurde, keine Prüfung des Plans in frischer Sitzung, Merkposten E-121 nach der Abnahme
+- Nachtrag "Abnahme F6 und Phase 3" in der Roadmap, Haken offen für Emil
+- Nächster Schritt: Langfassungen und ganze Suite im Hintergrund, danach Checkliste
+- Haken am Nachtrag in der Roadmap gesetzt (Emil im Chat, 2026-11-28)
+
+
+## Aktueller Stand (2026-11-28, Abnahme F6: Vorarbeit Claude)
+- Last vorher 6 %. Langfassungen grün (19,6 min zusammen): Dauertest mit Sicht 20000 Aktionen in 17,4 min, davon 603 Lichtaktionen und 763 Lichtwechsel, langsamste Aktion 1040 ms (wie bisher etwa 1 s, Merkposten E-115), Speicher +23 MB (Grenze 50). Dauertest ohne Sicht 20000 Aktionen in 2,2 min, langsamste 290 ms, Speicher -8 MB
+- Ganze Suite: 1992 grün, 2 übersprungen. Abnahmemessung mit 10 Lichtquellen, 1000 Wandstücken: Ablegen bis Spielerbild 94 ms, Türklick 145 ms (Grenze 200 ms)
+- Kein Stopp. Wartet auf die Checkliste A bis H von Emil
+
+
+## Aktueller Stand (2026-11-28, F6 abgenommen, Plan Einheit 34c, Vorschlag)
+- Checkliste A bis H (Emil im Chat, 2026-11-28): alle ja. F6 am Laptop abgenommen (E-128). Beamer-Teil in M2 (E-127). Haken "Phase 3 abgenommen" bleibt offen
+- Neue Wünsche Emil im Chat: (1) alle aktiven Lichtquellen in Lila #A927F5 (wie die getragenen, E-126), (2) Knopf im Verwalten-Dialog der Lichtbibliothek, der die gewählte Vorlage direkt auf die Karte setzt
+
+### Plan Einheit 34c (F6): Lila für alle wirksamen Lichter, Setzen aus dem Verwalten-Dialog (Vorschlag)
+- `ui_dm/renderer.py`: Reichweitenkreise aller wirksamen Lichter in #A927F5 (frei und getragen, ein Pfadpaar), unwirksame grau. Symbole behalten die Farbe der Art (Vorschlag, Rückfrage)
+- `ui_dm/light_library_dialog.py`: Knopf "Auf Karte setzen", aktiv mit gewählter Vorlage, ruft einen Rückruf der App
+- `app.py`/`ui_dm/window.py`: Setzen in der Mitte des sichtbaren Ausschnitts im DM-Fenster (geklemmt wie jedes freie Licht), Dialog bleibt offen, Statuszeile nennt den Namen. Danach ziehbar wie jedes freie Licht (Vorschlag, Rückfrage)
+- Tests: Farbe frei und getragen, unwirksam grau, Knopf aktiv nur mit Auswahl, Setzen übernimmt Art, Werte, Namen und setzt in die Mitte des Ausschnitts, gesperrte Bibliothek setzt weiter (nur lesen), Gegenproben
+- Langfassung nicht nötig (E-120). Kurzer Praxischeck
+- Größtes Risiko: gering, die Mitte des Ausschnitts liegt bei herausgezoomter Ansicht außerhalb der Karte, Gegenmaßnahme Klemmen auf die Karte
+- Alternative zum Setzen: Dialog schließt, der nächste Klick auf die Karte setzt die Vorlage (genauer, aber ein neuer Modus mit Abbruch und Kürzel)
+
+
+## Aktueller Stand (2026-11-28, Plan 34c: Entscheidungen)
+- Entscheidungen Emil im Chat (2026-11-28): (1) ja, nur die Kreise aller wirksamen Lichter lila, Symbole behalten die Farbe der Art. (2) nein, kein Knopf im Verwalten-Dialog, stattdessen neue Menüstruktur (siehe unten). (3) Plan 34c freigegeben. (4) Commit der Planungsdateien zur Abnahme und Git-Tag `f6-abgenommen`
+- Wortlaut Emil zu (2): "Ein Rechtsklick auf die Karte öffnet den Dialog mit Token/Licht setzen aus Tokenbibliothek und Tokenbibliothek verwalten. Ich möchte hier eine einheitliche Struktur. Tokenbibliothek verwalten wandert wie die Lichtbibliothek bei Licht nach ganz unten in den Reiter Token setzen. Licht hier setzen öffnet das Dialogfenster in dem ein neues Licht angelegt wird ähnlich wie bei Token setzen. Außerdem wird der Reiter aus Lichtbibliothek setzen eingefügt, sodass Licht direkt aus der Biblithek gesetzt werden kann, gleich wie bei aus Tokenbibliothek setzen."
+- Auslegung der Menüstruktur wartet auf Bestätigung durch Emil (Rückfrage im Chat), Farbe wird vorher gebaut
