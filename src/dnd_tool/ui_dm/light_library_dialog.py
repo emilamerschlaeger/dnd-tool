@@ -96,15 +96,28 @@ def start_values(kind: str) -> tuple[int, int]:
 
 class LightTemplateDialog(LightValuesDialog):
     """Vorlage anlegen oder ändern: Name, Art, hell, dämmrig. Beim Anlegen folgen die Werte
-    der gewählten Art, beim Ändern bleiben sie. OK nur mit Namen und gültigen Werten."""
+    der gewählten Art, beim Ändern bleiben sie. OK nur mit gültigen Werten und, für eine
+    Vorlage, mit Namen. Als "Neues Licht" (34c, ``name_required=False``) darf der Name leer
+    bleiben, das Licht heißt dann wie seine Art."""
 
-    def __init__(self, parent: QWidget | None, template: LightTemplate | None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None,
+        template: LightTemplate | None,
+        name_required: bool = True,
+    ) -> None:
         kind = template.kind if template is not None else "torch"
         bright, dim = (template.bright, template.dim) if template else start_values(kind)
         self.name_edit: QLineEdit | None = None  # die Basisklasse prüft schon im Aufbau
+        self._name_required = name_required
         super().__init__(parent, bright, dim)
-        self.setWindowTitle("Lichtvorlage ändern" if template else "Lichtvorlage anlegen")
+        if not name_required:
+            self.setWindowTitle("Neues Licht")
+        else:
+            self.setWindowTitle("Lichtvorlage ändern" if template else "Lichtvorlage anlegen")
         self.name_edit = QLineEdit(self)  # nach dem Aufbau der Basisklasse (N8)
+        if not name_required:
+            self.name_edit.setPlaceholderText("leer: Name der Art")
         self.name_edit.setMaxLength(200)  # bereinigt und geprüft wird in der App
         self.name_edit.setText(template.name if template else "")
         self.kind_box = QComboBox(self)
@@ -128,6 +141,8 @@ class LightTemplateDialog(LightValuesDialog):
 
     def _valid(self) -> bool:
         name = self.name_edit
+        if not self._name_required:
+            return super()._valid()
         return super()._valid() and name is not None and bool(name.text().strip())
 
     def result_input(self) -> TemplateInput:

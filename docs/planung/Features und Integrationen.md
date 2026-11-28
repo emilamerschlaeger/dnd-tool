@@ -525,3 +525,11 @@ Anlass: Plan 34 nach Prüfung, Entscheidungen Emil im Chat (E-123, E-124). Ände
 - F6 (Korrektur zu älteren Ständen): Stände vor 33 öffnen Szenen mit Lichtern weiter und verlieren die Lichter beim Speichern. Der Stand von 33 öffnet Szenen mit eigenem Lichtnamen oder den Arten Feuer, Magie, Sonstiges nicht (Abbruch mit Meldung, kein Verlust).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)
+
+## Nachtrag (Claude, 2026-11-28): F6 und T4 Bedienung nach Einheit 34c
+Anlass: Wünsche nach der Abnahme F6, Entscheidungen Emil im Chat (E-129, E-130). Ändert im Nachtrag "F6 Lichtquellen (Einheiten 33a und 33b)" die Bedienung im Kartenmenü und die Farbe der Kreise, der freigegebene Text bleibt stehen.
+- Rechtsklick auf die Karte, einheitlich für Token und Licht: "Token hier anlegen" (Farben, darunter "Token-Bibliothek verwalten …"), "Aus Token-Bibliothek" (Vorlagen), "Licht hier anlegen" ("Neues Licht …", darunter "Lichtbibliothek verwalten …"), "Aus Lichtbibliothek" (Vorlagen). "Neues Licht …" öffnet einen Dialog mit Name, Art, hell und dämmrig, der Name darf leer bleiben (dann Name der Art), das Licht entsteht an der Stelle des Rechtsklicks. "Licht tragen" im Token-Menü zeigt weiter direkt die Vorlagen.
+- Darstellung im DM-Fenster: Reichweitenkreise aller wirksamen Lichter in Lila (#A927F5), unwirksame grau, Symbole freier Lichter in der Farbe ihrer Art.
+- Akzeptanz: Ein neues Licht entsteht genau an der Klickstelle mit den Werten aus dem Dialog. Verwalten beider Bibliotheken ist ganz unten im jeweiligen Anlegen-Menü erreichbar. Spieler sehen weiter keine Symbole, Kreise, Namen oder Werte.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)

@@ -55,6 +55,7 @@ OPENERS = {
     "Anzeige": lambda w: w.edit_display(),
     "Bibliothek": lambda w: w.manage_library(lambda: [], lambda a, b: None, lambda a: None),
     # 34b: Lichtbibliothek (E-115, M5 der zweiten Prüfung des Plans 34)
+    "Neues Licht": lambda w: w.ask_new_light(),  # 34c
     "Lichtbibliothek": lambda w: w.manage_light_library(
         lambda: [], lambda a, b: None, lambda a: None
     ),

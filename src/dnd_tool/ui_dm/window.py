@@ -58,6 +58,7 @@ from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
 from dnd_tool.ui_dm.light_library_dialog import (
     LightLibraryDialog,
+    LightTemplateDialog,
     LightValuesDialog,
     TemplateInput,
 )
@@ -2038,52 +2039,90 @@ class DmWindow(QMainWindow):
         return values
 
     def map_menu(self, x: float, y: float, door_id: str | None = None) -> QMenu:
-        """Rechtsklick auf die Karte: Token anlegen (nur mit Grid, T2)."""
+        """Rechtsklick auf die Karte (nur mit Grid, T2, E-117). Einheitlich für Token und Licht
+        (Einheit 34c, E-129): "… hier anlegen" mit "… verwalten" ganz unten, dazu
+        "Aus …-Bibliothek" mit den Vorlagen."""
         menu = QMenu(self)
         self._add_door_action(menu, door_id)
         if self.renderer.model.grid is None:
             hint = menu.addAction("Token anlegen: erst Grid kalibrieren")
             hint.setEnabled(False)
-            light_hint = menu.addAction("Licht setzen: erst Grid kalibrieren")
+            light_hint = menu.addAction("Licht anlegen: erst Grid kalibrieren")
             light_hint.setEnabled(False)
             return menu
+        self._add_token_section(menu, x, y)
+        self._add_light_map_section(menu, x, y)
+        return menu
+
+    def _add_token_section(self, menu: QMenu, x: float, y: float) -> None:
+        """Token hier anlegen (Farben, Token-Bibliothek verwalten) und Aus Token-Bibliothek.
+        Gesperrt: ausgegrauter Eintrag statt der Vorlagen, damit der Grund erkennbar bleibt
+        (N4 nach 30)."""
         create = menu.addMenu("Token hier anlegen")
         for name, color in TOKEN_COLORS.items():
             action = create.addAction(name)
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
-        # F6, frei ohne Einrasten (E-117). Alle Licht-Einträge im Untermenü, damit das Ende
-        # der Token-Bibliothek sie nicht verschluckt (M1 der Prüfung des Plans 34)
-        lights = menu.addMenu("Licht hier setzen")
-        self._add_light_templates(
-            lights, lambda t: self.set_light(t.kind, x, y, t.bright, t.dim, t.name)
-        )
-        lights.addSeparator()
-        manage_lights = lights.addAction("Lichtbibliothek verwalten …")
-        manage_lights.setEnabled(
-            self._on_manage_light_library is not None and self._light_library_problem() is None
-        )
-        if self._on_manage_light_library is not None:
-            manage_lights.triggered.connect(self._on_manage_light_library)
-        # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut. Gesperrt:
-        # ein eigener ausgegrauter Eintrag, damit der Grund erkennbar bleibt (N4 nach 30)
-        if self._library_problem() is not None:
-            locked = menu.addAction("Token-Bibliothek gesperrt (Datei fehlerhaft)")
-            locked.setEnabled(False)
-            return menu
-        library = menu.addMenu("Aus Token-Bibliothek")
-        entries = self._template_entries() if self._on_insert_template is not None else []
-        insert = self._on_insert_template
-        for name, visible in entries:
-            # "&" wäre im Menü ein Kürzelzeichen (N5), sichtbare Vorlagen gekennzeichnet (M1)
-            label = name.replace("&", "&&") + (" (sichtbar)" if visible else "")
-            action = library.addAction(label)
-            action.triggered.connect(lambda _=False, n=name: insert(n, x, y))
-        library.setEnabled(bool(entries))
-        manage = menu.addAction("Token-Bibliothek verwalten …")
+        create.addSeparator()
+        locked = self._library_problem() is not None
+        entries = []
+        if not locked and self._on_insert_template is not None:
+            entries = self._template_entries()
+        manage = create.addAction("Token-Bibliothek verwalten …")
         manage.setEnabled(self._on_manage_library is not None and bool(entries))
         if self._on_manage_library is not None:
             manage.triggered.connect(self._on_manage_library)
-        return menu
+        if locked:
+            locked_entry = menu.addAction("Token-Bibliothek gesperrt (Datei fehlerhaft)")
+            locked_entry.setEnabled(False)
+            return
+        library = menu.addMenu("Aus Token-Bibliothek")
+        insert = self._on_insert_template
+        for name, visible in entries:
+            # "&" wäre im Menü ein Kürzelzeichen (N5), sichtbare Vorlagen gekennzeichnet (M1)
+            label = menu_text(name) + (" (sichtbar)" if visible else "")
+            action = library.addAction(label)
+            action.triggered.connect(lambda _=False, n=name: insert(n, x, y))
+        library.setEnabled(bool(entries))
+
+    def _add_light_map_section(self, menu: QMenu, x: float, y: float) -> None:
+        """Licht hier anlegen (Neues Licht …, Lichtbibliothek verwalten) und Aus
+        Lichtbibliothek (Vorlagen, Rückfall und Sperre nach E-125)."""
+        create = menu.addMenu("Licht hier anlegen")
+        new = create.addAction("Neues Licht …")
+        new.triggered.connect(lambda: self.new_light(x, y))
+        create.addSeparator()
+        manage = create.addAction("Lichtbibliothek verwalten …")
+        manage.setEnabled(
+            self._on_manage_light_library is not None and self._light_library_problem() is None
+        )
+        if self._on_manage_light_library is not None:
+            manage.triggered.connect(self._on_manage_light_library)
+        library = menu.addMenu("Aus Lichtbibliothek")
+        self._add_light_templates(
+            library, lambda t: self.set_light(t.kind, x, y, t.bright, t.dim, t.name)
+        )
+
+    def ask_new_light(self) -> TemplateInput | None:
+        """Dialog "Neues Licht": Name (leer heißt Name der Art), Art, hell, dämmrig. None bei
+        Abbrechen. Eigene Methode, damit Tests sie ersetzen können."""
+        dialog = LightTemplateDialog(self, None, name_required=False)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        result = dialog.result_input() if accepted else None
+        dialog.deleteLater()
+        return result
+
+    def new_light(self, x: float, y: float) -> str | None:
+        """Neues Licht an der Stelle des Rechtsklicks (34c). Fehler, etwa ein zu langer Name,
+        als Meldung. Liefert die ID oder None."""
+        values = self.ask_new_light()
+        if values is None:
+            return None
+        name, kind, bright, dim = values
+        try:
+            return self.set_light(kind, x, y, bright, dim, name if name.strip() else "")
+        except ValueError as error:
+            self.show_error("Licht", str(error))
+            return None
 
     def token_menu(
         self, token_id: str, door_id: str | None = None, x: float | None = None, y=None

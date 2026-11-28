@@ -465,7 +465,13 @@ def test_map_menu_from_library(app, monkeypatch):
     menu = app.dm_window.map_menu(100, 100)
     entries = menu_actions(menu)
     assert not entries["Aus Token-Bibliothek"].isEnabled()
-    assert not entries["Token-Bibliothek verwalten …"].isEnabled()
+    # 34c (E-129): Verwalten ganz unten in "Token hier anlegen"
+    create = menu_actions(entries["Token hier anlegen"])
+    assert not create["Token-Bibliothek verwalten …"].isEnabled()
+    assert [a.text() for a in entries["Token hier anlegen"].actions()][-2:] == [
+        "",
+        "Token-Bibliothek verwalten …",
+    ]
     app.library.put(TokenTemplate("Ork", 1.0, BLUE, True))
     app.library.put(TokenTemplate("Goblin", 1.0, RED, False))
     menu = app.dm_window.map_menu(100, 100)
@@ -480,7 +486,9 @@ def test_map_menu_from_library(app, monkeypatch):
     assert max(app.scene.tokens.values(), key=lambda t: int(t.id[1:])).color == BLUE
     called = []
     monkeypatch.setattr(app.dm_window, "manage_library", lambda *a: called.append(a))
-    entries["Token-Bibliothek verwalten …"].trigger()
+    create = menu_actions(entries["Token hier anlegen"])
+    assert create["Token-Bibliothek verwalten …"].isEnabled()
+    create["Token-Bibliothek verwalten …"].trigger()
     assert len(called) == 1
 
 
@@ -498,6 +506,7 @@ def test_no_grid_no_library_entries(app):
     entries = menu_actions(app.dm_window.map_menu(100, 100))
     assert "Aus Token-Bibliothek" not in entries
     assert "Token-Bibliothek verwalten …" not in entries  # T6 nach 30
+    assert "Token hier anlegen" not in entries  # 34c: Verwalten steckt dort
 
 
 def test_ampersand_in_name_shown_literally(app):

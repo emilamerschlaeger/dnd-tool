@@ -3330,3 +3330,27 @@ Alternative: F6 nicht einzeln abnehmen, sondern mit Phase 3 nach Session 1. Weni
 - Entscheidungen Emil im Chat (2026-11-28): (1) ja, nur die Kreise aller wirksamen Lichter lila, Symbole behalten die Farbe der Art. (2) nein, kein Knopf im Verwalten-Dialog, stattdessen neue Menüstruktur (siehe unten). (3) Plan 34c freigegeben. (4) Commit der Planungsdateien zur Abnahme und Git-Tag `f6-abgenommen`
 - Wortlaut Emil zu (2): "Ein Rechtsklick auf die Karte öffnet den Dialog mit Token/Licht setzen aus Tokenbibliothek und Tokenbibliothek verwalten. Ich möchte hier eine einheitliche Struktur. Tokenbibliothek verwalten wandert wie die Lichtbibliothek bei Licht nach ganz unten in den Reiter Token setzen. Licht hier setzen öffnet das Dialogfenster in dem ein neues Licht angelegt wird ähnlich wie bei Token setzen. Außerdem wird der Reiter aus Lichtbibliothek setzen eingefügt, sodass Licht direkt aus der Biblithek gesetzt werden kann, gleich wie bei aus Tokenbibliothek setzen."
 - Auslegung der Menüstruktur wartet auf Bestätigung durch Emil (Rückfrage im Chat), Farbe wird vorher gebaut
+- Commit `2f86d7b` mit Tag `f6-abgenommen` (Freigabe Emil im Chat, 2026-11-28)
+
+
+## Aktueller Stand (2026-11-28, Einheit 34c Teil 1 gebaut: Lila für alle wirksamen Kreise)
+- `ui_dm/renderer.py`: `LIGHT_ACTIVE_COLOR` #A927F5 für die Pfade `bright` und `dim` (frei und getragen), die getragenen Pfade aus E-126 entfallen. Unwirksam grau, Symbole in der Farbe der Art (E-129)
+- Tests in `test_unit33b.py` bewusst geändert: Farbe der Kreise freier und getragener Lichter, Symbol in der Farbe der Art, aus und versteckter Träger grau. Gegenproben (Kreise gelb, Symbol lila) erkannt, Caches gelöscht
+- Rückfrage zur Menüstruktur (Teil 2) im Chat
+
+
+## Aktueller Stand (2026-11-28, Einheit 34c Teil 2 gebaut: einheitliches Kartenmenü)
+- Entscheidungen Emil im Chat (2026-11-28, E-130): Struktur wie in der Skizze, "Licht hier setzen" heißt "Licht hier anlegen". "Licht tragen" unverändert. Farbteil und Menüstruktur in einem Commit
+- `ui_dm/window.py`: `map_menu` in `_add_token_section` und `_add_light_map_section` geteilt. "Token hier anlegen" mit "Token-Bibliothek verwalten …" ganz unten, "Aus Token-Bibliothek" (gesperrt: ausgegrauter Eintrag wie bisher), "Licht hier anlegen" mit "Neues Licht …" und "Lichtbibliothek verwalten …", "Aus Lichtbibliothek" mit den Vorlagen. `ask_new_light` (ersetzbar), `new_light(x, y)` setzt an der Klickstelle, Name nur aus Leerraum gilt als leer, Fehler als Meldung. Hinweis ohne Grid "Licht anlegen: erst Grid kalibrieren"
+- `ui_dm/light_library_dialog.py`: `LightTemplateDialog(..., name_required=False)` als "Neues Licht", Name optional mit Platzhalter
+- Einzelheit: Bei gesperrter Token-Bibliothek bleibt der ausgegraute Eintrag an der Stelle von "Aus Token-Bibliothek" (wie bisher), bei der Lichtbibliothek steht er in "Aus Lichtbibliothek", weil dort die geladenen Vorlagen setzbar bleiben (E-125)
+- Tests: neu Neues Licht an der Klickstelle, ohne eigenen Namen (leer, Leerraum, Name der Art), Abbrechen und zu langer Name, Dialog mit optionalem Namen, einheitliche Struktur, "Neues Licht" in `OPENERS`. Bewusst geändert: Menütests in `test_unit34b.py`, `test_unit33b.py` (`test_map_menu_sets_light`, Kartenmenü bei ausgeblendeten Symbolen), `test_unit30.py` (Verwalten in "Token hier anlegen"), `test_ui_dm.py` (Hinweis ohne Grid)
+- Gegenproben (5, alle erkannt): nicht an der Klickstelle, Leerraum-Name, Name doch Pflicht, Token-Verwalten oben, Licht-Verwalten in "Aus Lichtbibliothek". Caches gelöscht
+- Ganze Suite: 2000 grün, 2 übersprungen (CPU 0 %). Langfassung nicht nötig (E-120)
+- Nachtrag "F6 Bedienung nach 34c" in der Feature-Datei, Haken offen. Wartet auf Praxischeck
+
+
+## Aktueller Stand (2026-11-28, Einheit 34c: Praxischeck, Freigabe und Commit)
+- Praxischeck im Fenstermodus (Emil im Chat, 2026-11-28): Kartenmenü und Untermenüs, Neues Licht an der Klickstelle, Farben, Spielerfenster ohne Licht-Daten, alle ja
+- Haken am Nachtrag "F6 und T4 Bedienung nach Einheit 34c" (Emil im Chat, 2026-11-28). Commit 34c freigegeben
+- Offen: E-121 (wann Lichtsymbole im DM-Fenster ausgeblendet werden, Farben hell und dämmrig teilweise erledigt durch E-129), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild am Beamer, E1), E-115 (Ausreißer am Beamer), S1 (`verify_backup` prüft keine Bibliothek), Phase 3 (T4 in Session, W4), E-094 Vorschlag. Prüfung nach dem Bau 34c in frischer Sitzung nach Wunsch

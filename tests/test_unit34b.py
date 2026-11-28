@@ -458,19 +458,91 @@ def test_template_name_never_in_snapshot(app):
 # --- DM-Fenster: Menüs ---
 
 
+def library_menu(window):
+    """Untermenü "Aus Lichtbibliothek" im Kartenmenü (34c, E-129)."""
+    return submenu(window.map_menu(150, 120), "Aus Lichtbibliothek")
+
+
+def create_menu(window):
+    """Untermenü "Licht hier anlegen" im Kartenmenü (34c, E-129)."""
+    return submenu(window.map_menu(150, 120), "Licht hier anlegen")
+
+
 def test_map_menu_shows_library_templates_and_sets_light(app):
     assert app.put_light_template(None, ("Lagerfeuer", "fire", 20, 40)) is None
-    lights = submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
+    lights = library_menu(app.dm_window)
     entries = titles(lights)
     assert entries[:2] == ["Fackel (20 / 20 Fuß)", "Kerze (5 / 5 Fuß)"]
-    assert "Lagerfeuer (20 / 40 Fuß)" in entries and entries[-2:] == [
+    assert "Lagerfeuer (20 / 40 Fuß)" in entries
+    assert titles(create_menu(app.dm_window)) == [
+        "Neues Licht …",
         "",
         "Lichtbibliothek verwalten …",
     ]
-    assert action(lights, "Lichtbibliothek verwalten …").isEnabled()
+    assert action(create_menu(app.dm_window), "Lichtbibliothek verwalten …").isEnabled()
     action(lights, "Lagerfeuer (20 / 40 Fuß)").trigger()
     light = next(iter(app.scene.lights.values()))
     assert (light.kind, light.bright, light.dim, light.name) == ("fire", 20, 40, "Lagerfeuer")
+
+
+def test_new_light_entry_places_light_at_click(app, monkeypatch):
+    """34c (E-129): "Licht hier anlegen" → "Neues Licht …" öffnet den Dialog, das Licht
+    entsteht an der Stelle des Rechtsklicks mit Art, Werten und Namen."""
+    window = app.dm_window
+    monkeypatch.setattr(window, "ask_new_light", lambda: ("Irrlicht", "magic", 10, 25))
+    menu = window.map_menu(170, 130)
+    action(submenu(menu, "Licht hier anlegen"), "Neues Licht …").trigger()
+    light = next(iter(app.scene.lights.values()))
+    assert (light.kind, light.bright, light.dim, light.name) == ("magic", 10, 25, "Irrlicht")
+    assert (light.x, light.y) == (170, 130) and light.token_id is None
+
+
+@pytest.mark.parametrize(("raw", "name"), [("", ""), ("   ", ""), ("Fackel", "")])
+def test_new_light_without_own_name(app, monkeypatch, raw, name):
+    monkeypatch.setattr(app.dm_window, "ask_new_light", lambda: (raw, "torch", 20, 20))
+    light_id = app.dm_window.new_light(100, 100)
+    assert app.scene.lights[light_id].name == name
+    assert light_label(app.scene.lights[light_id]) == "Fackel"
+
+
+def test_new_light_cancel_and_error(app, monkeypatch):
+    window = app.dm_window
+    monkeypatch.setattr(window, "ask_new_light", lambda: None)
+    assert window.new_light(100, 100) is None and app.scene.lights == {}
+    errors = []
+    monkeypatch.setattr(window, "show_error", lambda t, m: errors.append(m))
+    monkeypatch.setattr(window, "ask_new_light", lambda: ("x" * 61, "torch", 20, 20))
+    assert window.new_light(100, 100) is None and app.scene.lights == {}
+    assert errors and "länger als 60" in errors[0]
+
+
+def test_new_light_dialog_name_optional(qapp):
+    dialog = LightTemplateDialog(None, None, name_required=False)
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert dialog.windowTitle() == "Neues Licht" and ok.isEnabled()  # ohne Namen erlaubt
+    assert dialog.result_input() == ("", "torch", 20, 20)
+    dialog.bright_box.setValue(0)
+    dialog.dim_box.setValue(0)
+    assert not ok.isEnabled()  # 0/0 weiter abgelehnt
+    dialog.deleteLater()
+
+
+def test_map_menu_structure_uniform(app):
+    """34c (E-129): Token und Licht je "… hier anlegen" mit Verwalten ganz unten und
+    "Aus …-Bibliothek"."""
+    menu = app.dm_window.map_menu(150, 120)
+    assert [t for t in titles(menu) if t] == [
+        "Token hier anlegen",
+        "Aus Token-Bibliothek",
+        "Licht hier anlegen",
+        "Aus Lichtbibliothek",
+    ]
+    assert titles(submenu(menu, "Token hier anlegen"))[-2:] == ["", "Token-Bibliothek verwalten …"]
+    assert titles(submenu(menu, "Licht hier anlegen")) == [
+        "Neues Licht …",
+        "",
+        "Lichtbibliothek verwalten …",
+    ]
 
 
 def test_carry_menu_from_library(app):
@@ -490,7 +562,7 @@ def test_locked_at_start_shows_defaults_and_reason(qapp, tmp_path):
     a = make_app(tmp_path)
     try:
         for menu in (
-            submenu(a.dm_window.map_menu(150, 120), "Licht hier setzen"),
+            library_menu(a.dm_window),
             submenu(
                 a.dm_window.token_menu(a.scene.create_token(300, 200, "#202020").id), "Licht tragen"
             ),
@@ -499,9 +571,8 @@ def test_locked_at_start_shows_defaults_and_reason(qapp, tmp_path):
             assert "Fackel (20 / 20 Fuß)" in entries and "Kerze (5 / 5 Fuß)" in entries
             locked = action(menu, "Lichtbibliothek gesperrt")
             assert not locked.isEnabled() and "gesperrt" in locked.toolTip()
-        lights = submenu(a.dm_window.map_menu(150, 120), "Licht hier setzen")
-        assert not action(lights, "Lichtbibliothek verwalten …").isEnabled()
-        action(lights, "Fackel (20 / 20 Fuß)").trigger()
+        assert not action(create_menu(a.dm_window), "Lichtbibliothek verwalten …").isEnabled()
+        action(library_menu(a.dm_window), "Fackel (20 / 20 Fuß)").trigger()
         assert next(iter(a.scene.lights.values())).kind == "torch"
     finally:
         close(a)
@@ -510,9 +581,10 @@ def test_locked_at_start_shows_defaults_and_reason(qapp, tmp_path):
 def test_emptied_library_shows_defaults_and_manage_stays(app):
     for name in list(app.light_library.names()):
         assert app.remove_light_template(name) is None
-    lights = submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
+    lights = library_menu(app.dm_window)
     assert "Fackel (20 / 20 Fuß)" in titles(lights)
-    assert action(lights, "Lichtbibliothek verwalten …").isEnabled()  # Anlegen möglich
+    # Anlegen möglich
+    assert action(create_menu(app.dm_window), "Lichtbibliothek verwalten …").isEnabled()
     assert "Lichtbibliothek gesperrt" not in titles(lights)
 
 
@@ -523,11 +595,11 @@ def test_lock_during_session_keeps_loaded_templates(app, tmp_path):
     light_library_path(tmp_path).write_text('{"format": 1, "templates": []}\n', encoding="utf-8")
     problem = app.put_light_template(None, ("Zauber", "magic", 10, 10))
     assert problem and "außerhalb" in problem
-    lights = submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
+    lights = library_menu(app.dm_window)
     entries = titles(lights)
     assert "Lagerfeuer (20 / 40 Fuß)" in entries and "Zauber (10 / 10 Fuß)" not in entries
     assert "Lichtbibliothek gesperrt" in entries
-    assert not action(lights, "Lichtbibliothek verwalten …").isEnabled()
+    assert not action(create_menu(app.dm_window), "Lichtbibliothek verwalten …").isEnabled()
     action(lights, "Lagerfeuer (20 / 40 Fuß)").trigger()
     assert next(iter(app.scene.lights.values())).kind == "fire"
 
@@ -540,8 +612,8 @@ def test_light_entries_survive_locked_token_library(qapp, tmp_path):
         assert a.library_error and a.light_library_file.error is None
         menu = a.dm_window.map_menu(150, 120)
         assert "Token-Bibliothek gesperrt (Datei fehlerhaft)" in titles(menu)
-        lights = submenu(menu, "Licht hier setzen")
-        assert action(lights, "Lichtbibliothek verwalten …").isEnabled()
+        assert "Aus Lichtbibliothek" in titles(menu)
+        assert action(create_menu(a.dm_window), "Lichtbibliothek verwalten …").isEnabled()
         assert a.put_light_template(None, ("Lagerfeuer", "fire", 20, 40)) is None
     finally:
         close(a)
@@ -600,9 +672,7 @@ def test_light_write_error_keeps_menu_and_file(app, tmp_path, monkeypatch):
     assert problem and problem.startswith("Lichtbibliothek nicht gespeichert")
     assert "Zauber" not in app.light_library and app.light_library_file.error is None
     assert light_library_path(tmp_path).read_bytes() == before
-    assert "Zauber (10 / 10 Fuß)" not in titles(
-        submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
-    )
+    assert "Zauber (10 / 10 Fuß)" not in titles(library_menu(app.dm_window))
 
 
 def test_light_lock_checked_before_fingerprint(qapp, tmp_path, monkeypatch):
@@ -682,7 +752,7 @@ def test_save_entry_disabled_when_locked(qapp, tmp_path):
 
 def test_ampersand_masked_in_light_menus(app):
     assert app.put_light_template(None, ("Tom & Jerry", "magic", 10, 10)) is None
-    lights = submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
+    lights = library_menu(app.dm_window)
     assert "Tom && Jerry (10 / 10 Fuß)" in titles(lights)
     app.dm_window.set_light("magic", 300, 220, 10, 10, "Tom & Jerry")
     app.scene.add_token(Token("m", 300, 220, "#202020", True))
@@ -811,8 +881,7 @@ def test_template_dialog_removed_after_close(app):
 def test_manage_entry_opens_app_dialog(app, monkeypatch):
     opened = []
     monkeypatch.setattr(app.dm_window, "manage_light_library", lambda *a: opened.append(a))
-    lights = submenu(app.dm_window.map_menu(150, 120), "Licht hier setzen")
-    action(lights, "Lichtbibliothek verwalten …").trigger()
+    action(create_menu(app.dm_window), "Lichtbibliothek verwalten …").trigger()
     assert len(opened) == 1
     templates, put, remove = opened[0]
     assert [t.name for t in templates()] == sorted(

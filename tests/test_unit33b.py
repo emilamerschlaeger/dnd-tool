@@ -14,6 +14,7 @@ from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.scene import Token  # noqa: E402
 from dnd_tool.core.walls import DOOR, Wall  # noqa: E402
 from dnd_tool.ui_dm.renderer import (  # noqa: E402
+    LIGHT_COLORS,
     LIGHT_INACTIVE_COLOR,
     DmLightItem,
 )
@@ -66,6 +67,10 @@ def test_free_light_symbol_and_ranges(app):
     assert "Fackel" in item.toolTip() and "20 / 20" in item.toolTip()
     assert not renderer.light_ranges["bright"].path().isEmpty()
     assert not renderer.light_ranges["dim"].path().isEmpty()
+    # E-129: Kreise aller wirksamen Lichter lila, das Symbol behält die Farbe der Art
+    assert renderer.light_ranges["bright"].pen().color() == QColor("#A927F5")
+    assert renderer.light_ranges["dim"].pen().color() == QColor("#A927F5")
+    assert item.brush().color() == QColor(LIGHT_COLORS["torch"])
     for path_item in renderer.light_ranges.values():
         assert path_item.acceptedMouseButtons() == Qt.MouseButton.NoButton  # Kreise ohne Maus
 
@@ -74,23 +79,23 @@ def test_carried_light_has_no_symbol_but_ranges(app):
     app.scene.add_token(Token("m", 300, 220, "#202020", True))
     app.dm_window.carry_light("m", "lamp")
     assert app.dm_renderer.light_items == {}
-    # E-126: getragen und wirksam in eigener Farbe, nicht im Pfad der freien Quellen
+    # E-126, E-129: getragen und wirksam lila wie jedes wirksame Licht
     ranges = app.dm_renderer.light_ranges
-    assert not ranges["dim_carried"].path().isEmpty() and ranges["dim"].path().isEmpty()
-    assert ranges["dim_carried"].pen().color() == QColor("#A927F5")
-    assert ranges["bright_carried"].pen().color() == QColor("#A927F5")
+    assert not ranges["dim"].path().isEmpty() and ranges["dim_off"].path().isEmpty()
+    assert ranges["dim"].pen().color() == QColor("#A927F5")
     app.scene.set_light_on(app.scene.carried_light("m").id, False)  # aus: grau wie jede
-    assert ranges["dim_carried"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
+    assert ranges["dim"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
+    assert ranges["dim_off"].pen().color() == QColor(LIGHT_INACTIVE_COLOR)
 
 
 def test_carried_light_of_hidden_token_grey(app):
     """N3 nach 34: Licht eines für Spieler versteckten Trägers wirkt nicht, also grau statt
-    #A927F5 (E-117, E-126)."""
+    lila (E-117, E-126, E-129)."""
     app.scene.add_token(Token("v", 300, 220, "#202020", False))
     app.dm_window.carry_light("v", "lamp")
     QApplication.processEvents()
     ranges = app.dm_renderer.light_ranges
-    assert ranges["dim_carried"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
+    assert ranges["dim"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
 
 
 def test_inactive_light_grey_with_reason(app):
@@ -223,16 +228,15 @@ def test_drag_ends_on_scene_change(app, tmp_path):
 
 def test_map_menu_sets_light(app):
     menu = app.dm_window.map_menu(150, 120)
-    sub = submenu(menu, "Licht hier setzen")
-    # 34b: Vorlagen alphabetisch, Trennstrich, Verwalten (N2, M1 der Prüfung des Plans 34)
+    sub = submenu(menu, "Aus Lichtbibliothek")
+    # 34b: Vorlagen alphabetisch (N2). 34c: in "Aus Lichtbibliothek", Verwalten unter
+    # "Licht hier anlegen" (E-129)
     assert titles(sub) == [
         "Fackel (20 / 20 Fuß)",
         "Kerze (5 / 5 Fuß)",
         "Lampe (15 / 30 Fuß)",
         "Laterne mit Kapuze (30 / 30 Fuß)",
         "Laterne, Kapuze unten (0 / 5 Fuß)",
-        "",
-        "Lichtbibliothek verwalten …",
     ]
     app.dm_window.action_lights.setChecked(False)
     sub.actions()[0].trigger()
@@ -326,7 +330,7 @@ def test_context_menu_routes_to_light_menu_only_when_visible(app):
     window.set_light("torch", 300, 200)
     window.action_lights.setChecked(False)
     menu = window.context_menu(300, 200, None)
-    assert "Licht hier setzen" in titles(menu)  # Kartenmenü, Symbol ist aus
+    assert "Licht hier anlegen" in titles(menu)  # Kartenmenü, Symbol ist aus
 
 
 # --- Nacharbeit nach der Prüfung nach dem Bau 33 ---

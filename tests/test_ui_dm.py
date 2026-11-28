@@ -640,7 +640,7 @@ def test_map_menu_without_grid_only_hint(app):
     menu = app.dm_window.map_menu(100, 100)
     texts = [a.text() for a in menu.actions()]
     # F6 (E-117): Lichter brauchen das Grid ebenso, zweiter ausgegrauter Hinweis
-    assert texts == ["Token anlegen: erst Grid kalibrieren", "Licht setzen: erst Grid kalibrieren"]
+    assert texts == ["Token anlegen: erst Grid kalibrieren", "Licht anlegen: erst Grid kalibrieren"]
     assert not any(action.isEnabled() for action in menu.actions())
 
 
