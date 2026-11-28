@@ -78,6 +78,7 @@ LIGHT_COLORS = {
     "other": "#e0e0e0",
 }
 LIGHT_RANGE_COLOR = "#ffcc33"
+LIGHT_CARRIED_COLOR = "#A927F5"  # Kreise getragener Lichter (Entscheidung Emil, E-126)
 LIGHT_INACTIVE_COLOR = "#909090"
 
 HIDDEN_OPACITY = 0.5
@@ -353,13 +354,16 @@ class DmRenderer:
         self.open_end_points: list[tuple[float, float]] = []
         self._open_ends_version: int | None = None
         self.items: dict[str, DmTokenItem] = {}
-        # Lichtquellen (F6): Symbole freier Quellen, Reichweiten als vier Pfade (hell und
-        # dämmrig, wirksam und nicht wirksam), alle ohne Maus außer den Symbolen
+        # Lichtquellen (F6): Symbole freier Quellen, Reichweiten als sechs Pfade (hell und
+        # dämmrig, frei wirksam, getragen wirksam, nicht wirksam), alle ohne Maus außer den
+        # Symbolen
         self.light_items: dict[str, DmLightItem] = {}
         self.light_ranges: dict[str, QGraphicsPathItem] = {}
         for name, color, style in (
             ("bright", LIGHT_RANGE_COLOR, Qt.PenStyle.DashLine),
             ("dim", LIGHT_RANGE_COLOR, Qt.PenStyle.DotLine),
+            ("bright_carried", LIGHT_CARRIED_COLOR, Qt.PenStyle.DashLine),
+            ("dim_carried", LIGHT_CARRIED_COLOR, Qt.PenStyle.DotLine),
             ("bright_off", LIGHT_INACTIVE_COLOR, Qt.PenStyle.DashLine),
             ("dim_off", LIGHT_INACTIVE_COLOR, Qt.PenStyle.DotLine),
         ):
@@ -491,7 +495,8 @@ class DmRenderer:
                 half = model.token_diameter(token) / 2
             if cell is None:
                 continue
-            suffix = "" if active else "_off"
+            # Getragen und wirksam in eigener Farbe (E-126), unwirksam immer grau
+            suffix = ("" if light.token_id is None else "_carried") if active else "_off"
             for kind, feet in (("bright", light.bright), ("dim", light.bright + light.dim)):
                 reach = feet / model.feet_per_cell * cell
                 if reach <= 0:

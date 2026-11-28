@@ -74,7 +74,13 @@ def test_carried_light_has_no_symbol_but_ranges(app):
     app.scene.add_token(Token("m", 300, 220, "#202020", True))
     app.dm_window.carry_light("m", "lamp")
     assert app.dm_renderer.light_items == {}
-    assert not app.dm_renderer.light_ranges["dim"].path().isEmpty()
+    # E-126: getragen und wirksam in eigener Farbe, nicht im Pfad der freien Quellen
+    ranges = app.dm_renderer.light_ranges
+    assert not ranges["dim_carried"].path().isEmpty() and ranges["dim"].path().isEmpty()
+    assert ranges["dim_carried"].pen().color() == QColor("#A927F5")
+    assert ranges["bright_carried"].pen().color() == QColor("#A927F5")
+    app.scene.set_light_on(app.scene.carried_light("m").id, False)  # aus: grau wie jede
+    assert ranges["dim_carried"].path().isEmpty() and not ranges["dim_off"].path().isEmpty()
 
 
 def test_inactive_light_grey_with_reason(app):
