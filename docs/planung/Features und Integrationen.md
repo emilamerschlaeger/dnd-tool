@@ -516,3 +516,12 @@ Anlass: Prüfung nach dem Bau zu 33 (N8), Entscheidung Emil im Chat (E-122). Än
 - F6 (Korrektur): Änderungen am Licht schreiben nie Gedächtnis. Es entsteht bei den bisherigen Ereignissen (E-067): Ablegen einer Spielerfigur, Tür, Sicht einschalten, "Szene zeigen".
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-27)
+
+## Nachtrag (Claude, 2026-11-28): F6 Lichtbibliothek (Einheit 34)
+Anlass: Plan 34 nach Prüfung, Entscheidungen Emil im Chat (E-123, E-124). Ändert im Nachtrag "F6 Lichtquellen (Einheiten 33a und 33b)" den Satz zu älteren Ständen, der freigegebene Text bleibt stehen.
+- F6 (Präzisierung): Lichtvorlagen in einer eigenen Bibliothek (Name, Art, hell, dämmrig), vorbelegt mit Kerze, Lampe, Laterne mit Kapuze, "Laterne, Kapuze unten" und Fackel nach E-116. Feste Arten: diese fünf, dazu Feuer, Magie und Sonstiges (ohne Vorgabe, nur über eine eigene Vorlage setzbar). Anlegen, Ändern, Löschen im Dialog, ein gesetztes Licht lässt sich als Vorlage speichern.
+- Akzeptanz: Eine Vorlage wirkt nur beim Einsetzen. Ändern, Umbenennen oder Löschen einer Vorlage ändert kein gesetztes Licht, jede Szene lädt auch ohne Bibliothek. Eine beschädigte, nicht lesbare oder von außen geänderte Bibliotheksdatei wird nie überschrieben und nie als leer oder vorbelegt behandelt, die Lichtbibliothek ist dann gesperrt, die Token-Bibliothek nicht (und umgekehrt). Wird sie während der Sitzung gesperrt, bleiben die geladenen Vorlagen setzbar. Ist keine Vorlage geladen (Datei beim Start fehlerhaft oder Bibliothek geleert), lassen sich die Vorgaben weiter setzen. Eine geleerte Bibliothek bleibt leer. Spieler sehen nie Name, Art oder Werte.
+- T4 (Änderung der Beschriftungen): Die Einträge der Token-Bibliothek heißen künftig "Aus Token-Bibliothek", "Token-Bibliothek verwalten …", "In Token-Bibliothek speichern …" und "Token-Bibliothek gesperrt (Datei fehlerhaft)" statt "Aus Bibliothek", "Bibliothek verwalten …", "In Bibliothek speichern …" und "Bibliothek gesperrt (Datei fehlerhaft)". Verhalten unverändert.
+- F6 (Korrektur zu älteren Ständen): Stände vor 33 öffnen Szenen mit Lichtern weiter und verlieren die Lichter beim Speichern. Der Stand von 33 öffnet Szenen mit eigenem Lichtnamen oder den Arten Feuer, Magie, Sonstiges nicht (Abbruch mit Meldung, kein Verlust).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)

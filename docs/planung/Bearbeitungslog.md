@@ -3054,3 +3054,147 @@ Befunde (von Emil im Chat übergeben): kein hoher, kein Leck durch Licht gefunde
 - Langfassungen (Last 1 %, im Hintergrund): mit Sicht erstmals mit Lichtern, 20000 Aktionen in 17,6 min (vorher 11 bis 12 min, mehr Rechenaufwand durch Lichter und Vergleichsrechnung), 603 Lichtaktionen, langsamste Aktion 1045 ms, Speicherwachstum (robuste Steigung) +12 MB, grün. Ohne Sicht 2,3 min, -6 MB, grün
 - Offen: Freigabe und Commit "Nacharbeiten nach Prüfung zu 33", danach Plan 34 (Lichtbibliothek, mit der Architekturfrage M5 und Prüfung in frischer Sitzung)
 - Freigabe Emil im Chat (2026-11-27): Commit "Nacharbeiten nach Prüfung zu 33: Ablegen am Ursprung, Speichergrenze über robuste Steigung, Tests mit Maus und 10 Lichtern". Nächster Schritt: Plan 34
+
+
+## Aktueller Stand (2026-11-27, Plan Einheit 34 F6: Lichtbibliothek, Vorschlag)
+Status: Vorschlag Claude, wartet auf Freigabe Emil. Grundlage: E-116 (Lichtarten als Vorlagen-Bibliothek wie T4), M5 der Prüfung nach dem Bau 33.
+
+### Architekturfrage M5: Was steht in der Szene?
+- Variante A (Vorschlag): Die Szene bleibt eigenständig. Jede Lichtquelle speichert eine feste Art aus einer kurzen Liste im Code (Anzeige und spätere Animation, E1), ihre Werte und neu einen Namen zur Anzeige. Eine Vorlage der Bibliothek ist nur eine Voreinstellung (Name, Art, hell, dämmrig). Umbenennen oder Löschen in der Bibliothek ändert keine Szene, jede Szene lädt auch ohne Bibliothek
+- Variante B (verworfen): Die Szene verweist auf die Vorlage. Löschen in der Bibliothek oder eine fehlende Datei machte Szenen unladbar oder änderte ihr Licht still
+- Feste Arten (Kennung im Code, Anzeigename): Kerze, Lampe, Laterne mit Kapuze, Laterne Kapuze unten, Fackel, Feuer, Sonstiges. Neu sind "Feuer" (für Lagerfeuer und ähnliches, ohne Regelwert, E-116) und "Sonstiges". Die Werte aus E-116 bleiben die Vorbelegung der Bibliothek
+
+### Plan Einheit 34
+- `core/scene.py`: Lichtarten als feste Liste mit Anzeigename (Feuer, Sonstiges ergänzt). `LightSource.name` (Anzeigename, leer heißt Name der Art). `add_light` und `carry_light` nehmen Art, Werte und Namen aus einer Vorlage statt nur der Art
+- `storage/light_library.py` (neu, Muster `storage/library.py`): Datei `bibliothek/licht.json`, Format 1, Vorlagen mit Name, Art, hell, dämmrig, streng geprüft. Fehlt die Datei: Vorbelegung nach E-116 (Kerze, Lampe, Laterne mit Kapuze, Laterne Kapuze unten, Fackel). Beschädigte oder seit dem Start von außen geänderte Datei wird nie überschrieben, die Lichtbibliothek ist dann für die Sitzung gesperrt (wie T4)
+- `storage/scene_file.py`: optionales Feld `name` am Licht, streng geprüft (Text, Länge begrenzt). Ältere Stände ignorieren es
+- `app.py`: Lichtbibliothek beim Start laden, Fehler als Meldung, Schreiben über denselben sicheren Weg wie T4
+- `ui_dm/window.py`: "Licht hier setzen" und "Licht tragen" zeigen die Vorlagen der Bibliothek (gesperrt: ausgegrauter Eintrag mit Grund). Am Lichtsymbol und beim getragenen Licht "In Lichtbibliothek speichern …" (Name abfragen, vorhandener Name fragt vor dem Ersetzen). "Lichtbibliothek verwalten …" im Kartenmenü: Dialog mit Liste, Anlegen, Ändern (Name, Art, Werte), Löschen mit Rückfrage. Dialoge abgeräumt. Tooltip zeigt den Namen
+- Spielerbild: unverändert, Name und Art nie im Snapshot
+- Tests: Bibliothek laden, speichern, Vorbelegung, beschädigte Datei gesperrt und unverändert, von außen geänderte Datei nicht überschrieben, Namen ohne Groß- und Kleinschreibung eindeutig, Szenen laden ohne Bibliothek und nach Löschen einer Vorlage unverändert, Name im Format (kaputt bricht ab), Menüs aus der Bibliothek, Speichern aus einem Licht, Verwalten-Dialog, Kennwort-Test mit Vorlagenname
+- Sabotagen: Szene verweist doch auf die Vorlage, beschädigte Datei wird überschrieben, Änderung von außen überschrieben, Name im Snapshot, Vorbelegung fehlt, Name nicht geprüft
+- Langfassung: nicht nötig (E-120, keine Änderung an der Sichtrechnung)
+- Praxischeck im Fenstermodus
+- Größtes Risiko: Datenverlust in der Bibliotheksdatei (wie bei T4). Gegenmaßnahmen: gleicher sicherer Schreibweg, Fingerabdruck, Sperre bei Beschädigung
+- Alternative: keine eigene Datei, eigene Lichtarten nur je Szene. Einfacher, aber ein selbst angelegtes Lagerfeuer stünde nicht in der nächsten Szene zur Verfügung
+- Prüfung des Plans in frischer Sitzung vor dem Bau (Architekturfrage M5, Szenenformat)
+
+
+## Aktueller Stand (2026-11-27, Plan 34 freigegeben, Prüfung des Plans)
+- Entscheidung Emil im Chat (2026-11-27): Plan 34 mit Variante A freigegeben (E-123)
+- Prüfprompt für die Prüfung des Plans in frischer Sitzung im Chat. Wartet auf die Befunde
+
+
+## Übergabe an neue Sitzung (2026-11-28, vor der Prüfung des Plans 34)
+Anlass: Kontextgrenze, Wunsch Emil.
+
+Stand Git: letzter Commit `17512e1` (Nacharbeiten nach Prüfung zu 33). Nicht committet, nur Planungsdateien: Plan 34 im Bearbeitungslog, E-123 im Entscheidungslog (gehen mit dem Bau von 34 in einen gemeinsamen Commit). Ungetrackt wie immer `einstellungen/`, `szenen/`. Ganze Suite zuletzt 1890 grün, 2 übersprungen (2026-11-27).
+
+Erledigt seit der letzten Übergabe (alle committet):
+- Einheit 31 und 31b (F5, Sichtweiten in Fuß, runder Bereich, Grundhelligkeit, Fuß pro Feld) samt Nacharbeit und Speicherleck Rechtsklick-Menü
+- Einheit 32 (M1a): Diagnose Ausreißer und Speicher, Bibliotheksdialog abgeräumt
+- Einheit 33a und 33b (F6 Lichtquellen in Sicht, Speicher und DM-Fenster) samt Nacharbeit nach der Prüfung nach dem Bau
+- CLAUDE.md: Freigaben nur für Pläne, neue Features, Commits, Haken, Änderungen an CLAUDE.md und Abweichungen von Entscheidungen. Innerhalb eines freigegebenen Plans entscheidet Claude Einzelheiten selbst und nennt sie (E-121)
+
+Wichtige Regeln aus dieser Zeit:
+- Langfassungen der Dauertests nur vor Abnahme, vor dem Beamer-Termin und bei Änderungen an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`, dann im Hintergrund (E-120). Speichergrenze 50 MB über die robuste Steigung (E-122). Die Langfassung mit Sicht dauert mit Lichtern etwa 18 min
+- `ui_dm` importiert nur `core` und `ui_common` (Architekturtest)
+- Quelldateien nie per PowerShell `Set-Content` ändern (BOM)
+
+Offen, in dieser Reihenfolge:
+1. Befunde der Prüfung des Plans 34 von Emil entgegennehmen, bewerten, nur Richtungsfragen stellen, Plan überarbeiten
+2. Einheit 34 (Lichtbibliothek, Variante A nach E-123) bauen: Tests, Sabotagen, Praxischeck, Commit nach Freigabe, Prüfung nach dem Bau
+3. Merkposten: E-121/E-122 (wann Lichtsymbole im DM-Fenster ausgeblendet werden, Farben hell und dämmrig), E-116 (gemalte Lichtflächen, Kegel, Darstellung von dämmrig im Spielerbild, E1), E-115 (Ausreißer im Spielerbild am Beamer messen), F6-Abnahme und Phase 3 abnehmen (W4 zurückgestellt bis `.dd2vtt`-Dateien vorliegen)
+
+
+## Aktueller Stand (2026-11-28, Prüfung Plan 34, Bewertung und Plan überarbeitet)
+Sitzungsbeginn: ganze Suite 1890 grün, 2 übersprungen (CPU 3 %). Befunde der Prüfung des Plans 34: H1, H2, M1 bis M7, N1 bis N10, alle am Code bestätigt und übernommen.
+
+Entscheidungen Emil im Chat (2026-11-28, E-124):
+- Frage 1 ja: Szenen aus 34 mit eigenem Lichtnamen oder neuer Art öffnen im Stand 33 nicht (sauberer Abbruch, kein Verlust). Korrektur-Nachtrag in der Feature-Datei (H1)
+- Frage 2 ja: gemeinsame Bausteine beider Bibliotheken statt Kopie, Umbau T4 (M2)
+- Frage 3 ja: Art "Magie" jetzt in die feste Liste, ohne Vorbelegung (M7)
+- Frage 4 ja: zweite Prüfung des überarbeiteten Plans in frischer Sitzung
+
+### Plan Einheit 34 (F6), überarbeitet (ersetzt die Abschnitte zu Modulen, Tests, Sabotagen und Risiko im Plan vom 2026-11-27; Variante A nach E-123 bleibt)
+Core:
+- `core/names.py` (neu): `clean_name` und Längengrenze 60 aus `core/library.py` hierher, damit `core/scene.py` sie ohne Zirkelimport nutzt (M2)
+- `core/scene.py`: `LIGHT_KINDS` ordnet nur noch Kennung zu Anzeigename, für alle Arten: Kerze, Lampe, Laterne mit Kapuze, "Laterne, Kapuze unten" (Name wie bisher im Code, N3), Fackel, Feuer, Magie, Sonstiges. `LIGHT_DEFAULTS` (Kennung zu hell, dämmrig) nur für die fünf Regelarten nach E-116 (M3). `LightSource.name` (leer heißt Name der Art). `add_light(kind, x, y, bright=None, dim=None, name="")` und `carry_light(token_id, kind, replace=False, bright=None, dim=None, name="")`: ohne Werte gilt die Vorgabe der Art, Art ohne Vorgabe ohne Werte bricht ab, Name wird bereinigt geprüft. Bestehende Aufrufe in Tests und Dauertest bleiben gültig. Hilfsfunktion `light_label(light)` (M4)
+- `core/library.py` umgebaut (M2): gemeinsame Namensammlung `NamedLibrary` (Namen ohne Groß- und Kleinschreibung eindeutig, `get`, `put`, `rename`, `remove`, `names` alphabetisch, Prüf-Haken je Vorlagentyp). `TokenLibrary` darauf, Verhalten unverändert
+- `core/light_library.py` (neu): `LightTemplate` (Name, Art, hell, dämmrig, geprüft, 0/0 unzulässig), `LightLibrary` auf `NamedLibrary`, Vorbelegung aus `LIGHT_DEFAULTS`
+Storage und App:
+- `storage/library.py` umgebaut: gemeinsamer Teil für Laden mit Fingerabdruck und Schreiben über `atomic_write_text`, je Bibliothek nur Pfad und Umwandlung (Token: Format wie bisher, Licht: `bibliothek/licht.json`, Format 1, streng geprüft)
+- `app.py`: ein gemeinsamer Baustein je Bibliotheksdatei (Pfad, Prüfsumme, Sperrgrund, Schreiben mit Sperre), zwei Exemplare. Sperren unabhängig (M1). Vorbelegung bei fehlender Datei nur im Speicher, die Datei entsteht beim ersten Schreiben, hat ein anderes Fenster sie inzwischen angelegt, greift die Sperre. Geleerte Liste wird als leere Liste geschrieben und nie neu befüllt. Nicht lesbare oder beschädigte Datei: gesperrt, nie vorbelegt, nie überschrieben (M6). Starthinweis nennt beide Bibliotheken
+- `storage/scene_file.py`: `name` am Licht nur geschrieben, wenn er vom Namen der Art abweicht, nie leer (H1). Schlüsselprüfung "Pflicht ⊆ Schlüssel ⊆ Pflicht ∪ {name}", `name` streng: Text, nicht leer, bereits bereinigt, höchstens 60 Zeichen (N10). Neue Arten wie alle Arten über `LIGHT_KINDS`
+Oberfläche (`ui_dm/window.py`):
+- Alle Licht-Einträge im Untermenü "Licht hier setzen": Vorlagen alphabetisch mit Werten, Trennstrich, "Lichtbibliothek verwalten …". Das Ende der Token-Einträge kann sie nicht verschlucken (M1). "Licht tragen" ebenso
+- Lichtbibliothek gesperrt oder leer: die fünf Vorgaben aus E-116 als nur lesbare Einträge, gesperrt dazu ausgegrauter Eintrag mit Grund. Verwalten auch bei leerer Bibliothek aktiv, gesperrt ausgegraut (H2)
+- Token-Einträge heißen "Token-Bibliothek gesperrt (Datei fehlerhaft)", "Aus Token-Bibliothek", "Token-Bibliothek verwalten …", "In Token-Bibliothek speichern …", Meldungen entsprechend (M1)
+- "In Lichtbibliothek speichern …" am Lichtsymbol, am getragenen Licht und im Untermenü "Licht hier: …" (N6), gesperrt ausgegraut mit Grund. Vorhandener Name fragt vor dem Ersetzen
+- Verwalten-Dialog nach dem Muster `LibraryDialog`: Abfragen als ersetzbare Methoden, `deleteLater` (E-115), Werte über `LightValuesDialog` (0/0 abgelehnt), Anlegen, Ändern (Name, Art, Werte), Löschen mit Rückfrage (N5)
+- "&" in allen Licht-Menüs maskiert, auch "Licht hier: {name}". Tooltip als reiner Text mit Name, Art und Werten (N1, N4). `LIGHT_COLORS` für Feuer, Magie, Sonstiges (N4)
+- Nach "Lichtwerte …" bleibt der Name. Umbenennen in der Szene ist nicht im Plan (Idee, nicht gebaut)
+Doku:
+- Feature-Datei: Nachtrag "F6 Lichtbibliothek" mit Akzeptanz und Korrektur aus H1 (M5), eigener Haken
+- `.gitignore`: Kommentar nennt beide Bibliotheken. Lücke in `verify_backup` (prüft keine Bibliothek, bestand schon) als Merkposten zu S1, nicht in 34 (N7)
+Spielerbild: unverändert, Name und Art nie im Snapshot.
+
+Tests:
+- T4-Tests unverändert als Regression, nur Menübeschriftungen angepasst
+- Lichtbibliothek: laden, speichern, Vorbelegung nur im Speicher, erste Schreibung legt Datei an, geleerte Liste bleibt nach Neustart leer, beschädigte und nicht lesbare Datei gesperrt und unverändert und nie vorbelegt, von außen geänderte Datei nicht überschrieben, zwei gleichzeitig gestartete Fenster mit Vorbelegung (das zweite sperrt beim Schreiben), Namen ohne Groß- und Kleinschreibung eindeutig
+- Unabhängige Sperren: kaputte Token-Bibliothek sperrt die Lichtbibliothek nicht und umgekehrt, Licht-Einträge auch bei gesperrter Token-Bibliothek im Menü
+- Rückfall: gesperrt oder leer stehen die Vorgaben im Menü, Verwalten bei leerer Bibliothek aktiv
+- Szenenformat: `name` nur bei Abweichung geschrieben, nie leer, Ladetests je Ungültigkeit (fehlender Pflichtschlüssel, fremder Schlüssel, `name` leer, nur Leerraum, nicht bereinigt, zu lang, kein Text), neue Arten laden, Szene lädt ohne Bibliothek und nach Löschen oder Ändern einer Vorlage unverändert, Vollständigkeitssatz `LIGHT_SAVED` um `name` ergänzt
+- Core-API: Aufruf ohne Werte nimmt die Vorgabe, Art ohne Vorgabe ohne Werte bricht ab
+- Menüs aus der Bibliothek, Speichern aus einem Licht (alle drei Stellen), Verwalten-Dialog, "&" maskiert, Tooltip als reiner Text
+- Kennwort-Tests: Kennwort im Namen eines gesetzten Lichts und in einer Vorlage, Art "fire" nie im Snapshot (N8)
+Sabotagen: Szene verweist doch auf die Vorlage, beschädigte Datei überschrieben, Änderung von außen überschrieben, Name im Snapshot, Vorbelegung fehlt, Name nicht geprüft, Rückfall bei Sperre fehlt, Sperren gekoppelt, `name` immer geschrieben, leere Liste neu befüllt, Namensvergleich mit Groß- und Kleinschreibung, "&" nicht maskiert (N9).
+Langfassung: nicht nötig (E-120, keine Änderung an Sicht, Renderer oder Snapshot).
+Praxischeck im Fenstermodus.
+Größtes Risiko: Rückschritt in der Token-Bibliothek durch den Umbau. Gegenmaßnahme: T4-Tests unverändert, Umbau zuerst ohne Lichtbibliothek mit grüner Suite, erst danach die Lichtbibliothek.
+Alternative: Kopie mit gespiegelten Tests (weniger Risiko jetzt, doppelte Pflege bei jeder Sicherheitskorrektur), von Emil verworfen (E-124).
+Ablauf: 34a Umbau der Bibliotheken (T4 unverändert grün), 34b Lichtbibliothek, Szenenformat, Oberfläche, Praxischeck. Zweite Prüfung des Plans in frischer Sitzung vor dem Bau.
+
+
+## Aktueller Stand (2026-11-28, zweite Prüfung Plan 34, Bewertung)
+Befunde der zweiten Prüfung: H1, M1 bis M6, N1 bis N9, alle am Code bestätigt (`renderer.py:445`, `window.py:1946`, `test_m1a_performance.py:451/464`, Monkeypatch `test_unit30.py:316/336`, `OPENERS` in `test_unit32.py`) und übernommen. Abgleich: H1 bis M7 der ersten Prüfung gelöst, Lücken als neue Befunde.
+
+### Nachtrag zum überarbeiteten Plan 34 (2026-11-28)
+Schnittstellen, die bleiben (H1): Die T4-Tests laufen unverändert, deshalb bleiben als Delegation an den gemeinsamen Baustein `app.library`, `app.library_error`, `app.library_path`, `app._write_library()` (ohne Argument schreibt es `app.library`), `app.save_template`, `insert_template`, `rename_template`, `remove_template`, `window.manage_library` mit bisheriger Signatur, `LibraryDialog(parent, names, rename, remove)`. `core/library.py` exportiert `NAME_MAX` und `clean_name` weiter (mit `__all__`). Der gemeinsame Schreibweg liegt in `storage/library.py` und ruft `atomic_write_text` über dessen Namensraum auf (Monkeypatch der T4-Tests). Der Baustein übernimmt die Reihenfolge aus `app.py:331-349` (Sperre vor Prüfsumme, Prüfsumme vor Schreiben).
+
+Nutzer von `LIGHT_KINDS` (M1): `ui_dm/renderer.py` kommt in die Modulliste (Tooltip über `light_label`, `LIGHT_COLORS` steht dort und bekommt Feuer, Magie, Sonstiges). `window.py:1946` über `light_label` statt `[0]`. `window.set_light(kind, x, y, bright=None, dim=None, name="")` und `window.carry_light(token_id, kind, bright=None, dim=None, name="")`, bisherige Aufrufe bleiben gültig. `tests/test_m1a_performance.py` zieht aus `LIGHT_DEFAULTS` statt `LIGHT_KINDS` (gleiche Länge 5, Zufallsfolge bleibt), bewusste Teständerung.
+
+Was das Menü zeigt (M2, N3): Das Menü zeigt die Vorlagen im Speicher, auch nur lesbar, wenn die Bibliothek erst während der Sitzung gesperrt wird. Die fünf Vorgaben aus E-116 nur, wenn keine Vorlage im Speicher ist (Datei beim Start beschädigt oder nicht lesbar, oder geleerte Bibliothek). Gilt gleich für "Licht hier setzen" und "Licht tragen". "Lichtbibliothek verwalten …" nur unter "Licht hier setzen", damit wie T4 nur mit Grid erreichbar (N2). Weicht von E-124 ab, siehe Frage an Emil.
+
+Name (M4, N1): `LightSource.name` ist das letzte Feld mit Vorgabe "" (positionelle Konstruktoren bleiben gültig). Der Kern speichert "", wenn der bereinigte Name genau dem Namen der Art entspricht (Vorlage "Fackel" mit Art Fackel ergibt ""), so ist der Roundtrip gleich. Laden von `name` gleich dem Namen der Art: auf "" normalisiert, nicht abgelehnt (nicht kaputt). `name=""` heißt Name der Art, ein Name nur aus Leerraum bricht ab. Nur `bright` oder nur `dim` bricht ab (beide oder keiner). `clean_name` bekommt einen Parameter für das Wort im Fehlertext, T4 behält "Vorlage", Lichtnamen in der Szene sagen "Lichtname" (N5).
+
+Dialog (N6, N7): neue Vorlage mit einer Art ohne Vorgabe startet bei 20 / 20 Fuß. Der gemeinsame Schreibweg bildet die Prüfsumme aus den geschriebenen Bytes statt durch erneutes Lesen (bestand bei T4, wird nur noch an einer Stelle gepflegt).
+
+Ablauf (N4): 34a (Umbau, T4 unverändert grün) bekommt nach Freigabe einen eigenen Commit als Rücksetzpunkt. Die Umbenennung der T4-Einträge gehört in 34b. N2 der ersten Prüfung (alphabetisch) steht im Plan unter Oberfläche ("Vorlagen alphabetisch", N8).
+
+Tests zusätzlich (M5, M6, N9):
+- Schreibfehler der Lichtbibliothek: Menü und Datei bleiben alt. Reihenfolge Sperre vor Prüfsumme für Licht (wie `test_unit30.py:286`). Rückfall auch in "Licht tragen". Lichtdialog in `OPENERS` (E-115). `vision_lights()` bekommt weder `name` noch `kind`
+- Sabotagen zusätzlich: Licht schreibt in `vorlagen.json` oder prüft die falsche Prüfsumme (Querverdrahtung), nicht lesbare Datei wird vorbelegt, Vorbelegung beim Start geschrieben, `light_label` liefert den ersten Buchstaben ("Licht hier: F"), gesperrt nach Laden verschwinden die eigenen Vorlagen
+- Bewusst geänderte Tests: in 33b `test_map_menu_sets_light` und `test_token_menu_carry_replace_with_question` (Reihenfolge der Einträge), in T4 `test_unit30.py` Zeilen 369, 370, 458, 459, 464, 474, 481, 483, 490, 491, 497 (nur Beschriftungen, in 34b), Dauertest wie oben
+
+Feature-Nachtrag "F6 Lichtbibliothek" ergänzt, noch nicht freigegeben (M3): Umbenennung der T4-Einträge, nicht lesbare Datei nie leer oder vorbelegt, Name "Laterne, Kapuze unten", Feuer, Magie und Sonstiges nur über eigene Vorlage setzbar, Menü bei Sperre während der Sitzung.
+
+
+## Aktueller Stand (2026-11-28, Plan 34 nach zweiter Prüfung freigegeben)
+- Entscheidung Emil im Chat (2026-11-28, E-125): Menü zeigt bei Sperre während der Sitzung die geladenen Vorlagen nur lesbar (Abweichung von E-124), Nachtrag "F6 Lichtbibliothek" freigegeben, keine dritte Prüfung (Emil: "wenn du keine dritte Prüfung für notwendig hältst", Einschätzung Claude: nicht nötig, das Restrisiko liegt im Code und wird durch 34a mit unveränderten T4-Tests und die Prüfung nach dem Bau abgedeckt)
+- Nächster Schritt: Bau 34a (Umbau der Bibliotheken auf gemeinsame Bausteine, T4-Tests unverändert grün)
+
+
+## Aktueller Stand (2026-11-28, Einheit 34a gebaut: gemeinsame Bausteine der Bibliotheken)
+### Bauabschnitt 34a
+- `core/names.py` (neu): `NAME_MAX`, `clean_name(name, subject="Der Name der Vorlage")`, ohne Import aus dem Projekt
+- `core/library.py`: `NamedLibrary[T]` (Namen ohne Groß- und Kleinschreibung, alphabetisch, Prüf-Haken `_check`, Umbenennen über `dataclasses.replace`). `TokenLibrary` darauf, prüft nur die Größe. `NAME_MAX` und `clean_name` weiter exportiert (`__all__`). `_fields_without_name` entfällt
+- `storage/library.py`: gemeinsamer Teil `library_fingerprint`, `read_library_json`, `write_library_text` (Prüfsumme aus den geschriebenen Bytes, N7) und `LibraryFile[L]` (Inhalt, Prüfsumme, Sperre, Schreiben in der Reihenfolge Sperre, Prüfsumme, Schreiben, Übernahme). Token-Teil: `library_text`, `write_library`, `save_library`, `load_library_file`, `token_library_file`. `atomic_write_text` wird über den Namensraum des Moduls aufgerufen
+- `app.py`: `token_library_file` als Baustein, `library`, `library_error`, `library_path` als Eigenschaften und `_write_library()` als Weiterleitung (H1 der zweiten Prüfung)
+- Einzelheit: Meldungen bei Schreibfehlern heißen "Token-Bibliothek nicht gespeichert: …" statt "Bibliothek nicht gespeichert: …" (Titel des Bausteins, für die zweite Bibliothek nötig). Die Sperrmeldungen hießen schon "Token-Bibliothek gesperrt …"
+- Tests: `tests/test_unit30.py` unverändert grün. Neu `tests/test_unit34a.py` (15): Fehlertext mit Subjekt, Weiterexport, `names.py` ohne Projektimport, Namensammlung (Groß- und Kleinschreibung, Prüf-Haken, nicht bereinigt, Umbenennen mit Konflikt), Token-Größe, fehlende Datei erst beim Schreiben angelegt, Prüfsumme gleich Datei und zweites Schreiben sperrt nicht, Änderung von außen sperrt und Datei bleibt, beschädigte Datei gesperrt und Sperre vor der Prüfsumme, nicht lesbare Datei (Ordner) gesperrt statt "fehlt", Schreibfehler sperrt nicht, zwei Dateien sperren unabhängig, Token-Baustein
+- Testliste des Plans für 34a: alle umgesetzt (T4 unverändert, gemeinsame Bausteine, N7, unabhängige Sperren auf Ebene des Bausteins). Die übrigen Tests gehören zu 34b
+- Sabotagen (6, alle erkannt): Änderung von außen nicht geprüft, Prüfsumme nicht aus den geschriebenen Bytes, Sperre erst nach der Prüfsumme, Schreibfehler sperrt, nicht lesbare Datei gilt als fehlend, Prüf-Haken nicht aufgerufen. Erster Lauf des Sabotage-Skripts hing 35 min: Unter der Sabotage "Prüfsumme" blieb ein T4-Test an einer nicht abgefangenen Fehlermeldung (modaler Dialog) stehen. Skript und Testlauf beendet, Datei von Hand wiederhergestellt und geprüft. Zweiter Lauf mit 34a-Tests zuerst und Zeitgrenze je Lauf
+- Ganze Suite: 1906 grün, 2 übersprungen (CPU 12 %). Langfassung nicht nötig (E-120: keine Änderung an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`)
+- Merkposten für 34b: Ein T4-Test mit nicht abgefangener Meldung kann bei einem Fehler hängen statt rot werden. Prüfen, welcher, und dort `show_error` abfangen
+- Wartet auf Freigabe des Commits 34a

@@ -33,12 +33,7 @@ from dnd_tool.core.scene import (
 )
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
-from dnd_tool.storage.library import (
-    library_file,
-    library_fingerprint,
-    load_library_file,
-    save_library,
-)
+from dnd_tool.storage.library import token_library_file
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
@@ -115,15 +110,9 @@ class App:
         # Sicherung (S1, E-060): Zielordner im OneDrive
         self.backup_target = default_target()
         # Token-Bibliothek (T4): eine für alle Szenen. Lässt sich die Datei nicht lesen,
-        # bleibt sie unangetastet und die Bibliothek für diese Sitzung gesperrt
-        self.library_path = library_file(self.base_dir)
-        self.library_error: str | None = None
-        self._library_sha: str | None = None  # Prüfsumme beim Laden (M3 nach 30)
-        try:
-            self.library, self._library_sha = load_library_file(self.library_path, self.base_dir)
-        except ValueError as error:
-            self.library = TokenLibrary()
-            self.library_error = f"Token-Bibliothek gesperrt, die Datei bleibt unverändert: {error}"
+        # bleibt sie unangetastet und die Bibliothek für diese Sitzung gesperrt. Gemeinsamer
+        # Baustein für jede Bibliotheksdatei (E-124, 34a)
+        self.token_library_file = token_library_file(self.base_dir)
         pixmap = load_pixmap(map_path)
         self.scene, self.dm_renderer, self.player_renderer = self._build(
             self._new_scene(pixmap), pixmap
@@ -323,31 +312,24 @@ class App:
 
     # --- Token-Bibliothek (T4, Einheit 30) ---
 
+    # Bisherige Namen als Weiterleitung an den Baustein: Die T4-Tests laufen unverändert
+    # (H1 der zweiten Prüfung des Plans 34)
+    @property
+    def library(self) -> TokenLibrary:
+        return self.token_library_file.content
+
+    @property
+    def library_error(self) -> str | None:
+        return self.token_library_file.error
+
+    @property
+    def library_path(self) -> Path:
+        return self.token_library_file.path
+
     def _write_library(self, new: TokenLibrary | None = None) -> str | None:
-        """Neuen Stand der Bibliothek schreiben und erst nach Erfolg übernehmen, damit Menü
-        und Datei nie auseinanderlaufen (Prüfbefund H1 nach 30). Fehlertext oder None.
-        Nie bei gesperrter Bibliothek. Hat jemand die Datei seit dem Laden geändert (zweites
-        Programmfenster, Hand), wird gesperrt statt überschrieben (M3)."""
-        if self.library_error is not None:
-            return self.library_error
-        new = new if new is not None else self.library
-        try:
-            current = library_fingerprint(self.library_path)
-        except ValueError as error:
-            return f"Bibliothek nicht gespeichert: {error}"
-        if current != self._library_sha:
-            self.library_error = (
-                "Token-Bibliothek gesperrt: Die Datei wurde außerhalb dieses Fensters geändert "
-                "und bleibt unverändert. Bitte das Tool neu starten."
-            )
-            return self.library_error
-        try:
-            save_library(self.library_path, new, self.base_dir)
-            self._library_sha = library_fingerprint(self.library_path)
-        except (OSError, ValueError) as error:  # atomic_write_text meldet ValueError
-            return f"Bibliothek nicht gespeichert: {error}"
-        self.library = new
-        return None
+        """Neuen Stand der Bibliothek schreiben und erst nach Erfolg übernehmen (H1 und M3
+        nach 30, Ablauf in ``LibraryFile.write``). Fehlertext oder None."""
+        return self.token_library_file.write(new)
 
     def _library_copy(self) -> TokenLibrary:
         return TokenLibrary(self.library.templates())
