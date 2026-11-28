@@ -46,6 +46,7 @@ from dnd_tool.core.scene import (
     LightSource,
     Scene,
     Token,
+    light_name,
     normalize_notes,
     valid_feet_per_cell,
     valid_light_values,
@@ -92,8 +93,9 @@ SCENE_SAVED = {
     "lights",  # F6: in jedem Format, nur wenn es Lichter gibt (E-117)
     "_next_light_number",  # F6: mit den Lichtern
 }
-# F6 (E-117): Jedes Feld einer Lichtquelle, token_id als "token"
-LIGHT_SAVED = {"id", "kind", "bright", "dim", "on", "x", "y", "token_id"}
+# F6 (E-117): Jedes Feld einer Lichtquelle, token_id als "token", name nur bei eigenem Namen
+# (E-124)
+LIGHT_SAVED = {"id", "kind", "bright", "dim", "on", "x", "y", "token_id", "name"}
 SCENE_NOT_SAVED = {
     "_listeners",
     "players_released",  # nach dem Laden immer gesperrt (E-042)
@@ -524,6 +526,7 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
 
 LIGHT_FREE_KEYS = {"id", "kind", "bright", "dim", "on", "x", "y"}
 LIGHT_CARRIED_KEYS = {"id", "kind", "bright", "dim", "on", "token"}
+LIGHT_OPTIONAL_KEYS = {"name"}  # Anzeigename (E-124), nur wenn er von der Art abweicht
 
 
 def _light_to_dict(light: LightSource) -> dict[str, Any]:
@@ -538,6 +541,10 @@ def _light_to_dict(light: LightSource) -> dict[str, Any]:
         data["token"] = light.token_id
     else:
         data["x"], data["y"] = light.x, light.y
+    if light.name and light.name != LIGHT_KINDS.get(light.kind):
+        # Nur ein eigener Name, nie leer: So öffnet der Stand 33 Szenen mit den bisherigen
+        # Arten weiter (H1 der Prüfung des Plans 34, E-124)
+        data["name"] = light.name
     return data
 
 
@@ -551,7 +558,11 @@ def _lights_from(data: dict, scene: Scene) -> None:
     margin = LIGHT_EDGE_MARGIN
     for index, item in enumerate(items):
         where = f"lights[{index}]."
-        if not isinstance(item, dict) or set(item) not in (LIGHT_FREE_KEYS, LIGHT_CARRIED_KEYS):
+        # Pflicht ⊆ Schlüssel ⊆ Pflicht ∪ {name} (N10 der Prüfung des Plans 34)
+        if not isinstance(item, dict) or set(item) - LIGHT_OPTIONAL_KEYS not in (
+            LIGHT_FREE_KEYS,
+            LIGHT_CARRIED_KEYS,
+        ):
             raise ValueError(f"Falscher Aufbau: {where[:-1]}")
         light_id = _require(item, "id", str, where)
         if not light_id or light_id in scene.lights:
@@ -563,6 +574,7 @@ def _lights_from(data: dict, scene: Scene) -> None:
         if not valid_light_values(bright, dim):
             raise ValueError(f"Unbekannte Lichtwerte: {where} {bright!r}, {dim!r}")
         on = _require(item, "on", bool, where)
+        name = _light_name_from(item, kind, where)
         if "token" in item:
             token_id = _require(item, "token", str, where)
             if token_id not in scene.tokens:
@@ -570,7 +582,7 @@ def _lights_from(data: dict, scene: Scene) -> None:
             if token_id in carriers:
                 raise ValueError(f"Mehr als ein Licht an Token {token_id!r}")
             carriers.add(token_id)
-            light = LightSource(light_id, kind, bright, dim, on, None, None, token_id)
+            light = LightSource(light_id, kind, bright, dim, on, None, None, token_id, name)
         else:
             x = _require(item, "x", NUMBER, where)
             y = _require(item, "y", NUMBER, where)
@@ -578,9 +590,27 @@ def _lights_from(data: dict, scene: Scene) -> None:
                 margin <= x <= scene.map_width - margin and margin <= y <= scene.map_height - margin
             ):
                 raise ValueError(f"Licht außerhalb der Karte: {where} {x!r}, {y!r}")
-            light = LightSource(light_id, kind, bright, dim, on, float(x), float(y), None)
+            light = LightSource(light_id, kind, bright, dim, on, float(x), float(y), None, name)
         scene.lights[light_id] = light
     scene.set_next_light_number(_require(data, "next_light_number", int, ""))
+
+
+def _light_name_from(item: dict, kind: str, where: str) -> str:
+    """Anzeigename eines Lichts (E-124, M4 und N10 der Prüfungen des Plans 34). Fehlt er:
+    Name der Art. Sonst Text, nicht leer, bereits bereinigt, höchstens 60 Zeichen, alles
+    andere bricht ab. Gleich dem Namen der Art: auf "" normalisiert (nicht kaputt)."""
+    if "name" not in item:
+        return ""
+    name = item["name"]
+    if not isinstance(name, str) or not name:
+        raise ValueError(f"Falscher Lichtname: {where}name {name!r}")
+    try:
+        cleaned = light_name(kind, name)
+    except ValueError as error:
+        raise ValueError(f"Falscher Lichtname: {where}name: {error}") from error
+    if (cleaned or LIGHT_KINDS[kind]) != name:
+        raise ValueError(f"Lichtname nicht bereinigt: {where}name {name!r}")
+    return cleaned
 
 
 def _sight_from(token_data: dict, where: str) -> tuple[int | None, int | None]:

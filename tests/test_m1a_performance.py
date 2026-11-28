@@ -32,7 +32,7 @@ from dnd_tool.app import App  # noqa: E402
 from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.scene import (  # noqa: E402
     FEET_PER_CELL_CHOICES,
-    LIGHT_KINDS,
+    LIGHT_DEFAULTS,
     LIGHT_LEVELS,
     MASK_SCALE,
     SIGHT_RANGES,
@@ -448,7 +448,7 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
         choice = rng.random()
         if choice < 0.2 or not scene.lights:
             if len(scene.lights) < SOAK_MAX_LIGHTS:
-                window.set_light(rng.choice(list(LIGHT_KINDS)), *point())
+                window.set_light(rng.choice(list(LIGHT_DEFAULTS)), *point())
         elif choice < 0.35:
             light_id = rng.choice(list(scene.lights))
             scene.set_light_on(light_id, not scene.lights[light_id].on)
@@ -461,7 +461,7 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
             if others:
                 token_id = rng.choice(others)
                 window.ask_replace_light = lambda: True
-                window.carry_light(token_id, rng.choice(list(LIGHT_KINDS)))
+                window.carry_light(token_id, rng.choice(list(LIGHT_DEFAULTS)))
         elif choice < 0.75:
             carried = [lid for lid, li in scene.lights.items() if li.token_id is not None]
             if carried:

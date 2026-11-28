@@ -55,9 +55,16 @@ def make_app(base: Path) -> App:
     return a
 
 
+def unexpected_error(title: str, message: str) -> None:
+    """Nicht abgefangene Meldung: sofort rot statt modaler Dialog, an dem der Test hängt
+    (Sabotage-Lauf 34a, test_replace_asks_and_no_keeps_old hing 35 min)."""
+    raise AssertionError(f"Unerwartete Meldung „{title}“: {message}")
+
+
 @pytest.fixture
 def app(qapp, tmp_path):
     a = make_app(tmp_path)
+    a.dm_window.show_error = unexpected_error  # Tests, die eine Meldung erwarten, ersetzen sie
     yield a
     a.player_window.close()
     a.dm_window.hide()
@@ -366,8 +373,8 @@ def test_read_error_locks_instead_of_empty(qapp, tmp_path, monkeypatch):
     try:
         assert a.library_error and len(a.library) == 0
         entries = menu_actions(a.dm_window.map_menu(100, 100))
-        assert "Aus Bibliothek" not in entries
-        assert not entries["Bibliothek gesperrt (Datei fehlerhaft)"].isEnabled()
+        assert "Aus Token-Bibliothek" not in entries
+        assert not entries["Token-Bibliothek gesperrt (Datei fehlerhaft)"].isEnabled()
         monkeypatch.setattr(Path, "read_bytes", original)
         assert a._write_library() == a.library_error
         assert file.read_bytes() == before
@@ -455,13 +462,13 @@ def test_insert_notifies_once():
 def test_map_menu_from_library(app, monkeypatch):
     menu = app.dm_window.map_menu(100, 100)
     entries = menu_actions(menu)
-    assert not entries["Aus Bibliothek"].isEnabled()
-    assert not entries["Bibliothek verwalten …"].isEnabled()
+    assert not entries["Aus Token-Bibliothek"].isEnabled()
+    assert not entries["Token-Bibliothek verwalten …"].isEnabled()
     app.library.put(TokenTemplate("Ork", 1.0, BLUE, True))
     app.library.put(TokenTemplate("Goblin", 1.0, RED, False))
     menu = app.dm_window.map_menu(100, 100)
     entries = menu_actions(menu)
-    library = entries["Aus Bibliothek"]
+    library = entries["Aus Token-Bibliothek"]
     # Sichtbar eingesetzte Vorlagen gekennzeichnet (M1 nach 30, bewusst geändert)
     labels = [a.text() for a in library.actions()]
     assert library.isEnabled() and labels == ["Goblin", "Ork (sichtbar)"]
@@ -471,30 +478,30 @@ def test_map_menu_from_library(app, monkeypatch):
     assert max(app.scene.tokens.values(), key=lambda t: int(t.id[1:])).color == BLUE
     called = []
     monkeypatch.setattr(app.dm_window, "manage_library", lambda *a: called.append(a))
-    entries["Bibliothek verwalten …"].trigger()
+    entries["Token-Bibliothek verwalten …"].trigger()
     assert len(called) == 1
 
 
 def test_token_menu_has_save_entry(app, monkeypatch):
     token = app.scene.create_token(100, 100, RED)
     entries = menu_actions(app.dm_window.token_menu(token.id))
-    assert entries["In Bibliothek speichern …"].isEnabled()
+    assert entries["In Token-Bibliothek speichern …"].isEnabled()
     monkeypatch.setattr(app.dm_window, "ask_template_name", lambda s: "Rote Wache")
-    entries["In Bibliothek speichern …"].trigger()
+    entries["In Token-Bibliothek speichern …"].trigger()
     assert app.library.names() == ["Rote Wache"]
 
 
 def test_no_grid_no_library_entries(app):
     app.scene.set_grid(None)
     entries = menu_actions(app.dm_window.map_menu(100, 100))
-    assert "Aus Bibliothek" not in entries
-    assert "Bibliothek verwalten …" not in entries  # T6 nach 30
+    assert "Aus Token-Bibliothek" not in entries
+    assert "Token-Bibliothek verwalten …" not in entries  # T6 nach 30
 
 
 def test_ampersand_in_name_shown_literally(app):
     """N5 nach 30: "&" wäre im Menü ein Kürzelzeichen."""
     app.library.put(TokenTemplate("Tom & Jerry", 1.0, RED, False))
-    library = menu_actions(app.dm_window.map_menu(100, 100))["Aus Bibliothek"]
+    library = menu_actions(app.dm_window.map_menu(100, 100))["Aus Token-Bibliothek"]
     action = library.actions()[0]
     assert action.text() == "Tom && Jerry"
     before = len(app.scene.tokens)

@@ -1,4 +1,4 @@
-"""Dialog "Bibliothek verwalten" (T4, Einheit 30): Vorlagen umbenennen und löschen.
+"""Dialog "Token-Bibliothek verwalten" (T4, Einheit 30): Vorlagen umbenennen und löschen.
 
 Der Dialog ändert nichts selbst, er ruft die Funktionen der App. Fehlertexte kommen zurück
 und werden angezeigt. Am DM-Fenster, nie auf dem Beamer.
@@ -28,7 +28,7 @@ class LibraryDialog(QDialog):
         remove: Callable[[str], str | None],
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Bibliothek verwalten")
+        self.setWindowTitle("Token-Bibliothek verwalten")
         self._names = names
         self._rename = rename
         self._remove = remove
@@ -84,7 +84,7 @@ class LibraryDialog(QDialog):
         return answer == QMessageBox.StandardButton.Yes
 
     def show_problem(self, message: str) -> None:
-        QMessageBox.warning(self, "Bibliothek", message)
+        QMessageBox.warning(self, "Token-Bibliothek", message)
 
     def rename_selected(self) -> None:
         old = self.selected()

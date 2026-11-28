@@ -139,7 +139,8 @@ def test_token_has_priority_and_menu_lists_lights_below(app):
     menu = window.context_menu(300, 220, "m")
     assert "Licht hier: Fackel" in titles(menu)
     sub = submenu(menu, "Licht hier: Fackel")
-    assert titles(sub) == ["Licht an", "Lichtwerte …", "Löschen"]
+    # 34b: dazu "In Lichtbibliothek speichern …" (N6 der Prüfung des Plans 34)
+    assert titles(sub) == ["Licht an", "Lichtwerte …", "Löschen", "In Lichtbibliothek speichern …"]
     next(a for a in sub.actions() if a.text() == "Licht an").trigger()
     assert not app.scene.lights[light_id].on
 
@@ -156,6 +157,7 @@ def test_light_symbol_has_priority_over_door(app):
         "Licht an",
         "Lichtwerte …",
         "Löschen",
+        "In Lichtbibliothek speichern …",
     ]
 
 
@@ -206,15 +208,18 @@ def test_drag_ends_on_scene_change(app, tmp_path):
 def test_map_menu_sets_light(app):
     menu = app.dm_window.map_menu(150, 120)
     sub = submenu(menu, "Licht hier setzen")
+    # 34b: Vorlagen alphabetisch, Trennstrich, Verwalten (N2, M1 der Prüfung des Plans 34)
     assert titles(sub) == [
+        "Fackel (20 / 20 Fuß)",
         "Kerze (5 / 5 Fuß)",
         "Lampe (15 / 30 Fuß)",
         "Laterne mit Kapuze (30 / 30 Fuß)",
         "Laterne, Kapuze unten (0 / 5 Fuß)",
-        "Fackel (20 / 20 Fuß)",
+        "",
+        "Lichtbibliothek verwalten …",
     ]
     app.dm_window.action_lights.setChecked(False)
-    sub.actions()[4].trigger()
+    sub.actions()[0].trigger()
     light = next(iter(app.scene.lights.values()))
     assert (light.kind, light.x, light.y) == ("torch", 150, 120)
     assert app.dm_window.action_lights.isChecked()
@@ -224,14 +229,14 @@ def test_token_menu_carry_replace_with_question(app, monkeypatch):
     window = app.dm_window
     app.scene.add_token(Token("m", 300, 220, "#202020", True))
     carry = submenu(window.token_menu("m"), "Licht tragen")
-    carry.actions()[0].trigger()  # Kerze
+    carry.actions()[1].trigger()  # Kerze (34b: alphabetisch, Fackel zuerst)
     assert app.scene.carried_light("m").kind == "candle"
     asked = []
     monkeypatch.setattr(window, "ask_replace_light", lambda: asked.append(1) or False)
-    submenu(window.token_menu("m"), "Licht tragen").actions()[4].trigger()
+    submenu(window.token_menu("m"), "Licht tragen").actions()[0].trigger()
     assert asked and app.scene.carried_light("m").kind == "candle"  # Nein: bleibt
     monkeypatch.setattr(window, "ask_replace_light", lambda: True)
-    submenu(window.token_menu("m"), "Licht tragen").actions()[4].trigger()
+    submenu(window.token_menu("m"), "Licht tragen").actions()[0].trigger()
     assert app.scene.carried_light("m").kind == "torch" and len(app.scene.lights) == 1
 
 
@@ -268,7 +273,7 @@ def test_light_menu_and_values_dialog(app, monkeypatch):
     window = app.dm_window
     light_id = window.set_light("torch", 300, 200)
     menu = window.context_menu(300, 200, None)
-    assert titles(menu) == ["Licht an", "Lichtwerte …", "Löschen"]
+    assert titles(menu) == ["Licht an", "Lichtwerte …", "Löschen", "In Lichtbibliothek speichern …"]
     monkeypatch.setattr(window, "ask_light_values", lambda b, d: (30, 10))
     next(a for a in menu.actions() if a.text() == "Lichtwerte …").trigger()
     light = app.scene.lights[light_id]

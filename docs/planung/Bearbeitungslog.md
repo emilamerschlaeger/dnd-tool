@@ -3198,3 +3198,36 @@ Feature-Nachtrag "F6 Lichtbibliothek" ergänzt, noch nicht freigegeben (M3): Umb
 - Ganze Suite: 1906 grün, 2 übersprungen (CPU 12 %). Langfassung nicht nötig (E-120: keine Änderung an `vision`, `ui_player/renderer.py`, `core/player_snapshot.py`)
 - Merkposten für 34b: Ein T4-Test mit nicht abgefangener Meldung kann bei einem Fehler hängen statt rot werden. Prüfen, welcher, und dort `show_error` abfangen
 - Wartet auf Freigabe des Commits 34a
+
+
+## Aktueller Stand (2026-11-28, Einheit 34a: Freigabe und Commit)
+- Freigabe Emil im Chat (2026-11-28): Commit 34a `cee68c2` mit Planungsdateien
+- Nächster Schritt: Bau 34b (Lichtbibliothek, Szenenformat, Oberfläche, Praxischeck)
+
+
+## Aktueller Stand (2026-11-28, Einheit 34b gebaut: Lichtbibliothek)
+### Bauabschnitt 34b
+- `core/scene.py`: `LIGHT_KINDS` nur Namen (acht Arten mit Feuer, Magie, Sonstiges), `LIGHT_DEFAULTS` für die fünf Regelarten, `LightSource.name` als letztes Feld, `light_name` (bereinigt, gleich dem Namen der Art ergibt ""), `light_label`. `add_light` und `carry_light` mit optionalen Werten und Namen, ohne Werte die Vorgabe, Art ohne Vorgabe oder nur ein Wert bricht ab
+- `core/light_library.py` (neu): `LightTemplate`, `LightLibrary` auf `NamedLibrary`, `default_templates` (E-116), `menu_templates` (Rückfall nur ohne geladene Vorlage, alphabetisch), `template_from_light`
+- `storage/light_library.py` (neu): `bibliothek/licht.json`, Format 1, streng geprüft (genaue Schlüssel, bereinigte Namen, keine Doppelten), fehlende Datei gibt die Vorbelegung nur im Speicher, `light_library_file` als eigener Baustein
+- `storage/scene_file.py`: `name` nur bei eigenem Namen geschrieben, Schlüsselprüfung mit optionalem `name`, strenge Prüfung, Name gleich dem Namen der Art auf "" normalisiert, `LIGHT_SAVED` mit `name`
+- `app.py`: Lichtbibliothek beim Start, Starthinweis mit beiden Bibliotheken, `save_light_template`, `put_light_template`, `remove_light_template`, `manage_light_library`. Meldungstitel der Token-Bibliothek heißen "Token-Bibliothek"
+- `ui_dm/light_library_dialog.py` (neu): `LightValuesDialog` hierher verschoben (das DM-Fenster importiert ihn), `LightTemplateDialog` (Name, Art, Werte, Startwerte nach Art, sonst 20 / 20), `LightLibraryDialog` (Anlegen, Ändern, Löschen, Abfragen ersetzbar, abgeräumt)
+- `ui_dm/window.py`: Licht-Einträge im Untermenü "Licht hier setzen" (Vorlagen, Trennstrich, Verwalten), "Licht tragen" mit denselben Vorlagen, Sperre als ausgegrauter Eintrag "Lichtbibliothek gesperrt" mit Grund im Tooltip, "In Lichtbibliothek speichern …" an jeder Stelle mit Lichteinträgen, "&" maskiert, Token-Einträge umbenannt
+- `ui_dm/renderer.py`: Tooltip als maskierter Text mit Name, Art, Werten und Zustand, Farben für Feuer, Magie, Sonstiges
+- `ui_dm/library_dialog.py`: Titel "Token-Bibliothek verwalten". `.gitignore`: Kommentar nennt beide Bibliotheken
+- Einzelheiten (nach E-121 selbst entschieden): Der Sperreintrag heißt "Lichtbibliothek gesperrt" ohne "(Datei fehlerhaft)", weil die Sperre auch von einer Änderung von außen kommen kann, der Grund steht im Tooltip. Anlegen im Dialog mit vergebenem Namen meldet einen Fehler statt zu ersetzen, die Rückfrage zum Ersetzen gibt es beim Speichern aus einem Licht
+- Tests: neu `tests/test_unit34b.py` (74). Bewusst geändert: `test_unit30.py` (elf Beschriftungen wie geplant, dazu im Fixture eine nicht abgefangene Meldung als Testfehler statt modalem Dialog, Merkposten 34a), `test_unit33b.py` (fünf Menütests: die zwei geplanten und drei weitere, die den neuen Eintrag "In Lichtbibliothek speichern …" sehen), `test_m1a_performance.py` (Zufallswahl aus `LIGHT_DEFAULTS`), `test_unit32.py` (Lichtbibliothek in `OPENERS`)
+- Testliste des Plans: alle umgesetzt. Abweichung: Drei Tests in 33b standen nicht namentlich im Plan (siehe oben)
+- Sabotagen (21): erkannt Szene folgt der Vorlage, beschädigte Datei gilt als fehlend, Prüfsumme beim Laden vergessen (dafür neuer Test: Schreiben nach Neustart), Name und Art in der Sicht, Name im Snapshot, Art im Snapshot, Vorbelegung fehlt, Lichtname nicht geprüft, Rückfall fehlt, Sperren gekoppelt, `name` immer geschrieben, leere Liste neu befüllt, Namensvergleich mit Groß- und Kleinschreibung, "&" nicht maskiert, Querverdrahtung, Vorbelegung beim Start geschrieben, `light_label` erster Buchstabe, gesperrt nach Laden verschwinden eigene Vorlagen, Lichtdialog nicht abgeräumt, Name nicht normalisiert. Nicht erkannt: Vorlagen-Dialog ohne `deleteLater`, er wird auch so frei (PySide gibt Dialoge ohne Verweis selbst frei, Befund Einheit 32), kein Leck. Der Test bleibt als Verhaltensprüfung
+- Sabotage-Skript zuerst mit zwei Musterfehlern: `scene.py` und `scene_file.py` haben im Arbeitsordner CRLF, Skript angepasst
+- Ganze Suite: 1985 grün, 2 übersprungen (CPU 4 %). Langfassung nicht nötig (E-120: `vision`, `ui_player/renderer.py`, `core/player_snapshot.py` unverändert)
+- Wartet auf Praxischeck im Fenstermodus
+
+
+## Aktueller Stand (2026-11-28, Einheit 34b: Praxischeck, Farbe getragener Lichter)
+- Praxischeck im Fenstermodus (Emil im Chat, 2026-11-28): alle fünf Punkte ja (Menüs und Verwalten-Dialog, gesetzte Lichter bleiben beim Ändern und Löschen der Vorlage, Namen und Vorlagen nach Speichern, Laden und Neustart, Token-Bibliothek mit neuen Namen, Spielerfenster ohne Namen und Symbole)
+- Neuer Wunsch Emil im Chat: Kreise getragener Lichter in #A927F5 (E-126, Teil des Merkpostens E-121 zu den Farben). Festlegung Claude: nur wirksame getragene Lichter, unwirksame bleiben grau wie jede Quelle
+- Umgesetzt in `ui_dm/renderer.py`: `LIGHT_CARRIED_COLOR`, zwei weitere Pfade `bright_carried` und `dim_carried`. Test `test_carried_light_has_no_symbol_but_ranges` (33b) bewusst geändert: getragen im eigenen Pfad, Farbe, aus wieder grau. Gegenproben (Pfad der freien Quellen, falsche Farbe) erkannt
+- Eigener Commit nach dem Commit 34b (eine Änderung pro Commit)
+- Ganze Suite zuerst 1 rot (Farbe gelb): veralteter Bytecode nach der Gegenprobe "falsche Farbe" (gleich lange Ersetzung in derselben Sekunde wiederhergestellt, Python prüft nur Zeit und Größe). Caches gelöscht, danach 1985 grün, 2 übersprungen. Regel für Sabotage-Skripte im Gedächtnis von Claude

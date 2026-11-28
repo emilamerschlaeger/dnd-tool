@@ -18,7 +18,14 @@ from PySide6.QtWidgets import (
 )
 
 from dnd_tool.core.grid import Grid, grid_lines
-from dnd_tool.core.scene import LIGHT_KINDS, LIGHT_STATUS_SHINES, Scene, Token
+from dnd_tool.core.scene import (
+    LIGHT_KINDS,
+    LIGHT_STATUS_SHINES,
+    LightSource,
+    Scene,
+    Token,
+    light_label,
+)
 from dnd_tool.core.walls import WallIndex, open_ends
 from dnd_tool.ui_common.images import TokenImageCache
 
@@ -66,6 +73,9 @@ LIGHT_COLORS = {
     "lantern_hooded": "#ffb347",
     "lantern_hood_down": "#c08040",
     "torch": "#ff7a1a",
+    "fire": "#ff4020",
+    "magic": "#b08cff",
+    "other": "#e0e0e0",
 }
 LIGHT_RANGE_COLOR = "#ffcc33"
 LIGHT_INACTIVE_COLOR = "#909090"
@@ -99,6 +109,14 @@ def notes_tooltip(notes: str) -> str:
         return ""
     short = notes if len(notes) <= NOTES_TOOLTIP_MAX else notes[:NOTES_TOOLTIP_MAX] + " …"
     return "<p style='white-space:pre-wrap'>" + html.escape(short) + "</p>"
+
+
+def light_tooltip(light: LightSource, state: str) -> str:
+    """Tooltip eines Lichtsymbols: Name, Art in Klammern, Werte, Zustand (N4 der Prüfung des
+    Plans 34). Maskiert, damit ein Name mit "<" nicht als HTML gelesen wird (N1)."""
+    kind = LIGHT_KINDS.get(light.kind, light.kind)
+    text = f"{light_label(light)} ({kind}): {light.bright} / {light.dim} Fuß, {state}"
+    return "<p style='white-space:pre'>" + html.escape(text) + "</p>"
 
 
 class DmNotesMark(QGraphicsEllipseItem):
@@ -442,7 +460,6 @@ class DmRenderer:
         for light_id, light in model.lights.items():
             status = light_status_text(model, light_id)
             active = light.on and status in ("", LIGHT_STATUS_SHINES)  # Konstante (N6)
-            name, _, _ = LIGHT_KINDS.get(light.kind, (light.kind, 0, 0))
             if light.token_id is None:
                 x, y, half = light.x, light.y, 0.0
                 item = self.light_items.get(light_id)
@@ -465,7 +482,7 @@ class DmRenderer:
                 if self.light_dragging == light_id:
                     # Beim Ziehen gilt der Status noch für die Startposition (N10)
                     state = "wird verschoben, Wirkung nach dem Loslassen"
-                item.setToolTip(f"{name}: {light.bright} / {light.dim} Fuß, {state}")
+                item.setToolTip(light_tooltip(light, state))
                 item.setVisible(self.lights_visible)
                 item.setPos(x, y)  # gleiche Position: Qt tut nichts
             else:

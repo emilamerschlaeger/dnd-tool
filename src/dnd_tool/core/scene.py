@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from dnd_tool.core.grid import Grid
+from dnd_tool.core.names import clean_name
 from dnd_tool.core.walls import (
     DOOR,
     LENGTH_EPS,
@@ -72,16 +73,30 @@ def valid_feet_per_cell(value: object) -> bool:
     return type(value) is int and value in FEET_PER_CELL_CHOICES
 
 
-# Lichtquellen (F6, E-116 bis E-118). Art als feste Kennung (N2 zur Prüfung des Plans 33),
-# Anzeigename und Werte nach den freien Regeln D&D 5e 2024: hell in Fuß, dämmrig in Fuß
-# dahinter. Kein Lagerfeuer (kein Regelwert), keine Blendlaterne (Kegel, Merkposten)
-LIGHT_KINDS: dict[str, tuple[str, int, int]] = {
-    "candle": ("Kerze", 5, 5),
-    "lamp": ("Lampe", 15, 30),
-    "lantern_hooded": ("Laterne mit Kapuze", 30, 30),
-    "lantern_hood_down": ("Laterne, Kapuze unten", 0, 5),
-    "torch": ("Fackel", 20, 20),
+# Lichtquellen (F6, E-116 bis E-118, E-123 bis E-125). Art als feste Kennung (N2 zur
+# Prüfung des Plans 33) mit Anzeigename. Die Liste ist geschlossen: Jede neue Art bricht
+# ältere Stände (H1 der Prüfung des Plans 34), deshalb Magie schon jetzt (M7)
+LIGHT_KINDS: dict[str, str] = {
+    "candle": "Kerze",
+    "lamp": "Lampe",
+    "lantern_hooded": "Laterne mit Kapuze",
+    "lantern_hood_down": "Laterne, Kapuze unten",
+    "torch": "Fackel",
+    "fire": "Feuer",
+    "magic": "Magie",
+    "other": "Sonstiges",
 }
+# Vorgaben nach den freien Regeln D&D 5e 2024 (E-116): hell in Fuß, dämmrig in Fuß dahinter.
+# Nur die fünf Regelarten. Feuer, Magie und Sonstiges haben keinen Regelwert, ihre Werte gibt
+# der DM in einer eigenen Vorlage an (E-124). Keine Blendlaterne (Kegel, Merkposten)
+LIGHT_DEFAULTS: dict[str, tuple[int, int]] = {
+    "candle": (5, 5),
+    "lamp": (15, 30),
+    "lantern_hooded": (30, 30),
+    "lantern_hood_down": (0, 5),
+    "torch": (20, 20),
+}
+LIGHT_NAME_SUBJECT = "Der Lichtname"  # Fehlertext von clean_name (N5 der zweiten Prüfung)
 # Status "leuchtet" einer Lichtquelle: hier, damit ui_dm ihn ohne vision kennt (Regel: ui_dm
 # importiert nur core und ui_common). Die Sicht setzt die Status, die Anzeige liest sie
 LIGHT_STATUS_SHINES = "leuchtet"
@@ -148,7 +163,9 @@ class Token:
 class LightSource:
     """Lichtquelle (F6, E-116 bis E-118). DM-Daten, nie im Snapshot. Entweder frei mit
     Position in Kartenpixeln (ohne Einrasten) oder von einem Token getragen (``token_id``,
-    höchstens eine je Token). ``bright`` hell in Fuß, ``dim`` dämmrig in Fuß dahinter."""
+    höchstens eine je Token). ``bright`` hell in Fuß, ``dim`` dämmrig in Fuß dahinter.
+    ``name`` ist der Anzeigename aus der Vorlage, leer heißt Name der Art (E-123). Letztes
+    Feld, damit positionelle Aufrufe gültig bleiben (M4 der zweiten Prüfung)."""
 
     id: str
     kind: str
@@ -158,6 +175,24 @@ class LightSource:
     x: float | None = None
     y: float | None = None
     token_id: str | None = None
+    name: str = ""
+
+
+def light_name(kind: str, name: str) -> str:
+    """Anzeigename für ein Licht: bereinigt, "" wenn er genau dem Namen der Art entspricht
+    (dann ist der Roundtrip gleich, M4 der zweiten Prüfung). "" bleibt "". ValueError bei
+    unbekannter Art, Namen nur aus Leerraum oder zu langem Namen."""
+    if kind not in LIGHT_KINDS:
+        raise ValueError(f"Unbekannte Lichtart: {kind!r}")
+    if name == "":
+        return ""
+    cleaned = clean_name(name, LIGHT_NAME_SUBJECT)
+    return "" if cleaned == LIGHT_KINDS[kind] else cleaned
+
+
+def light_label(light: LightSource) -> str:
+    """Name zur Anzeige: eigener Name oder Name der Art (M4, M1 der zweiten Prüfung)."""
+    return light.name or LIGHT_KINDS.get(light.kind, light.kind)
 
 
 def normalize_notes(text: str) -> str:
@@ -718,19 +753,39 @@ class Scene:
         self._next_light_number += 1
         return light_id
 
-    def _check_light_kind(self, kind: str) -> tuple[int, int]:
+    def _check_light(
+        self, kind: str, bright: int | None, dim: int | None, name: str
+    ) -> tuple[int, int, str]:
+        """Art, Werte und Name prüfen (E-124). Ohne Werte gilt die Vorgabe der Art, eine Art
+        ohne Vorgabe braucht Werte. Nur einer der beiden Werte bricht ab (N1)."""
         if self.grid is None:
             raise ValueError("Lichter erst nach dem Kalibrieren des Grids (E-117).")
         if kind not in LIGHT_KINDS:
             raise ValueError(f"Unbekannte Lichtart: {kind!r}")
-        _, bright, dim = LIGHT_KINDS[kind]
-        return bright, dim
+        if (bright is None) != (dim is None):
+            raise ValueError("Hell und dämmrig nur zusammen angeben.")
+        if bright is None or dim is None:
+            if kind not in LIGHT_DEFAULTS:
+                raise ValueError(f"Die Art {LIGHT_KINDS[kind]} hat keine Vorgabe.")
+            bright, dim = LIGHT_DEFAULTS[kind]
+        if not valid_light_values(bright, dim):
+            raise ValueError(f"Unbekannte Lichtwerte: {bright!r}, {dim!r}")
+        return bright, dim, light_name(kind, name)
 
-    def add_light(self, kind: str, x: float, y: float) -> LightSource:
-        """Freie Lichtquelle setzen, nur mit Grid, Position frei ohne Einrasten (E-117)."""
-        bright, dim = self._check_light_kind(kind)
+    def add_light(
+        self,
+        kind: str,
+        x: float,
+        y: float,
+        bright: int | None = None,
+        dim: int | None = None,
+        name: str = "",
+    ) -> LightSource:
+        """Freie Lichtquelle setzen, nur mit Grid, Position frei ohne Einrasten (E-117).
+        Werte und Name aus einer Vorlage (E-124), ohne Werte die Vorgabe der Art."""
+        bright, dim, name = self._check_light(kind, bright, dim, name)
         x, y = self.clamp_light_position(x, y)
-        light = LightSource(self._new_light_id(), kind, bright, dim, True, x, y, None)
+        light = LightSource(self._new_light_id(), kind, bright, dim, True, x, y, None, name)
         self.lights[light.id] = light
         self._changed()
         return light
@@ -739,18 +794,28 @@ class Scene:
         """Lichtquelle, die das Token trägt (höchstens eine)."""
         return next((li for li in self.lights.values() if li.token_id == token_id), None)
 
-    def carry_light(self, token_id: str, kind: str, replace: bool = False) -> LightSource:
+    def carry_light(
+        self,
+        token_id: str,
+        kind: str,
+        replace: bool = False,
+        bright: int | None = None,
+        dim: int | None = None,
+        name: str = "",
+    ) -> LightSource:
         """Token trägt eine Lichtquelle. Trägt es schon eine, nur mit ``replace`` (die
-        Oberfläche fragt vorher, E-118)."""
+        Oberfläche fragt vorher, E-118). Werte und Name wie bei ``add_light``."""
         if token_id not in self.tokens:
             raise KeyError(token_id)
-        bright, dim = self._check_light_kind(kind)
+        bright, dim, name = self._check_light(kind, bright, dim, name)
         old = self.carried_light(token_id)
         if old is not None and not replace:
             raise ValueError("Das Token trägt schon ein Licht.")
         if old is not None:
             del self.lights[old.id]
-        light = LightSource(self._new_light_id(), kind, bright, dim, True, None, None, token_id)
+        light = LightSource(
+            self._new_light_id(), kind, bright, dim, True, None, None, token_id, name
+        )
         self.lights[light.id] = light
         self._changed()
         return light

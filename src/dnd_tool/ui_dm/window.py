@@ -25,42 +25,42 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
-    QSpinBox,
     QToolButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.grid import Calibration, grid_from_corners
+from dnd_tool.core.light_library import LightTemplate, menu_templates
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
     FEET_PER_CELL_CHOICES,
     LIGHT_BRIGHT,
     LIGHT_DARK,
     LIGHT_DIM,
-    LIGHT_KINDS,
     LIGHT_LEVELS,
-    LIGHT_RANGE_MAX,
-    LIGHT_RANGE_STEP,
     NOTES_MAX,
     SIGHT_RANGES,
     TOKEN_COLORS,
     TOKEN_SIZES,
+    light_label,
     normalize_notes,
-    valid_light_values,
 )
 from dnd_tool.ui_common.camera_view import CameraView
 from dnd_tool.ui_dm.display_dialog import DisplayDialog
 from dnd_tool.ui_dm.library_dialog import LibraryDialog
+from dnd_tool.ui_dm.light_library_dialog import (
+    LightLibraryDialog,
+    LightValuesDialog,
+    TemplateInput,
+)
 from dnd_tool.ui_dm.renderer import DmLightItem, DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.scene_settings_dialog import (
     LOAD_TEXT,
@@ -575,49 +575,9 @@ LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
 SHOW_HINT = f"Rechtsklick oder {keys_text('toggle_visibility')} zum Zeigen"
 
 
-class LightValuesDialog(QDialog):
-    """Lichtwerte einer Quelle (F6, E-116): hell und dämmrig dahinter in Fuß, 0 bis 120 in
-    5er-Schritten. OK ist bei 0 und 0 gesperrt (E-117)."""
-
-    def __init__(self, parent: QWidget | None, bright: int, dim: int) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Lichtwerte")
-        layout = QVBoxLayout(self)
-        form = QFormLayout()
-        self.bright_box = self._box(bright)
-        self.dim_box = self._box(dim)
-        form.addRow("Hell (Fuß):", self.bright_box)
-        form.addRow("Dämmrig dahinter (Fuß):", self.dim_box)
-        layout.addLayout(form)
-        self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
-        self.bright_box.valueChanged.connect(self._check)
-        self.dim_box.valueChanged.connect(self._check)
-        self._check()
-
-    def _box(self, value: int) -> QSpinBox:
-        box = QSpinBox(self)
-        box.setRange(0, LIGHT_RANGE_MAX)
-        box.setSingleStep(LIGHT_RANGE_STEP)
-        box.setStepType(QSpinBox.StepType.DefaultStepType)
-        box.setValue(value)
-        return box
-
-    def _check(self) -> None:
-        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok.setEnabled(valid_light_values(*self.values()))
-
-    def values(self) -> tuple[int, int]:
-        """Werte auf 5er-Schritte gerundet (eingetippte Zwischenwerte)."""
-        step = LIGHT_RANGE_STEP
-        return (
-            int(round(self.bright_box.value() / step) * step),
-            int(round(self.dim_box.value() / step) * step),
-        )
+def menu_text(name: str) -> str:
+    """Name im Menü: "&" wäre ein Kürzelzeichen (N5 nach 30, N1 der Prüfung des Plans 34)."""
+    return name.replace("&", "&&")
 
 
 class ShortcutsDialog(QDialog):
@@ -682,6 +642,10 @@ class DmWindow(QMainWindow):
         library_problem: Callable[[], str | None] = lambda: None,
         on_insert_template: Callable[[str, float, float], None] | None = None,
         on_manage_library: Callable[[], None] | None = None,
+        light_templates: Callable[[], list[LightTemplate]] = lambda: [],
+        light_library_problem: Callable[[], str | None] = lambda: None,
+        on_save_light_template: Callable[[str], None] | None = None,
+        on_manage_light_library: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("DM")
@@ -695,6 +659,11 @@ class DmWindow(QMainWindow):
         self._library_problem = library_problem  # Grund der Sperre oder None
         self._on_insert_template = on_insert_template
         self._on_manage_library = on_manage_library
+        # Lichtbibliothek (F6, E-123 bis E-125): eigene Rückrufe und eigene Sperre (M1)
+        self._light_templates = light_templates  # geladene Vorlagen, leer: Vorgaben
+        self._light_library_problem = light_library_problem
+        self._on_save_light_template = on_save_light_template
+        self._on_manage_light_library = on_manage_light_library
         self._is_dm_version = is_dm_version  # Prüfung kommt vom Startpunkt
         self.camera = camera
         self._toggle_player_fullscreen = on_toggle_player_fullscreen
@@ -1788,19 +1757,46 @@ class DmWindow(QMainWindow):
     def ask_template_name(self, suggestion: str) -> str | None:
         """Name der Vorlage (T4). Abbrechen: None."""
         name, ok = QInputDialog.getText(
-            self, "In Bibliothek speichern", "Name der Vorlage:", text=suggestion
+            self, "In Token-Bibliothek speichern", "Name der Vorlage:", text=suggestion
         )
         return name if ok else None
 
     def confirm_replace_template(self, name: str) -> bool:
         answer = QMessageBox.question(
             self,
-            "In Bibliothek speichern",
+            "In Token-Bibliothek speichern",
             f"Eine Vorlage „{name}“ gibt es schon. Ersetzen?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         return answer == QMessageBox.StandardButton.Yes
+
+    def ask_light_template_name(self, suggestion: str) -> str | None:
+        """Name einer Lichtvorlage (F6, E-123). Abbrechen: None."""
+        name, ok = QInputDialog.getText(
+            self, "In Lichtbibliothek speichern", "Name der Vorlage:", text=suggestion
+        )
+        return name if ok else None
+
+    def confirm_replace_light_template(self, name: str) -> bool:
+        answer = QMessageBox.question(
+            self,
+            "In Lichtbibliothek speichern",
+            f"Eine Lichtvorlage „{name}“ gibt es schon. Ersetzen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def manage_light_library(
+        self,
+        templates: Callable[[], list[LightTemplate]],
+        put: Callable[[str | None, TemplateInput], str | None],
+        remove: Callable[[str], str | None],
+    ) -> None:
+        dialog = LightLibraryDialog(self, templates, put, remove)
+        dialog.exec()
+        dialog.deleteLater()  # abräumen wie der Dialog der Token-Bibliothek (E-115)
 
     def manage_library(
         self,
@@ -1926,15 +1922,40 @@ class DmWindow(QMainWindow):
         values.triggered.connect(lambda: self.edit_light_values(light_id))
         remove = menu.addAction(remove_label)
         remove.triggered.connect(lambda: model.remove_light(light_id))
+        # In die Lichtbibliothek (E-123), an jeder Stelle mit Lichteinträgen (N6), gesperrt
+        # ausgegraut mit Grund im Tooltip
+        to_library = menu.addAction("In Lichtbibliothek speichern …")
+        problem = self._light_library_problem()
+        save = self._on_save_light_template
+        to_library.setEnabled(save is not None and problem is None)
+        if problem is not None:
+            to_library.setToolTip(problem)
+            menu.setToolTipsVisible(True)
+        if save is not None:
+            to_library.triggered.connect(lambda: save(light_id))
+
+    def _add_light_templates(self, menu: QMenu, choose: Callable[[LightTemplate], None]) -> None:
+        """Vorlagen als Einträge "Name (hell / dämmrig Fuß)", alphabetisch. Ohne geladene
+        Vorlage die Vorgaben (H2, E-125). Gesperrt: ausgegrauter Eintrag mit Grund."""
+        for template in menu_templates(self._light_templates()):
+            label = f"{menu_text(template.name)} ({template.bright} / {template.dim} Fuß)"
+            action = menu.addAction(label)
+            action.triggered.connect(lambda _=False, t=template: choose(t))
+        problem = self._light_library_problem()
+        if problem is not None:
+            locked = menu.addAction("Lichtbibliothek gesperrt")
+            locked.setEnabled(False)
+            locked.setToolTip(problem)
+            menu.setToolTipsVisible(True)
 
     def _add_light_section(self, menu: QMenu, token_id: str, x, y) -> None:
         """Licht im Token-Menü: tragen, und für ein getragenes Licht An/Aus, Werte, Ablegen,
         Abnehmen. Dazu die freien Lichter unter dem Mauszeiger (E-119)."""
         model = self.renderer.model
         carry = menu.addMenu("Licht tragen")
-        for kind, (name, bright, dim) in LIGHT_KINDS.items():
-            action = carry.addAction(f"{name} ({bright} / {dim} Fuß)")
-            action.triggered.connect(lambda _=False, k=kind: self.carry_light(token_id, k))
+        self._add_light_templates(
+            carry, lambda t: self.carry_light(token_id, t.kind, t.bright, t.dim, t.name)
+        )
         carried = model.carried_light(token_id)
         if carried is not None:
             self._fill_light_actions(menu, carried.id, "Licht abnehmen")
@@ -1943,23 +1964,38 @@ class DmWindow(QMainWindow):
         if x is None or y is None:
             return
         for light_id in self.renderer.lights_at(x, y):
-            name = LIGHT_KINDS.get(model.lights[light_id].kind, ("Licht",))[0]
+            name = menu_text(light_label(model.lights[light_id]))
             self._fill_light_actions(menu.addMenu(f"Licht hier: {name}"), light_id, "Löschen")
 
-    def set_light(self, kind: str, x: float, y: float) -> str:
+    def set_light(
+        self,
+        kind: str,
+        x: float,
+        y: float,
+        bright: int | None = None,
+        dim: int | None = None,
+        name: str = "",
+    ) -> str:
         """Freies Licht setzen (nur mit Grid, frei ohne Einrasten). Die Anzeige der Lichter
-        geht dabei wieder an (N7 der zweiten Prüfung)."""
-        light = self.renderer.model.add_light(kind, x, y)
+        geht dabei wieder an (N7 der zweiten Prüfung). Werte und Name aus einer Vorlage."""
+        light = self.renderer.model.add_light(kind, x, y, bright, dim, name)
         self.action_lights.setChecked(True)
         self._light_hint()
         return light.id
 
-    def carry_light(self, token_id: str, kind: str) -> None:
+    def carry_light(
+        self,
+        token_id: str,
+        kind: str,
+        bright: int | None = None,
+        dim: int | None = None,
+        name: str = "",
+    ) -> None:
         """Token trägt ein Licht. Trägt es schon eins, fragt das Tool (E-118)."""
         model = self.renderer.model
         if model.carried_light(token_id) is not None and not self.ask_replace_light():
             return
-        model.carry_light(token_id, kind, replace=True)
+        model.carry_light(token_id, kind, True, bright, dim, name)
         self.action_lights.setChecked(True)
         self._light_hint()
 
@@ -2015,17 +2051,26 @@ class DmWindow(QMainWindow):
         for name, color in TOKEN_COLORS.items():
             action = create.addAction(name)
             action.triggered.connect(lambda _=False, c=color: self.create_token(x, y, c))
-        lights = menu.addMenu("Licht hier setzen")  # F6, frei ohne Einrasten (E-117)
-        for kind, (name, bright, dim) in LIGHT_KINDS.items():
-            action = lights.addAction(f"{name} ({bright} / {dim} Fuß)")
-            action.triggered.connect(lambda _=False, k=kind: self.set_light(k, x, y))
+        # F6, frei ohne Einrasten (E-117). Alle Licht-Einträge im Untermenü, damit das Ende
+        # der Token-Bibliothek sie nicht verschluckt (M1 der Prüfung des Plans 34)
+        lights = menu.addMenu("Licht hier setzen")
+        self._add_light_templates(
+            lights, lambda t: self.set_light(t.kind, x, y, t.bright, t.dim, t.name)
+        )
+        lights.addSeparator()
+        manage_lights = lights.addAction("Lichtbibliothek verwalten …")
+        manage_lights.setEnabled(
+            self._on_manage_light_library is not None and self._light_library_problem() is None
+        )
+        if self._on_manage_light_library is not None:
+            manage_lights.triggered.connect(self._on_manage_light_library)
         # Token-Bibliothek (T4): Vorlagen nach Namen, ohne Vorlagen ausgegraut. Gesperrt:
         # ein eigener ausgegrauter Eintrag, damit der Grund erkennbar bleibt (N4 nach 30)
         if self._library_problem() is not None:
-            locked = menu.addAction("Bibliothek gesperrt (Datei fehlerhaft)")
+            locked = menu.addAction("Token-Bibliothek gesperrt (Datei fehlerhaft)")
             locked.setEnabled(False)
             return menu
-        library = menu.addMenu("Aus Bibliothek")
+        library = menu.addMenu("Aus Token-Bibliothek")
         entries = self._template_entries() if self._on_insert_template is not None else []
         insert = self._on_insert_template
         for name, visible in entries:
@@ -2034,7 +2079,7 @@ class DmWindow(QMainWindow):
             action = library.addAction(label)
             action.triggered.connect(lambda _=False, n=name: insert(n, x, y))
         library.setEnabled(bool(entries))
-        manage = menu.addAction("Bibliothek verwalten …")
+        manage = menu.addAction("Token-Bibliothek verwalten …")
         manage.setEnabled(self._on_manage_library is not None and bool(entries))
         if self._on_manage_library is not None:
             manage.triggered.connect(self._on_manage_library)
@@ -2071,7 +2116,7 @@ class DmWindow(QMainWindow):
         notes.triggered.connect(lambda: self.edit_notes(token_id))
         duplicate = menu.addAction("Duplizieren")
         duplicate.triggered.connect(lambda: self.duplicate_token(token_id))
-        to_library = menu.addAction("In Bibliothek speichern …")  # T4
+        to_library = menu.addAction("In Token-Bibliothek speichern …")  # T4
         to_library.setEnabled(self._on_save_template is not None)
         if self._on_save_template is not None:
             save_template = self._on_save_template

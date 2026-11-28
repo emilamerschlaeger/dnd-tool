@@ -21,6 +21,13 @@ from PySide6.QtWidgets import QApplication
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.library import TokenLibrary, template_from_token
+from dnd_tool.core.light_library import (
+    LightLibrary,
+    LightTemplate,
+    suggested_name,
+    template_from_light,
+)
+from dnd_tool.core.names import clean_name
 from dnd_tool.core.player_snapshot import project
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
@@ -34,6 +41,7 @@ from dnd_tool.core.scene import (
 from dnd_tool.storage.backup import backup_hint, create_backup, default_target
 from dnd_tool.storage.display_profiles import load_profiles, profile_file, save_profiles
 from dnd_tool.storage.library import token_library_file
+from dnd_tool.storage.light_library import light_library_file
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
     autosave_file,
@@ -113,6 +121,9 @@ class App:
         # bleibt sie unangetastet und die Bibliothek für diese Sitzung gesperrt. Gemeinsamer
         # Baustein für jede Bibliotheksdatei (E-124, 34a)
         self.token_library_file = token_library_file(self.base_dir)
+        # Lichtbibliothek (F6, E-123 bis E-125): eigener Baustein, eigene Sperre (M1). Fehlt
+        # die Datei, gilt die Vorbelegung nur im Speicher (M6)
+        self.light_library_file = light_library_file(self.base_dir)
         pixmap = load_pixmap(map_path)
         self.scene, self.dm_renderer, self.player_renderer = self._build(
             self._new_scene(pixmap), pixmap
@@ -143,10 +154,20 @@ class App:
             library_problem=lambda: self.library_error,
             on_insert_template=self.insert_template,
             on_manage_library=self.manage_library,
+            light_templates=lambda: self.light_library_file.content.templates(),
+            light_library_problem=lambda: self.light_library_file.error,
+            on_save_light_template=self.save_light_template,
+            on_manage_light_library=self.manage_light_library,
         )
+        # Starthinweis nennt beide Bibliotheken (M1 der Prüfung des Plans 34)
         hints = [
             h
-            for h in (self._profile_hint, backup_hint(self.backup_target), self.library_error)
+            for h in (
+                self._profile_hint,
+                backup_hint(self.backup_target),
+                self.library_error,
+                self.light_library_file.error,
+            )
             if h
         ]
         if hints:
@@ -340,7 +361,7 @@ class App:
 
     def save_template(self, token_id: str) -> None:
         if self.library_error is not None:
-            self.dm_window.show_error("Bibliothek", self.library_error)
+            self.dm_window.show_error("Token-Bibliothek", self.library_error)
             return
         token = self.scene.tokens[token_id]
         color_name = next((n for n, c in TOKEN_COLORS.items() if c == token.color), "Token")
@@ -350,7 +371,7 @@ class App:
         try:
             template = template_from_token(name, token)
         except ValueError as error:
-            self.dm_window.show_error("Bibliothek", str(error))
+            self.dm_window.show_error("Token-Bibliothek", str(error))
             return
         if template.name in self.library and not self.dm_window.confirm_replace_template(
             self.library.get(template.name).name
@@ -360,7 +381,7 @@ class App:
         new.put(template)
         problem = self._write_library(new)
         if problem:
-            self.dm_window.show_error("Bibliothek", problem)
+            self.dm_window.show_error("Token-Bibliothek", problem)
             return
         state = "für Spieler sichtbar" if template.visible_to_players else "versteckt"
         message = f"Vorlage „{template.name}“ gespeichert, wird {state} eingesetzt."
@@ -413,11 +434,92 @@ class App:
 
     def manage_library(self) -> None:
         if self.library_error is not None:
-            self.dm_window.show_error("Bibliothek", self.library_error)
+            self.dm_window.show_error("Token-Bibliothek", self.library_error)
             return
         # Namen immer vom aktuellen Stand holen: _write_library ersetzt das Objekt
         self.dm_window.manage_library(
             lambda: self.library.names(), self.rename_template, self.remove_template
+        )
+
+    # --- Lichtbibliothek (F6, Einheit 34b, E-123 bis E-125) ---
+    # Vorlagen sind nur Voreinstellungen: Nichts hier ändert ein gesetztes Licht (E-123)
+
+    @property
+    def light_library(self) -> LightLibrary:
+        return self.light_library_file.content
+
+    def _light_library_copy(self) -> LightLibrary:
+        return LightLibrary(self.light_library.templates())
+
+    def save_light_template(self, light_id: str) -> None:
+        """Gesetztes Licht als Vorlage speichern: Art und aktuelle Werte, Name abgefragt.
+        Ein vorhandener Name fragt vor dem Ersetzen."""
+        problem = self.light_library_file.error
+        if problem is not None:
+            self.dm_window.show_error("Lichtbibliothek", problem)
+            return
+        light = self.scene.lights[light_id]
+        name = self.dm_window.ask_light_template_name(suggested_name(light))
+        if name is None:
+            return
+        try:
+            template = template_from_light(name, light)
+        except ValueError as error:
+            self.dm_window.show_error("Lichtbibliothek", str(error))
+            return
+        library = self.light_library
+        if template.name in library and not self.dm_window.confirm_replace_light_template(
+            library.get(template.name).name
+        ):
+            return
+        new = self._light_library_copy()
+        new.put(template)
+        problem = self.light_library_file.write(new)
+        if problem:
+            self.dm_window.show_error("Lichtbibliothek", problem)
+            return
+        self.dm_window.statusBar().showMessage(f"Lichtvorlage „{template.name}“ gespeichert.", 6000)
+
+    def put_light_template(self, old: str | None, values: tuple[str, str, int, int]) -> str | None:
+        """Vorlage anlegen (``old`` None) oder ändern (Name, Art, Werte). Fehlertext oder
+        None. Ein vergebener Name wird hier nicht ersetzt, sondern gemeldet."""
+        problem = self.light_library_file.error
+        if problem is not None:
+            return problem
+        raw_name, kind, bright, dim = values
+        changed = self._light_library_copy()
+        try:
+            template = LightTemplate(clean_name(raw_name), kind, bright, dim)
+            taken = template.name in changed and (
+                old is None or template.name.casefold() != old.casefold()
+            )
+            if taken:
+                return f"Eine Lichtvorlage „{template.name}“ gibt es schon."
+            if old is not None:
+                changed.remove(old)
+            changed.put(template)
+        except (ValueError, KeyError) as error:
+            return str(error)
+        return self.light_library_file.write(changed)
+
+    def remove_light_template(self, name: str) -> str | None:
+        problem = self.light_library_file.error
+        if problem is not None:
+            return problem
+        changed = self._light_library_copy()
+        changed.remove(name)
+        return self.light_library_file.write(changed)
+
+    def manage_light_library(self) -> None:
+        problem = self.light_library_file.error
+        if problem is not None:
+            self.dm_window.show_error("Lichtbibliothek", problem)
+            return
+        # Vorlagen immer vom aktuellen Stand holen: write ersetzt das Objekt
+        self.dm_window.manage_light_library(
+            lambda: self.light_library.templates(),
+            self.put_light_template,
+            self.remove_light_template,
         )
 
     # --- Ungespeicherte Änderungen (Prüfung H2) ---

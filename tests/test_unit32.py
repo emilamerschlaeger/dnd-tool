@@ -54,6 +54,10 @@ OPENERS = {
     "Kürzelübersicht": lambda w: w.show_shortcuts(),
     "Anzeige": lambda w: w.edit_display(),
     "Bibliothek": lambda w: w.manage_library(lambda: [], lambda a, b: None, lambda a: None),
+    # 34b: Lichtbibliothek (E-115, M5 der zweiten Prüfung des Plans 34)
+    "Lichtbibliothek": lambda w: w.manage_light_library(
+        lambda: [], lambda a, b: None, lambda a: None
+    ),
     "Notizen": lambda w: w.ask_notes("Text"),
     "DM-Fassung": lambda w: ask_open_dm_version(w, "karte_dm.png"),
     "Sicht aus": lambda w: REAL_ASK_AUTO_VISION_OFF(w),
