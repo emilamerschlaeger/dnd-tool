@@ -3729,3 +3729,9 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Angelegt: `docs/planung/Checkliste Beamer-Abnahme M2.md` (Abschnitte 0 Vorbereitung Claude, 1 Vorbereitung Emil, 2 Fenster und Vollbild, 3 Anzeige-Profil, 4 Lesbarkeit, 5 Tempo, 6 Windows-Skalierung, 7 Touchpad, 8 Beamer-Test einer Karte, 9 Entscheidungen, 10 Abschluss). Verweis als Nachtrag in der Implementierungsroadmap (Haken offen), Merkzettel im Gedächtnis von Claude
 - Offen: Freigabe Checkliste und Nachtrag, Commit
 - Antwort Emil im Chat (2026-11-29): Checkliste stimmt, Haken am Nachtrag der Roadmap gesetzt, Commit freigegeben
+
+## Aktueller Stand (2026-11-29, Analyse in vier Instanzen vorbereitet)
+- Wunsch Emil im Chat (2026-11-29): vier unabhängige Analyse-Instanzen (1 Performance und Kürzungen, 2 Fehler, 3 Funktionen nach VTT-Vorbildern, 4 Regeln D&D 5e 2024), nur lesend, Ergebnisse außerhalb des Repos
+- Entscheidungen Emil im Chat (2026-11-29): Ordner C:\dnd-tool-analyse ja, Instanz 2 weist Fehler nur nach und schlägt Behebung vor ja, Instanzen laufen nacheinander (keine gegenseitige Last), Quellen für 4: 5etools mit PHB, DMG, MM 2024 als Referenz und SRD 5.2, Laufzeit mehrere Stunden in Ordnung. Reihenfolge 2, 1, 4, 3, nach jeder Instanz kurze Prüfung, volle Einordnung nach allen vier, kritische Befunde sofort
+- Angelegt: C:\dnd-tool-analyse\Prompts (Prompt 1-performance, 2-fehler, 3-funktionen, 4-regeln, Gemeinsame Regeln) und leere Ergebnisordner. Repo unverändert
+- Offen: Lauf Instanz 2
