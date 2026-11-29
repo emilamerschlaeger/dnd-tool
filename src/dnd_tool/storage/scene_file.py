@@ -243,7 +243,8 @@ def decode_light_areas(value: Any, scene: Scene) -> np.ndarray:
         # Mit Obergrenze: Eine beschädigte Datei darf nicht beliebig anwachsen (N-B)
         unpacker = zlib.decompressobj()
         raw = unpacker.decompress(base64.b64decode(data, validate=True), count + 1)
-        rest = unpacker.unconsumed_tail or not unpacker.eof
+        # Rest: nicht verbraucht, Strom nicht zu Ende oder Bytes hinter dem Ende (N3 nach 36c)
+        rest = unpacker.unconsumed_tail or not unpacker.eof or unpacker.unused_data
     except (binascii.Error, zlib.error) as error:
         raise ValueError(f"Lichtbereiche sind beschädigt: {error}") from error
     if len(raw) != count or rest:

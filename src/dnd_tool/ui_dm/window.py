@@ -1092,17 +1092,26 @@ class DmWindow(QMainWindow):
         model = self.renderer.model
         # Alle wirksamen Stufen: Grundhelligkeit, wo kein Bereich liegt, und jede Stufe in
         # den Lichtbereichen (M-E der Prüfung des Plans 36c)
-        parts = []
-        for level in model.effective_light_levels():
-            unlimited = model.figures_unlimited_in(level)
-            if unlimited:
-                parts.append(
-                    f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
-                    f"(Rechtsklick auf die Figur, Sicht {level})."
-                )
-        if not parts:
+        found = [
+            (level, len(unlimited))
+            for level in model.effective_light_levels()
+            if (unlimited := model.figures_unlimited_in(level))
+        ]
+        if not found:
             return False
-        hint = " ".join(parts)
+        if len(found) == 1:
+            level, count = found[0]
+            hint = (
+                f"Licht {level}: {count} Spielerfigur(en) sehen hier unbegrenzt "
+                f"(Rechtsklick auf die Figur, Sicht {level})."
+            )
+        else:  # ein "hier" je Stufe wäre mehrdeutig (N2 der Prüfung nach 36c)
+            listed = ", ".join(f"Licht {level} {count}" for level, count in found)
+            sights = " bzw. ".join(level for level, _ in found)
+            hint = (
+                f"Spielerfiguren mit unbegrenzter Sicht je Lichtstufe: {listed} "
+                f"(Rechtsklick auf die Figur, Sicht {sights})."
+            )
         if prefix:
             self.statusBar().showMessage(f"{prefix} {hint}")
         else:
@@ -1700,7 +1709,10 @@ class DmWindow(QMainWindow):
             if tool is not None and tool.finish():
                 return
             if self.renderer.model.undo_light_area():
-                self.statusBar().showMessage("Lichtbereich: Schritt zurückgenommen.", 4000)
+                # Zurückgenommen kann eine dunkle Stufe wiederkommen: Hinweis neu prüfen (N2)
+                text = "Lichtbereich: Schritt zurückgenommen."
+                if not self.hint_unlimited_sight(prefix=text):
+                    self.statusBar().showMessage(text, 4000)
             return
         if self.mode() in WALL_MODES:
             tool = self.view.tool

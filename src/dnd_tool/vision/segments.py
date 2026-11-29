@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -113,6 +114,87 @@ def _connectors(a, b, door, width, height):
             if EPS < gap <= GAP_CLOSE:
                 result.append((p, np.array([qx, qy]), door[own], ALWAYS))
     return result
+
+
+# Querstriche der Mikro-Verbindungsstücke ragen so weit über Endpunkt und Strecke hinaus,
+# damit die Rundung des Lotfußpunkts die Lücke nicht offen lässt (Kartenpixel)
+MICRO_REACH = LENGTH_EPS
+
+
+def micro_closures(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Nur für die Beschriftung der Lichtbereiche (E-140, M1 der Prüfung nach 36c): Strecken,
+    die Lücken schließen, die ``_connectors`` als Länge null überspringt und die Sicht über
+    ihre Toleranz als geschlossen behandelt. Die exakte Regel der Beschriftung sähe dort
+    sonst eine echte Lücke.
+
+    - Endpunkt bis LENGTH_EPS neben einem fremden Endpunkt, aber nicht gleich (Ecke): die
+      Strecke genau zwischen beiden.
+    - Endpunkt bis EPS vor einer Strecke, deren Endpunkte er nicht teilt (T-Stoß): ein
+      Querstrich senkrecht zur Strecke durch den Lotfußpunkt, nach beiden Seiten um
+      MICRO_REACH länger als der Abstand.
+
+    ``a``, ``b``: nur die Wände und Türen (ohne Kartenrand und Verbindungsstücke)."""
+    count = len(a)
+    empty = np.zeros((0, 2))
+    if count < 2:
+        return empty, empty
+    ends = np.concatenate([a, b])  # Endpunkt i gehört zu Strecke i % count
+    owner = np.concatenate([np.arange(count), np.arange(count)])
+    out_a, out_b = [], []
+    # Ecken: Endpunktpaare verschiedener Strecken, nahe, aber nicht gleich. Nach x sortiert:
+    # Paare mit Abstand k in der Sortierung, bis bei einem k kein Paar mehr nahe genug ist
+    order = np.argsort(ends[:, 0], kind="stable")
+    xs = ends[order, 0]
+    for k in range(1, len(ends)):
+        close = xs[k:] - xs[:-k] <= LENGTH_EPS
+        if not close.any():
+            break
+        i, e = order[:-k][close], order[k:][close]
+        diff = np.abs(ends[i] - ends[e]).max(axis=1)
+        keep = (diff <= LENGTH_EPS) & (diff > 0) & (owner[i] != owner[e])
+        out_a.extend(ends[i[keep]])
+        out_b.extend(ends[e[keep]])
+    lo = np.minimum(a, b) - LENGTH_EPS
+    hi = np.maximum(a, b) + LENGTH_EPS
+    chunk = 512
+    for start in range(0, len(ends), chunk):
+        points = ends[start : start + chunk]
+        idx = np.arange(start, start + len(points))
+        # T-Stöße: zuerst grob über den Rahmen der Strecke, dann genau
+        x, y = points[:, 0:1], points[:, 1:2]
+        inside = (x >= lo[:, 0]) & (x <= hi[:, 0]) & (y >= lo[:, 1]) & (y <= hi[:, 1])
+        inside &= owner[idx][:, None] != np.arange(count)[None, :]
+        rows, segs = np.nonzero(inside)
+        if len(rows) == 0:
+            continue
+        p = points[rows]
+        sa, sb = a[segs], b[segs]
+        shares = np.all(np.abs(sa - p) <= LENGTH_EPS, axis=1) | np.all(
+            np.abs(sb - p) <= LENGTH_EPS, axis=1
+        )
+        d = sb - sa
+        length = np.hypot(d[:, 0], d[:, 1])
+        ok = ~shares & (length > 0)
+        p, sa, sb, d, length = p[ok], sa[ok], sb[ok], d[ok], length[ok]
+        t = np.clip(np.einsum("ij,ij->i", p - sa, d) / length**2, 0.0, 1.0)
+        foot = sa + t[:, None] * d
+        dist = np.hypot(*(foot - p).T)
+        close = dist <= EPS
+        # Liegt der Endpunkt exakt auf der Strecke, gibt es keine Lücke: kein Querstrich,
+        # er sperrte sonst Verbindungen, die die Strecke nur berühren
+        for n in np.flatnonzero(close):
+            px, py, ax, ay, bx, by = (Fraction(float(v)) for v in (*p[n], *sa[n], *sb[n]))
+            if (bx - ax) * (py - ay) - (by - ay) * (px - ax) == 0:
+                close[n] = False
+        if not close.any():
+            continue
+        normal = np.stack([-d[close, 1], d[close, 0]], axis=1) / length[close, None]
+        reach = (dist[close] + MICRO_REACH)[:, None]
+        out_a.extend(foot[close] - normal * reach)
+        out_b.extend(foot[close] + normal * reach)
+    if not out_a:
+        return empty, empty
+    return np.array(out_a, dtype=float), np.array(out_b, dtype=float)
 
 
 def _intersections(a: np.ndarray, b: np.ndarray) -> np.ndarray:

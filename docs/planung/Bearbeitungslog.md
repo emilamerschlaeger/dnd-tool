@@ -3603,3 +3603,22 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Nachmessung ohne Last (Java und Medal beendet, CPU 0 Prozent vor dem Lauf): Pinselstrich auf großer Karte grün. Kalter Klick bis Vorschau 83 bis 88 ms, Übernehmen bis Spielerbild 267 bis 285 ms
 - Entscheidung Emil im Chat (2026-11-29, E-139): Übernehmen bis Spielerbild wird bis zur Optimierung nur berichtet. `test_unit36a_perf.py` prüft nur noch die Vorschau gegen die Grenze, Test grün
 - Offen: Commit 36c, Prüfung nach dem Bau
+
+## Aktueller Stand (2026-11-29, Einheit 36d: Plan freigegeben)
+- Prüfung nach dem Bau zu 36c: M1 Leck durch Mikrolücke bis EPS, M2 Wände weit außerhalb der Karte, N1 bis N6
+- Entscheidungen Emil im Chat (2026-11-29, E-140): Plan 36d ja, N1 bleibt dokumentierte Grenze, keine Prüfung des Plans
+- Plan 36d: M1 Mikro-Verbindungsstücke nur für die Beschriftung, M2 Kandidaten auf die Karte begrenzt und mitwachsende Schwelle der exakten Nachrechnung, N2 Hinweis nach Strg+Z und eindeutiges hier, N3 Restbytes nach dem Strom, N4 Docstring, N5 Tests
+
+## Aktueller Stand (2026-11-29, Einheit 36d gebaut)
+### Bauabschnitt 36d
+- `vision/segments.py`: neue Funktion `micro_closures` nur für die Beschriftung (Sicht und `prepare()` unverändert). Ecken: Endpunkte verschiedener Wände bis LENGTH_EPS auseinander, aber nicht gleich, bekommen eine Strecke genau dazwischen. T-Stöße: Endpunkt bis EPS vor einer Strecke bekommt einen Querstrich durch den Lotfußpunkt, nach beiden Seiten um MICRO_REACH (1e-6 px) länger als der Abstand. Liegt der Endpunkt exakt auf der Strecke (Brüche), kein Querstrich
+- `vision/areas.py`: `_segments` hängt die Mikro-Verbindungsstücke an (M1). Kandidatenlinien je Versatz auf die Karte geklemmt (M2, über ganze Zahlen, Strecke unverändert). Toleranz der Kandidaten und Schwelle der exakten Nachrechnung wachsen mit der Größe der Koordinaten (M2). Docstring zu den Diagonalen (N4)
+- `storage/scene_file.py`: Bytes hinter dem Ende des zlib-Stroms werden abgewiesen (N3)
+- `ui_dm/window.py`: Hinweis "sehen hier unbegrenzt" auch nach Strg+Z im Lichtbereich. Bei mehreren Stufen ein Satz ohne "hier" ("Spielerfiguren mit unbegrenzter Sicht je Lichtstufe: Licht dunkel 1, Licht dämmrig 1 ..."), bei einer Stufe Wortlaut wie bisher (N2)
+- Einzelheit: Ein Verdacht, dass auch gerundete Lotfußpunkte der Verbindungsstücke der Sicht an 45-Grad-Wänden durch Zellmitten ein Leck lassen, bestätigte sich in 200 Lagen nicht. Keine Änderung dort
+- Tests `test_unit36a.py`: Mikrolücke am T-Stoß (1e-13, 1e-10, 1e-9 px) mit Sicht verglichen, Mikrolücke an einer Ecke auf der Diagonale (bis 1e-7 px), Leck-Richtung gegen die Sicht (Bereiche nach gegenseitiger Sicht benachbarter Zellen, Zufallswände teils über den Kartenrand, T-Stöße mit Mikrolücken), Wände weit über den Kartenrand gegen die Referenz, krumme ferne Wände bis 1e12 px, ferne Wände fast genau durch Zellmitten (kippt das Vorzeichen in Gleitkomma), Wand bei 1e9 px unter 500 ms, Karten mit einer Zelle Breite oder Höhe, schräge Lücke von 2 px trennt nie (N1 als Grenze, E-140), Restbytes nach dem Strom. `test_unit36b.py`: Hinweis nach Strg+Z (über das Kürzel undo_fog wie die übrigen Tests zu Strg+Z), ein Satz bei mehreren Stufen
+- Gegenproben 36d (7): erkannt Mikro-Verbindungsstücke fehlen, Toleranz der Kandidaten fest, Schwelle der exakten Nachrechnung fest (erst nach neuem Test mit fernen Wänden fast durch Zellmitten), Querstrich auch exakt auf der Strecke, Restbytes nicht geprüft, Hinweis nach Strg+Z fehlt. Klemmen auf die Karte: nicht automatisch sabotiert (alte Fassung belegt bei 1e9 px zu viel Speicher), stattdessen alt gegen neu gemessen: Wand bei 1e5, 1e6, 1e7 px alt 25, 235, 2729 ms, neu je 2 ms
+- Messungen ohne Last: Beschriftung Test-Stadt 5800 x 5800 101 bis 116 ms (vorher 78 ms, davon Mikro-Verbindungsstücke 12 ms, Grenze 200 ms)
+- Ganze Suite ohne Last: 2186 grün, 2 übersprungen
+- Langfassungen grün (ohne Last): mit Sicht 20000 Aktionen in 20,6 min, langsamste Aktion 1039 ms, Speicher -13 MB; ohne Sicht 2,3 min, Speicher -9 MB (Grenze 50 MB)
+- Offen: Commit 36d, Prüfung nach dem Bau

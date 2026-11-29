@@ -339,6 +339,37 @@ def test_unlimited_hint_on_ambient_change_with_areas(app):
     assert "Licht dunkel" in window.statusBar().currentMessage()
 
 
+def test_unlimited_hint_after_undo(app):
+    """N2 (Prüfung nach 36c): Strg+Z nimmt "zurück auf Grundhelligkeit" zurück, die dunkle
+    Höhle kommt wieder, der Hinweis erscheint hinter dem Text des Zurücknehmens. Über das
+    Kürzel Strg+Z (undo_fog), wie die übrigen Tests zu Strg+Z."""
+    window, tool = start(app)
+    app.scene.add_token(Token("p", 100, 200, "#d03030", True, gives_vision=True))
+    app.scene.set_token_sight("p", None, None)
+    click(tool, 300, 200)
+    click(tool, 300, 200)  # dunkel
+    window.set_light_area_level(None)
+    click(tool, 300, 200)
+    click(tool, 300, 200)  # zurück auf Grundhelligkeit (hell)
+    assert app.scene.effective_light_levels() == ["hell"]
+    assert window.run_shortcut("undo_fog")
+    message = window.statusBar().currentMessage()
+    assert message.startswith("Lichtbereich: Schritt zurückgenommen.")
+    assert "Licht dunkel: 1 Spielerfigur(en) sehen hier unbegrenzt" in message
+
+
+def test_unlimited_hint_names_each_level_once(app):
+    """N2: Bei mehreren Stufen mit unbegrenzter Sicht ein Satz ohne mehrdeutiges "hier"."""
+    window = app.dm_window
+    app.scene.add_token(Token("p", 100, 200, "#d03030", True, gives_vision=True))
+    app.scene.set_token_sight("p", None, None)
+    app.scene.apply_light_area(app.scene.area_region(300, 200), "dunkel")
+    window.set_ambient_light("dämmrig")
+    message = window.statusBar().currentMessage()
+    assert "Licht dunkel 1, Licht dämmrig 1" in message
+    assert "hier" not in message and "Sicht dunkel bzw. dämmrig" in message
+
+
 def test_double_click_in_preview_applies_once(app):
     """N-A: Ein Doppelklick durch die Ansicht übernimmt genau einmal, danach keine neue
     Vorschau."""

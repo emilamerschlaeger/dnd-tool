@@ -7,7 +7,8 @@ Damit liegt jede Mitte eindeutig auf einer Seite jeder Strecke, auch genau auf e
 
 Zwei Zellen sind verbunden, wenn sie über einen der Versätze in ``OFFSETS`` benachbart sind
 und die (verschobene) Strecke zwischen ihren Mitten keine Wand und keine Tür schneidet,
-Türzustand egal (E-132). Dazu zählen die Verbindungsstücke der Sicht, der Kartenrand nicht.
+Türzustand egal (E-132). Dazu zählen die Verbindungsstücke der Sicht und für Lücken bis EPS
+eigene Mikro-Verbindungsstücke (E-140), der Kartenrand nicht.
 Weil keine Mitte auf einer Strecke liegt, gibt es keine Berührungen, nur echte Schnitte.
 Gerechnet über die Vorzeichen der vier Kreuzprodukte, bei Gleichstand entscheidet die
 Verschiebung. Werte nahe null werden exakt mit Brüchen nachgerechnet (Rundung).
@@ -24,7 +25,7 @@ import numpy as np
 
 from dnd_tool.core.scene import MASK_SCALE
 from dnd_tool.vision.raster import mask_shape
-from dnd_tool.vision.segments import Prepared
+from dnd_tool.vision.segments import Prepared, micro_closures
 
 # Versätze (Zeilen, Spalten) von der Zelle P zur Nachbarzelle Q: rechts, unten, beide
 # Diagonalen, dazu die vier Springerzüge (E-138: ohne sie blieben auf der Test-Stadt Bereiche
@@ -45,12 +46,27 @@ OFFSETS: tuple[tuple[int, int], ...] = (
 EXACT_BELOW = 1e-6
 
 
-def blocked_connections(prepared: Prepared) -> dict[tuple[int, int], np.ndarray]:
-    """Je Versatz eine Maske über die Zellen P: True, wenn P von P + Versatz getrennt ist.
-    Zellen, deren Nachbar außerhalb der Karte liegt, sind getrennt."""
-    rows, cols = mask_shape(prepared.width, prepared.height)
+def _segments(prepared: Prepared) -> tuple[np.ndarray, np.ndarray]:
+    """Alle trennenden Strecken: Wände, Türen und Verbindungsstücke der Sicht (ohne
+    Kartenrand), dazu die Mikro-Verbindungsstücke für Lücken bis EPS (E-140, M1)."""
     keep = ~prepared.is_border
     a, b = prepared.a[keep], prepared.b[keep]
+    border = np.flatnonzero(prepared.is_border)
+    walls = int(border[0]) if len(border) else len(prepared.a)  # Wände stehen vorne
+    micro_a, micro_b = micro_closures(prepared.a[:walls], prepared.b[:walls])
+    if len(micro_a):
+        a, b = np.concatenate([a, micro_a]), np.concatenate([b, micro_b])
+    return a, b
+
+
+def blocked_connections(prepared: Prepared) -> dict[tuple[int, int], np.ndarray]:
+    """Je Versatz eine Maske über die Zellen P: True, wenn P von P + Versatz getrennt ist.
+    Zellen, deren Nachbar außerhalb der Karte liegt, sind getrennt. Ausnahme Diagonalen
+    (N4 der Prüfung nach 36c): Dort wird nur geprüft, wo beide Wege über zwei gerade Schritte
+    getrennt sind. Sonst bleibt die Diagonale offen, auch wenn eine Wand sie schneidet. Für
+    die Bereiche ist das gleichwertig, als Aussage über einzelne Verbindungen nicht."""
+    rows, cols = mask_shape(prepared.width, prepared.height)
+    a, b = _segments(prepared)
     result = {}
     for dr, dc in OFFSETS:  # gerade Versätze zuerst, die Diagonalen brauchen sie
         blocked = np.zeros((rows, cols), dtype=bool)
@@ -120,10 +136,15 @@ def _mark(
     bc, br = b[:, 0] / s - 0.5, b[:, 1] / s - 0.5
     fa, fb = dc * ar - dr * ac, dc * br - dr * bc
     parallel = fa == fb  # liegt nie auf einer verschobenen Verbindung derselben Richtung
-    # Nur Linien, die die Strecke erreicht (ein Endpunkt genau auf der Linie zählt mit)
-    lo = np.floor(np.minimum(fa, fb)).astype(np.int64)
-    hi = np.ceil(np.maximum(fa, fb)).astype(np.int64)
-    counts = np.where(parallel, 0, hi - lo + 1)
+    # Nur Linien, die die Strecke erreicht (ein Endpunkt genau auf der Linie zählt mit) und
+    # die eine Zelle P auf der Karte enthalten (M2 der Prüfung nach 36c: sonst wachsen Zeit
+    # und Speicher mit der Länge einer Wand weit außerhalb). Geklemmt wird über ganze Zahlen,
+    # die Strecke selbst bleibt unverändert
+    line_min = min(0, dc * (rows - 1)) - dr * (cols - 1)
+    line_max = max(0, dc * (rows - 1))
+    lo = np.clip(np.floor(np.minimum(fa, fb)), line_min, line_max + 1).astype(np.int64)
+    hi = np.clip(np.ceil(np.maximum(fa, fb)), line_min - 1, line_max).astype(np.int64)
+    counts = np.where(parallel | (hi < lo), 0, hi - lo + 1)
     total = int(counts.sum())
     if total == 0:
         return
@@ -139,13 +160,15 @@ def _mark(
     m = np.floor(position).astype(np.int64)
     frac = position - m
     # Die Verbindung m enthält den Schnittpunkt. Liegt er nahe an einer Mitte (Gleichstand
-    # oder Rundung), zusätzlich die Nachbarverbindung davor oder dahinter
-    near_start = frac < 1e-6
-    near_end = frac > 1 - 1e-6
-    extra = near_start | near_end
-    seg_all = np.concatenate([seg, seg[extra]])
-    m_all = np.concatenate([m, m[extra] + np.where(near_start[extra], -1, 1)])
-    j_all = np.concatenate([j, j[extra]])
+    # oder Rundung), zusätzlich die Nachbarverbindung davor oder dahinter. Die Toleranz
+    # wächst mit der Größe der Koordinaten (M2: Wände weit außerhalb der Karte)
+    size = (np.abs(fa) + np.abs(fb) + np.abs(ga) + np.abs(gb))[seg]
+    tol = np.maximum(1e-6, 64 * np.finfo(float).eps * size)
+    near_start = frac < tol
+    near_end = frac > 1 - tol
+    seg_all = np.concatenate([seg, seg[near_start], seg[near_end]])
+    m_all = np.concatenate([m, m[near_start] - 1, m[near_end] + 1])
+    j_all = np.concatenate([j, j[near_start], j[near_end]])
     pc = base_c * j_all + m_all * dc
     pr = base_r * j_all + m_all * dr
     inside = (pr >= 0) & (pr < rows) & (pc >= 0) & (pc < cols)
@@ -180,11 +203,15 @@ def cuts(px, py, qx, qy, ax, ay, bx, by) -> np.ndarray:
     o2 = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax)
     o3 = (qx - px) * (ay - py) - (qy - py) * (ax - px)
     o4 = (qx - px) * (by - py) - (qy - py) * (bx - px)
+    # Schranke der Rundung wächst mit dem Quadrat der Koordinaten (M2 der Prüfung nach 36c:
+    # krumme Wandenden weit außerhalb der Karte). Auf Karten bis 10000 px bleibt EXACT_BELOW
+    big = np.max(np.abs(np.stack(np.broadcast_arrays(px, py, qx, qy, ax, ay, bx, by))), axis=0)
+    bound = np.maximum(EXACT_BELOW, 32 * np.finfo(float).eps * big * big)
     uncertain = np.flatnonzero(
-        (np.abs(o1) <= EXACT_BELOW)
-        | (np.abs(o2) <= EXACT_BELOW)
-        | (np.abs(o3) <= EXACT_BELOW)
-        | (np.abs(o4) <= EXACT_BELOW)
+        (np.abs(o1) <= bound)
+        | (np.abs(o2) <= bound)
+        | (np.abs(o3) <= bound)
+        | (np.abs(o4) <= bound)
     )
     if len(uncertain):
         # Ganzzahlige Koordinaten unter 2^24: Gleitkomma rechnet Differenzen und Produkte

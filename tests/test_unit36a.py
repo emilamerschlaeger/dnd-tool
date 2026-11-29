@@ -336,6 +336,187 @@ def test_gap_closed_only_like_sight():
     assert small[10, 10] == small[90, 10]
 
 
+# --- Nacharbeit nach der Prüfung zu 36c (36d, E-140) ---
+
+
+def sight_from(prepared, x, y):
+    """Sichtmaske (alle Türen geschlossen) von einem Punkt aus, wie die Sicht sie rechnet."""
+    from dnd_tool.vision.polygon import visibility_polygon
+    from dnd_tool.vision.raster import polygon_mask
+
+    polygon = visibility_polygon((x, y), prepared, prepared.blocking(()))
+    return polygon_mask(polygon, prepared.width, prepared.height)
+
+
+@pytest.mark.parametrize("gap", [1e-13, 1e-10, 1e-9])
+def test_micro_gap_at_t_joint_separates_like_sight(gap):
+    """M1: Eine T-Wand, die bis EPS vor einer Wand auf der Mittellinie endet. Die Sicht
+    behandelt die Lücke als geschlossen, die Beschriftung jetzt auch."""
+    walls = [Wall("h", 0, 202, 600, 202, WALL), Wall("t", 300, 202 + gap, 300, 400, WALL)]
+    prepared = prepare(walls, W, H)
+    labels = label_regions(prepared)
+    assert not sight_from(prepared, 150, 300)[80, 140]  # Sicht trennt links und rechts
+    assert labels[80, 10] != labels[80, 140]
+    assert labels[40, 10] == labels[40, 140]  # oberhalb weiter ein Bereich
+
+
+@pytest.mark.parametrize("gap", [1e-13, 1e-10, 1e-9, 1e-7])
+def test_micro_gap_at_corner_closes(gap):
+    """M1: Ecke genau auf einer Diagonale zwischen Zellmitten, Endpunkte um ``gap``
+    versetzt (bis LENGTH_EPS gelten sie als gleich). Kein Bereich schlüpft hindurch."""
+    walls = [
+        Wall("a", 200, 200, 300, 200, WALL),
+        Wall("b", 300 + gap, 200, 300 + gap, 300 - gap, WALL),
+        Wall("c", 300, 300, 200, 300, WALL),
+        Wall("d", 200, 300, 200, 200, WALL),
+    ]
+    labels = label_regions(prepare(walls, W, H))
+    assert labels[62, 62] != labels[80, 80]  # (250, 250) innen, (322, 322) außen
+    assert len(set(labels.ravel().tolist())) == 2
+
+
+def random_free_walls(rng, width, height, count, reach):
+    """Beliebige Wände ohne Mittellinien, teils weit über den Kartenrand hinaus, dazu
+    T-Stöße mit Mikrolücken (M1, N5)."""
+    walls = []
+    for i in range(count):
+        x1, y1 = rng.uniform(-reach, width + reach), rng.uniform(-reach, height + reach)
+        x2, y2 = rng.uniform(-reach, width + reach), rng.uniform(-reach, height + reach)
+        walls.append(Wall(f"z{i}", x1, y1, x2, y2, WALL))
+        if i % 3 == 0:  # T-Stoß: von einem Punkt der Wand senkrecht weg, Lücke bis EPS
+            t = rng.uniform(0.2, 0.8)
+            fx, fy = x1 + t * (x2 - x1), y1 + t * (y2 - y1)
+            length = float(np.hypot(x2 - x1, y2 - y1))
+            nx, ny = -(y2 - y1) / length, (x2 - x1) / length
+            gap = rng.choice([1e-13, 1e-11, 5e-10])
+            sign = rng.choice([1, -1])
+            walls.append(
+                Wall(
+                    f"t{i}",
+                    fx + sign * nx * gap,
+                    fy + sign * ny * gap,
+                    fx + sign * nx * 60,
+                    fy + sign * ny * 60,
+                    WALL,
+                )
+            )
+    return walls
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_no_leak_compared_with_sight(seed):
+    """N5: Leck-Richtung gegen die Sicht. Zwei Zellen im selben Bereich müssen über eine
+    Kette gegenseitiger Sicht zwischen benachbarten Zellen verbunden sein. Wände beliebig,
+    teils über den Kartenrand, T-Stöße mit Mikrolücken."""
+    rng = random.Random(500 + seed)
+    width, height = 120, 88  # durch 4 teilbar: alle Mitten echt in der Karte
+    prepared = prepare(random_free_walls(rng, width, height, 9, 40), width, height)
+    labels = label_regions(prepared)
+    rows, cols = labels.shape
+    seen = {}
+    for r in range(rows):
+        for c in range(cols):
+            seen[(r, c)] = sight_from(prepared, (c + 0.5) * S, (r + 0.5) * S)
+    # Bereiche nach der Sicht: Breitensuche über die Versätze, beide sehen sich
+    sight_labels = -np.ones((rows, cols), dtype=int)
+    current = 0
+    for start in seen:
+        if sight_labels[start] >= 0:
+            continue
+        sight_labels[start] = current
+        todo = deque([start])
+        while todo:
+            r, c = todo.popleft()
+            for dr, dc in REF_OFFSETS:
+                for r2, c2 in ((r + dr, c + dc), (r - dr, c - dc)):
+                    if not (0 <= r2 < rows and 0 <= c2 < cols) or sight_labels[r2, c2] >= 0:
+                        continue
+                    if seen[(r, c)][r2, c2] and seen[(r2, c2)][r, c]:
+                        sight_labels[r2, c2] = current
+                        todo.append((r2, c2))
+        current += 1
+    # Kein Leck: jeder Bereich der Beschriftung liegt in genau einem Bereich der Sicht
+    for label in np.unique(labels):
+        assert len(np.unique(sight_labels[labels == label])) == 1
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_walls_beyond_map_match_reference(seed):
+    """N5, M2: Wände weit über den Kartenrand hinaus (ungeklemmt) gegen die Referenz."""
+    rng = random.Random(700 + seed)
+    width, height = 122, 90
+    prepared = prepare(random_free_walls(rng, width, height, 8, 300), width, height)
+    assert same_partition(label_regions(prepared), reference_labels(prepared))
+
+
+@pytest.mark.parametrize("far", [1e6, 1e9, 1e12])
+def test_far_walls_with_fractional_ends_match_reference(far):
+    """M2: Krumme Wandenden weit außerhalb, die Wände laufen flach durch Zellmitten. Die
+    Schwelle der exakten Nachrechnung wächst mit den Koordinaten."""
+    width, height = 122, 90
+    walls = [
+        Wall("a", -far + 0.3, 42.0 - 1e-7, far + 0.7, 42.0 + 1e-7, WALL),
+        Wall("b", 62.0 - 3e-7, -far + 0.1, 62.0 + 3e-7, far + 0.9, WALL),
+        Wall("c", -far / 3 + 0.37, -far / 3 + 0.21, far / 3 + 0.37, far / 3 + 0.21, WALL),
+    ]
+    prepared = prepare(walls, width, height)
+    assert same_partition(label_regions(prepared), reference_labels(prepared))
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_far_wall_nearly_through_centers_matches_reference(seed):
+    """M2: Ferne Wände mit krummen Enden (bis 2e9 px), die fast genau durch eine Zellmitte
+    laufen. Gleitkomma rundet die Kreuzprodukte dort um viel mehr als 1e-6 und kippt das
+    Vorzeichen, nur die mitwachsende Schwelle schickt sie in die exakte Nachrechnung."""
+    rng = random.Random(900 + seed)
+    width, height = 122, 90
+    walls = []
+    for i in range(6):
+        u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
+        cx, cy = (rng.randrange(30) + 0.5) * S, (rng.randrange(22) + 0.5) * S
+        k1, k2 = rng.uniform(1e9, 2e9), rng.uniform(1e6, 2e6)
+        walls.append(Wall(f"e{i}", cx - k1 * u, cy - k1 * v, cx + k2 * u, cy + k2 * v, WALL))
+    prepared = prepare(walls, width, height)
+    assert same_partition(label_regions(prepared), reference_labels(prepared))
+
+
+def test_far_wall_click_is_fast():
+    """M2: Eine Wand bei 1e9 px lässt sich laden, die Beschriftung bleibt schnell und klein
+    (vorher Kandidaten über die ganze Länge, Speicherüberlauf)."""
+    scene = make_scene(walls=[Wall("f", -1e9, 200.3, 1e9, 201.7, WALL), *cave_walls()])
+    start = time.perf_counter()
+    region = scene.area_region(300, 200)
+    elapsed = (time.perf_counter() - start) * 1000
+    assert region is not None and elapsed < 500
+
+
+@pytest.mark.parametrize("size", [(4, 90), (90, 4), (3, 3), (4, 4)])
+def test_one_cell_wide_maps(size):
+    """N5: Karten mit einer Zelle Breite oder Höhe."""
+    width, height = size
+    walls = [Wall("x", 0, height / 2 + 0.3, width, height / 2 - 0.2, WALL)]
+    prepared = prepare(walls, width, height)
+    labels = label_regions(prepared)
+    assert labels.shape == (-(-height // S), -(-width // S))
+    assert same_partition(labels, reference_labels(prepared))
+
+
+def test_slanted_gap_of_two_px_never_separates():
+    """N1 (E-140): Schräge Lücken zwischen 1 und 2 px trennen manchmal, obwohl die Sicht
+    hindurchsieht. Das ist eine dokumentierte Grenze des Rasters mit acht Versätzen (falsche
+    Trennung, kein Leck). Ab 2 px trennt keine Lage."""
+    step = 2.0 / np.sqrt(2) * 1.0001  # Lücke 2 px entlang der 45-Grad-Wand
+    for k in range(40):
+        offset = -20 + k * 0.37  # Wand auf y = x + offset, durch die ganze Karte
+        start = 150.0 + k * 0.13
+        walls = [
+            Wall("a", -50, -50 + offset, start, start + offset, WALL),
+            Wall("b", start + step, start + step + offset, 650, 650 + offset, WALL),
+        ]
+        labels = label_regions(prepare(walls, W, H))
+        assert len(set(labels.ravel().tolist())) == 1, k
+
+
 def test_labels_cached_per_wall_shape_not_door_state():
     cache = VisionCache(W, H)
     walls = cave_walls(door_open=False)
@@ -796,6 +977,9 @@ def _broken_areas(data):
             ).decode()
         ),
         lambda d: d.update(format=3),
+        lambda d: d["light_areas"].update(  # Bytes hinter dem Ende des Stroms (N3)
+            data=sf.base64.b64encode(sf.base64.b64decode(d["light_areas"]["data"]) + b"x").decode()
+        ),
     ],
     ids=[
         "fehlt",
@@ -810,6 +994,7 @@ def _broken_areas(data):
         "wert_4",
         "nur_null",
         "feld_in_format3",
+        "rest_hinter_strom",
     ],
 )
 def test_broken_areas_abort_loading(tmp_path, breaker):
