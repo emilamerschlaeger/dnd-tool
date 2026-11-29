@@ -3723,3 +3723,9 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 
 ## Aktueller Stand (2026-11-29, E-145 abgelehnt)
 - Entscheidung Emil im Chat (2026-11-29): Nachtrag B2 zur Weiterleitung der Tasten gestrichen, das Spielerfenster bleibt ohne Bedienung. Plan 40 entfällt
+
+## Aktueller Stand (2026-11-29, Checkliste Beamer-Abnahme M2)
+- Wunsch Emil im Chat (2026-11-29): Checkliste für M2 zusammenstellen und so ablegen, dass ein neuer Chat sie findet
+- Angelegt: `docs/planung/Checkliste Beamer-Abnahme M2.md` (Abschnitte 0 Vorbereitung Claude, 1 Vorbereitung Emil, 2 Fenster und Vollbild, 3 Anzeige-Profil, 4 Lesbarkeit, 5 Tempo, 6 Windows-Skalierung, 7 Touchpad, 8 Beamer-Test einer Karte, 9 Entscheidungen, 10 Abschluss). Verweis als Nachtrag in der Implementierungsroadmap (Haken offen), Merkzettel im Gedächtnis von Claude
+- Offen: Freigabe Checkliste und Nachtrag, Commit
+- Antwort Emil im Chat (2026-11-29): Checkliste stimmt, Haken am Nachtrag der Roadmap gesetzt, Commit freigegeben

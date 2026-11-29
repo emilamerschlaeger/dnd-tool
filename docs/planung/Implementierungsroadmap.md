@@ -139,3 +139,9 @@ Anlass: Plan Abnahme F6, Entscheidung Emil im Chat (E-127). Ergänzt Phase 3 und
 - M2 (Ergänzung): Lesbarkeit von hell, dämmrig und dunkel im Spielerbild aus 3 bis 4 Metern, Abnahmemessung "Ablegen bis Spielerbild" mit 10 Lichtquellen im Vollbild. Dort Entscheidung zur Darstellung von dämmrig im Spielerbild (E-116).
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)
+
+## Nachtrag (Claude, 2026-11-29): Checkliste für die Beamer-Abnahme M2
+Anlass: Vorschlag Claude, Wunsch Emil im Chat (2026-11-29). Ergänzt M2.
+- M2 (Ergänzung): Alle Prüfpunkte und Entscheidungen für den Beamer-Termin stehen gesammelt in [[Checkliste Beamer-Abnahme M2]]. Claude legt sie am Termin abschnittsweise im Chat vor. Die bisherigen Nachträge zu M2 bleiben gültig, die Checkliste fasst sie nur zusammen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)
