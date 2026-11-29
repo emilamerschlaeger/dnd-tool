@@ -3710,3 +3710,16 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Entscheidungen Emil im Chat (2026-11-29): Nachtrag F6 Grenze 300 ms für Bereiche über 90 Prozent der größten Karte ja, Fall alle Kacheln 638 ms als bekannte Grenze ja (E-146, löst E-139 ab), Umbau des Spielerbilds als Vorschlag zur Architekturprüfung ja (E-147)
 - `tests/test_unit36a_perf.py`: Übernehmen bis Spielerbild wieder geprüft, LIMIT_LARGE_AREA_MS = 315 (300 ms plus 5 Prozent wie LIMIT_DROP_MS). Lauf bei CPU 39 Prozent: Vorschau 103 ms, Übernehmen 294 ms, grün
 - Offen: Commit, Architekturprüfung zu E-147 in frischer Sitzung
+
+## Aktueller Stand (2026-11-29, Architekturprüfung zu E-147)
+- Befunde (frische Sitzung): E-147 wie formuliert (ein Wert je Block, bilinear) schnell, verletzt aber Kantenform 28a (Eckberührung 1,4 px, Rampe 4 px), Pixelgenauigkeit der Überblendung und den Grundsatz "Original nie in der Szene". Tragfähig wäre Variante B: Alpha-Ebene in Kartenauflösung (Indexed8, Deckung aus block_cover), gleiche Kante, Überblendung pixelgenau, geschätzt großer Bereich 60 bis 90 ms statt 208, alle Kacheln 100 bis 150 statt 598 [Vermutung, Probe nötig]
+- H1: Whitelist gälte nur noch für das gezeichnete Bild, Leck am Kartenrand durch Antialiasing möglich, Gurt-Ebene aus Rohstufen nötig. M2: erkundet weicht um ±1 bis ±2 je Kanal ab (Nachtrag nötig). M3: Schritte S0 Probe, S1 Ebene ohne Überblendung mit Schalter, S2 Überblendung, S3 Abnahme am Beamer mit beiden Wegen. Zeitpunkt: nach der Beamer-Abnahme
+- Alternative ohne Umbau: sichtbare Kacheln zuerst mischen, übrige per Leerlauf nachrechnen (eigener Plan mit Feature-ID)
+- Rückfrage an Emil: Zurückstellen, S0, Alternative als Vorschlag
+
+## Aktueller Stand (2026-11-29, E-147 zurückgestellt, Plan zu E-145)
+- Entscheidungen Emil im Chat (2026-11-29): E-147 mit Variante B und S0 bis S3 bis nach der Beamer-Abnahme zurückgestellt (E-148), sichtbare Kacheln zuerst als Vorschlag (E-149), Nachtrag zu B2 mit Plan für E-145 vorlegen
+- Offen: Freigabe Nachtrag B2 und Plan 40
+
+## Aktueller Stand (2026-11-29, E-145 abgelehnt)
+- Entscheidung Emil im Chat (2026-11-29): Nachtrag B2 zur Weiterleitung der Tasten gestrichen, das Spielerfenster bleibt ohne Bedienung. Plan 40 entfällt
