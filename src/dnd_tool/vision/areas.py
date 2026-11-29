@@ -50,8 +50,9 @@ EXACT_BELOW = 1e-6
 def _segments(prepared: Prepared) -> tuple[np.ndarray, np.ndarray]:
     """Alle trennenden Strecken (ohne Kartenrand):
     - Wände und Türen,
-    - Verbindungsstücke der Sicht, am Fußpunkt um MICRO_REACH über die Zielwand verlängert
-      (E-141, M1 der Prüfung nach 36d: der gerundete Fußpunkt läge sonst knapp davor),
+    - Verbindungsstücke der Sicht, am Fußpunkt um mindestens MICRO_REACH über die Zielwand
+      verlängert (E-141, E-142, M1 der Prüfung nach 36d: der gerundete Fußpunkt läge sonst
+      knapp davor),
     - Mikro-Verbindungsstücke für Lücken bis EPS (E-140),
     - Verlängerungen über den rechten und unteren Rand (E-141, H1)."""
     border = np.flatnonzero(prepared.is_border)
@@ -61,7 +62,11 @@ def _segments(prepared: Prepared) -> tuple[np.ndarray, np.ndarray]:
     if len(con_a):
         d = con_b - con_a
         length = np.hypot(d[:, 0], d[:, 1])[:, None]
-        con_b = con_b + d / np.maximum(length, 1e-300) * MICRO_REACH
+        # Die Rundung des Fußpunkts wächst mit den Koordinaten der Zielwand: Reichweite wie
+        # die Toleranz in _mark, über die größte Wandkoordinate (N-b der Prüfung nach 36e)
+        size = 2 * float(max(np.abs(wall_a).max(initial=0.0), np.abs(wall_b).max(initial=0.0)))
+        reach = max(MICRO_REACH, 64 * np.finfo(float).eps * size)
+        con_b = con_b + d / np.maximum(length, 1e-300) * reach
     parts_a, parts_b = [wall_a, con_a], [wall_b, con_b]
     micro_a, micro_b = micro_closures(wall_a, wall_b)
     parts_a.append(micro_a)

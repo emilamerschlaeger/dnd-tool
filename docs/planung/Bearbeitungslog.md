@@ -3639,3 +3639,15 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite ohne Last: 2207 grün, 2 übersprungen
 - Langfassungen grün: mit Sicht 20000 Aktionen in 20,3 min, langsamste Aktion 969 ms, Speicher -10 MB; ohne Sicht 2,3 min, Speicher -10 MB (Grenze 50 MB)
 - Offen: Commit 36e, Prüfung nach dem Bau (auf H1 und M1 beschränkt)
+
+## Aktueller Stand (2026-11-29, Einheit 36f: Plan freigegeben)
+- Prüfung nach dem Bau zu 36e (auf H1 und M1 beschränkt): kein Befund hoch oder mittel. N-a Einzelzelle bei Wandende auf Zellmitte, N-b MICRO_REACH fest, N-c Inseln aus Teilzellen hinter dem Rand, N-d Tests und Docstrings
+- Entscheidungen Emil im Chat (2026-11-29, E-142): 36f ja, N-a und N-c dokumentierte Grenzen, keine Prüfung nach dem Bau
+- Plan 36f: Verlängerung der Verbindungsstücke mitwachsend, Leck-Test mit Rest 3, Docstrings
+
+## Aktueller Stand (2026-11-29, Einheit 36f gebaut)
+- `vision/areas.py`: Verlängerung der Verbindungsstücke max(MICRO_REACH, 64·eps·Größe), Größe = doppelte größte Wandkoordinate (N-b). Auf Karten bis 10000 px bleibt es bei 1e-6 px
+- Tests `test_unit36a.py`: Referenz mit derselben mitwachsenden Reichweite, Docstring ehrlich (gleiche Schwellen wie der Code, Mikro-Verbindungsstücke fehlen in der Referenz), Leck-Test zusätzlich mit 123 x 91 (Rest 3), Docstring zu Wänden über den Kartenrand (Mikrolücken ohne Wirkung), neuer Test Verbindungsstück vor 45-Grad-Wand mit Enden bis 1e10 und 1e12 px (Schutz vor Rückschritt, ohne Gegenprobe: auch die alte Fassung fand dort kein falsches Ergebnis)
+- Ganze Suite ohne Last: 2212 grün, 2 übersprungen
+- Langfassungen grün: mit Sicht 20000 Aktionen in 20,4 min, langsamste Aktion 971 ms, Speicher -10 MB; ohne Sicht 2,3 min, Speicher -10 MB (Grenze 50 MB)
+- Offen: Commit 36f. Danach F6 Lichtbereiche ohne weitere Prüfung abgeschlossen (E-142), Merkposten Optimierung (E-138, E-139)

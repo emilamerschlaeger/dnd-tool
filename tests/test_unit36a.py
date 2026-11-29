@@ -113,13 +113,22 @@ def reference_cut(p, q, a, b):
 
 
 def reference_segments(prepared):
-    """Trennende Strecken nach der Definition (E-137, E-140, E-141), eigenständig aufgebaut:
-    Wände und Türen, Verbindungsstücke der Sicht am Fußpunkt um 1e-6 px verlängert, Wandenden
-    bis 1 px vor dem rechten oder unteren Rand (oder dahinter) senkrecht bis eine Zelle hinter
-    den Rand verlängert. Mikrolücken bis EPS kommen in den Zufallswänden nicht vor."""
+    """Trennende Strecken nach der Definition (E-137, E-140 bis E-142), eigenständig aufgebaut:
+    Wände und Türen, Verbindungsstücke der Sicht am Fußpunkt um max(1e-6, 64·eps·Größe) px
+    verlängert, Wandenden bis 1 px vor dem rechten oder unteren Rand (oder dahinter) senkrecht
+    bis eine Zelle hinter den Rand verlängert.
+
+    Die Schwellen sind dieselben wie im Code (N-d der Prüfung nach 36e): Die Referenz prüft
+    damit Kandidatensuche, exakte Regel und Vereinigung, nicht ob diese Regeln richtig sind.
+    Das prüfen die Vergleiche mit der Sicht und die Einzeltests. Mikro-Verbindungsstücke
+    (Lücken bis EPS) fehlen hier: Wo Zufallswände sie erzeugen (random_free_walls), muss der
+    Vergleich ohne sie aufgehen, sonst schlüge er fehl."""
     border_at = [i for i, flag in enumerate(prepared.is_border) if flag]
     first, last = border_at[0], border_at[-1]
     width, height = prepared.width, prepared.height
+    coords = [abs(v) for i in range(first) for v in (*prepared.a[i], *prepared.b[i])]
+    size = 2 * max(coords, default=0.0)
+    reach = max(1e-6, 64 * np.finfo(float).eps * size)
     segs = []
     for i, (a, b) in enumerate(zip(prepared.a.tolist(), prepared.b.tolist(), strict=True)):
         if first <= i <= last:
@@ -127,7 +136,7 @@ def reference_segments(prepared):
         if i > last:  # Verbindungsstück: über den Fußpunkt b hinaus
             dx, dy = b[0] - a[0], b[1] - a[1]
             length = (dx * dx + dy * dy) ** 0.5
-            b = [b[0] + dx / length * 1e-6, b[1] + dy / length * 1e-6]
+            b = [b[0] + dx / length * reach, b[1] + dy / length * reach]
         segs.append((tuple(a), tuple(b)))
     for i in range(first):
         for x, y in (prepared.a[i].tolist(), prepared.b[i].tolist()):
@@ -488,14 +497,15 @@ def sight_partition(prepared, rows, cols):
     return labels
 
 
-@pytest.mark.parametrize("size", [(120, 88), (121, 90), (122, 89)])
+@pytest.mark.parametrize("size", [(120, 88), (121, 90), (122, 89), (123, 91)])
 @pytest.mark.parametrize("seed", range(3))
 def test_no_leak_compared_with_sight(seed, size):
     """N5, H1 nach 36d: Leck-Richtung gegen die Sicht. Zwei Zellen im selben Bereich müssen
     über eine Kette gegenseitiger Sicht zwischen benachbarten Zellen verbunden sein. Wände
     beliebig, teils über den Kartenrand, T-Stöße mit Mikrolücken, Wände bis genau an den
-    rechten und unteren Rand, Breiten und Höhen mit jedem Rest beim Teilen durch 4, Teilzellen
-    am Rand zählen in der Beschriftung mit (sie könnten eine Gasse bilden), im Vergleich
+    rechten und unteren Rand, Breiten und Höhen mit jedem Rest 0 bis 3 beim Teilen durch 4.
+    Teilzellen am Rand zählen in der Beschriftung mit (sie könnten eine Gasse bilden), im
+    Vergleich
     nicht. Die beliebigen Wände enden deshalb nicht in den Randstreifen, sonst gäbe es dort
     echte Wege, die keine Zellmitte sieht."""
     rng = random.Random(500 + seed)
@@ -535,13 +545,13 @@ def test_wall_two_px_before_edge_stays_open():
     assert len(set(labels.ravel().tolist())) == 1
 
 
-def t_joint_on_diagonal(rng, width, height):
+def t_joint_on_diagonal(rng, width, height, far=1000.0):
     """45-Grad-Wand durch Zellmitten über die ganze Karte mit krummen Enden weit draußen (der
     Fußpunkt wird dann gerundet), davor eine Wand, die 0,1 bis 0,9 px vor ihr beginnt
     (Verbindungsstück der Sicht) und schräg weit über den Rand läuft. Richtig sind drei
     Bereiche."""
     off = 4 * rng.randrange(-8, 8)  # y = x + off läuft durch Zellmitten
-    x1, x2 = rng.uniform(-1000, -100), rng.uniform(width + 100, 2000)
+    x1, x2 = rng.uniform(-far, -100), rng.uniform(width + 100, 2 * far)
     diagonal = Wall("d", x1, x1 + off, x2, x2 + off, WALL)
     t = rng.uniform(0.3, 0.7)
     fx = 10 + t * (width - 20)
@@ -577,6 +587,26 @@ def test_connector_foot_on_diagonal_through_centers():
     assert not wrong, wrong[:3]
 
 
+@pytest.mark.parametrize("far", [1e10, 1e12])
+def test_connector_foot_with_far_diagonal(far):
+    """N-b nach 36e (E-142): Ferne Enden der 45-Grad-Wand runden den Fußpunkt stärker, die
+    Verlängerung wächst mit. Schutz vor Rückschritt: Auch ohne mitwachsende Reichweite fand
+    die Prüfung hier kein falsches Ergebnis (der Rest muss zusätzlich auf einer
+    Verbindungslinie liegen)."""
+    rng = random.Random(6)
+    width, height = 120, 120
+    wrong, tried = [], 0
+    while tried < 300:
+        walls = t_joint_on_diagonal(rng, width, height, far)
+        if walls is None:
+            continue
+        tried += 1
+        labels = label_regions(prepare(walls, width, height))
+        if len(set(labels.ravel().tolist())) != 3:
+            wrong.append(walls[1])
+    assert not wrong, wrong[:3]
+
+
 def test_cross_stroke_on_center_line_separates_corridor():
     """N1 nach 36d, dokumentierte Grenze (E-141): Ein Gang von genau einer Zelle Höhe, Wand
     auf der Mittellinie, T-Wand von oben mit Mikrolücke. Der Querstrich ragt über die Wand
@@ -599,7 +629,9 @@ def test_cross_stroke_on_center_line_separates_corridor():
 
 @pytest.mark.parametrize("seed", range(3))
 def test_walls_beyond_map_match_reference(seed):
-    """N5, M2: Wände weit über den Kartenrand hinaus (ungeklemmt) gegen die Referenz."""
+    """N5, M2: Wände weit über den Kartenrand hinaus (ungeklemmt) gegen die Referenz. Die
+    Zufallswände enthalten T-Stöße mit Mikrolücken, die die Referenz nicht schließt: Der
+    Vergleich geht nur auf, weil keine Verbindung durch diese Lücken läuft (N-d nach 36e)."""
     rng = random.Random(700 + seed)
     width, height = 122, 90
     prepared = prepare(random_free_walls(rng, width, height, 8, 300), width, height)
