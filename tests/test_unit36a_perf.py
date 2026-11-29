@@ -19,6 +19,9 @@ from dnd_tool.core.grid import Grid  # noqa: E402
 from dnd_tool.core.scene import Token  # noqa: E402
 from dnd_tool.core.walls import DOOR  # noqa: E402
 
+# Übernehmen eines Bereichs über 90 Prozent der größten Karte bis Spielerbild (E-146)
+LIMIT_LARGE_AREA_MS = 315
+
 
 @pytest.fixture(scope="module")
 def qapp():
@@ -86,9 +89,11 @@ def test_cold_click_to_preview_and_apply_largest_map(qapp, tmp_path):
         print(
             f"Kalter Klick bis Vorschau {preview:.0f} ms, Übernehmen bis Spielerbild {apply:.0f} ms"
         )
-        # Übernehmen bis Spielerbild wird bis zur Optimierung nur berichtet
-        # (Entscheidung Emil im Chat, 2026-11-29): ohne Last 267 ms, fast alles Qt-Neuzeichnen
+        # Bereich über 90 Prozent der größten Karte: Grenze 300 ms (Nachtrag F6, E-146), mit
+        # 5 Prozent Spielraum für Last wie LIMIT_DROP_MS. Gemessen ohne Last 267 bis 288 ms,
+        # fast alles im Teil-Update des Spielerbilds (Messung 39a)
         assert preview < LIMIT_DROP_MS
+        assert apply < LIMIT_LARGE_AREA_MS
     finally:
         a.player_window.close()
         a.dm_window.hide()

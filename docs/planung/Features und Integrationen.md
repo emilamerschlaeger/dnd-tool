@@ -562,3 +562,10 @@ Anlass: Anmerkung Emil im Praxistest F6, Entscheidung Emil im Chat (E-144). Erg�
 - Akzeptanz: Keine neu gezeichnete oder verschobene Wand reicht über den Kartenrand. Eine bis an den Rand gezeichnete Höhle lässt sich mit dem Lichtbereich füllen, ohne auszulaufen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)
+
+## Nachtrag (Claude, 2026-11-29): F6 Lichtbereiche, Grenze beim Übernehmen großer Bereiche
+Anlass: Messung 39a und Probe 39b, Entscheidung Emil im Chat (E-146). Ändert im Nachtrag "F6 Lichtbereiche (Einheit 36)" die Akzeptanz "Ablegen bis Spielerbild mit Bereichen unter 200 ms" für einen Sonderfall, der freigegebene Text bleibt stehen.
+- Übernehmen eines Bereichs über 90 Prozent der größten Karte (5800 x 5800) bis Spielerbild: unter 300 ms statt 200 ms. Gemessen 283 bis 288 ms auf einer Karte mit zufälligen Farben. Kleinere Bereiche und das Ablegen von Tokens bleiben bei 200 ms.
+- Bekannte Grenze bis zu einem Umbau des Spielerbilds (Vorschlag E-147): Wird jede Kachel neu gemischt (z. B. Grundhelligkeit umschalten ohne Wände bei Figur mit dämmrig unbegrenzt), braucht das Spielerbild etwa 640 ms.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)

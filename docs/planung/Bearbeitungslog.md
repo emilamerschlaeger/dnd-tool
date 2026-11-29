@@ -3681,3 +3681,32 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-11-29, Praxistest Einheiten 37 und 38)
 - Antwort Emil im Chat (2026-11-29): neue Figur sieht im Dunkeln nur ihr Feld und im Dämmrigen die ganze Karte ja; Linie und Rechteck enden am Kartenrand, auch beim Klick darüber hinaus ja; Punkt knapp vor dem Rand springt auf den Rand ja
 - Commits 37 und 38 freigegeben (Emil im Chat, 2026-11-29)
+
+## Aktueller Stand (2026-11-29, Plan 39a: Messung Übernehmen bis Spielerbild)
+- Anlass: Akzeptanz F6 Lichtbereiche verlangt Ablegen bis Spielerbild mit Bereichen unter 200 ms, gemessen 267 bis 285 ms (E-139). Plan 39a (nur Messung) freigegeben (Emil im Chat, 2026-11-29)
+- Aufbau wie test_cold_click_to_preview_and_apply_largest_map (5800 x 5800, Test-Stadt, Spielerfenster 1280 x 800, Bereich über 90 Prozent), ohne Last (CPU 3 bis 5 Prozent), Zeitprofil mit cProfile, Skript im Scratchpad
+- Ergebnis (zweiter Klick bis Spielerbild, etwa 290 ms mit Profiler): Spielerfenster `renderer.apply` 245 ms, davon `_mix_blocks` 208 ms für 70 Kacheln (eigene Rechenzeit 84, `mix_explored` 38, Kantenabdeckung `_edge_cover`/`block_cover` 34, `edge_blocks` 16, `blend_levels` 14), Rest 37 ms. DM-Fenster `sync` 23 ms (Tönung 8, Fog 6, Sicht 5). Kern und Sicht etwa 15 ms (Sicht 7, Hinweis mit np.unique über die Maske 7). Neuzeichnen Spielerfenster 9 ms
+- Deutung: 85 Prozent liegen im Teil-Update des Spielerbilds. Fast jeder Block aller 70 Kacheln wechselt die Stufe, mit Überblendung. Die selbstgebauten Zeitnehmer zählten verschachtelte Aufrufe doppelt, maßgeblich ist das Zeitprofil (ein Aufruf von apply)
+- Offen: Entscheidung Emil zu Plan 39b
+
+## Aktueller Stand (2026-11-29, Plan 39b freigegeben, Prüfung des Plans)
+- Entscheidungen Emil im Chat (2026-11-29): Plan 39b ja (Vollweg je Kachel ab etwa halber Auswahl nach Messung, mix_explored und Kantenabdeckung schneller bei gleichem Ergebnis, Abbruch mit Rückfrage, wenn 200 ms nicht erreichbar), Prüfung des Plans in frischer Sitzung ja
+- Offen: Befunde der Prüfung des Plans 39b, danach Bau
+
+## Aktueller Stand (2026-11-29, Plan 39b nach Prüfung angepasst)
+- Prüfung des Plans 39b: H1 Rechnung reicht knapp nicht (Schätzung 200 bis 235 ms), H2 Vollweg nur ab gespeichertem Grundbild, H3 einfarbige Messkarte, H4 Fall alle Kacheln neu fehlt, M1 bis M4, N1 bis N6
+- Entscheidung Emil im Chat (2026-11-29): angepasster Plan 39b ja. Zuerst Probe im Scratchpad (Rauschkarte, 1280 x 800 und 1920 x 1080, Vollweg ab Grundbild, mix_explored, block_cover, edge_blocks, Fall alle 144 Kacheln, Strg+Z), perf_counter im Wechsel alt gegen neu. Abbruch ohne Bau, wenn zusammen unter 90 ms Ersparnis in _mix_blocks oder Fall alle Kacheln über 300 ms
+- Offen: Probe
+
+## Aktueller Stand (2026-11-29, Probe 39b: Abbruch ohne Bau)
+- Probe im Scratchpad, Projekt unverändert, ohne Last (CPU 2 Prozent), Rauschkarte 5800 x 5800 (zufällige Farben), Test-Stadt, perf_counter, nur äußerste apply-Zeit gezählt
+- Übernehmen eines Bereichs über 90 Prozent bis Spielerbild: Fenster 1280 x 800 288 ms (apply 234), 1920 x 1080 283 ms (apply 223). Strg+Z desselben Bereichs 263 bzw. 260 ms. Rauschkarte kaum langsamer als die graue Karte (H3 der Prüfung schwach)
+- Grundhelligkeit dunkel nach dämmrig bei Figur mit dämmrig unbegrenzt, mit Test-Stadt: 257 ms, 70 von 144 Kacheln. Ohne Wände: 638 ms (apply 598), alle 144 Kacheln (H4 der Prüfung bestätigt). Abbruchbedingung über 300 ms erreicht, deshalb kein Bau (E-146 folgt nach Entscheidung)
+- Zeitprofil Fall alle Kacheln: mix_explored 229 ms, Eigenzeit _mix_tile 205 ms (Sammeln und Streuen auf der Blockansicht), edge_blocks 31, Kopien und fromImage etwa 60
+- Probe (b): mix_explored mit uint16-Ansicht und np.take statt & und >> ist langsamer (31 statt 26 ms je 4 Mio. Pixel). Die Tabellenmischung ist in numpy am Anschlag
+- Folgerung: Unter 200 ms (F6) und unter 300 ms (alle Kacheln) nur mit anderem Aufbau des Spielerbilds erreichbar [Wahrscheinlich]. Rückfrage an Emil
+
+## Aktueller Stand (2026-11-29, Abschluss 39: Nachtrag F6 und Vorschlag Umbau)
+- Entscheidungen Emil im Chat (2026-11-29): Nachtrag F6 Grenze 300 ms für Bereiche über 90 Prozent der größten Karte ja, Fall alle Kacheln 638 ms als bekannte Grenze ja (E-146, löst E-139 ab), Umbau des Spielerbilds als Vorschlag zur Architekturprüfung ja (E-147)
+- `tests/test_unit36a_perf.py`: Übernehmen bis Spielerbild wieder geprüft, LIMIT_LARGE_AREA_MS = 315 (300 ms plus 5 Prozent wie LIMIT_DROP_MS). Lauf bei CPU 39 Prozent: Vorschau 103 ms, Übernehmen 294 ms, grün
+- Offen: Commit, Architekturprüfung zu E-147 in frischer Sitzung
