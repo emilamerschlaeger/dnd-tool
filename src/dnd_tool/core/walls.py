@@ -375,6 +375,67 @@ class WallIndex:
         return (x, y, SNAP_FREE)
 
 
+# --- Kartenrand beim Zeichnen (W1 Nachtrag, E-144) ---
+
+
+def inside_map(x: float, y: float, width: float, height: float) -> bool:
+    """Liegt der Punkt auf der Karte (Rand eingeschlossen)?"""
+    return 0.0 <= x <= width and 0.0 <= y <= height
+
+
+def clamp_to_map(x: float, y: float, width: float, height: float) -> tuple[float, float]:
+    """Punkt in die Karte geklemmt, jede Koordinate für sich."""
+    return (min(max(x, 0.0), float(width)), min(max(y, 0.0), float(height)))
+
+
+def cut_at_border(
+    start: tuple[float, float], end: tuple[float, float], width: float, height: float
+) -> tuple[float, float]:
+    """Ende der Strecke ``start`` → ``end``, am Kartenrand abgeschnitten, wenn ``end``
+    außerhalb liegt. Die Richtung bleibt, die Randkoordinate wird exakt gesetzt. Liegt
+    ``start`` selbst außerhalb, wird ``end`` nur geklemmt."""
+    ex, ey = end
+    if inside_map(ex, ey, width, height):
+        return end
+    sx, sy = start
+    if not inside_map(sx, sy, width, height):
+        return clamp_to_map(ex, ey, width, height)
+    dx, dy = ex - sx, ey - sy
+    t, cut = 1.0, None
+    for delta, origin, bound, axis in (
+        (dx, sx, 0.0, 0),
+        (dx, sx, float(width), 0),
+        (dy, sy, 0.0, 1),
+        (dy, sy, float(height), 1),
+    ):
+        # nur der Rand, auf den die Strecke zuläuft
+        if (bound == 0.0 and delta >= 0) or (bound != 0.0 and delta <= 0):
+            continue
+        s = (bound - origin) / delta
+        if 0.0 <= s < t:
+            t, cut = s, (axis, bound)
+    x, y = sx + t * dx, sy + t * dy
+    if cut is not None:  # Randkoordinate exakt, die andere in die Karte geklemmt
+        x, y = (cut[1], y) if cut[0] == 0 else (x, cut[1])
+    return clamp_to_map(x, y, width, height)
+
+
+def snap_to_border(
+    x: float, y: float, width: float, height: float, radius: float
+) -> tuple[float, float]:
+    """Koordinaten in Fangweite des Kartenrands auf den Rand (jede für sich, an den Ecken
+    beide)."""
+    if abs(x) <= radius:
+        x = 0.0
+    elif abs(x - width) <= radius:
+        x = float(width)
+    if abs(y) <= radius:
+        y = 0.0
+    elif abs(y - height) <= radius:
+        y = float(height)
+    return (x, y)
+
+
 def project(wall: Wall, x: float, y: float) -> float:
     """Lage des Lotfußpunkts auf der Strecke: 0 am Anfang, 1 am Ende (begrenzt)."""
     dx, dy = wall.x2 - wall.x1, wall.y2 - wall.y1

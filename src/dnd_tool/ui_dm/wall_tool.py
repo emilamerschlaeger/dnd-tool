@@ -8,6 +8,9 @@ Einrasten:
 - Linienzug: frei, an bestehenden Endpunkten und auf bestehenden Wänden. Mit Alt
   an Gitterecken (E-068).
 - Rechteck-Raum: Ecken an Gitterecken, mit Alt frei wie ein Linienzug (E-069).
+- Kartenrand (E-144): Kein Wandpunkt liegt außerhalb der Karte. In Fangweite rastet er auf
+  dem Rand ein (Vorrang Endpunkt, Rand, Wand). Mit Vorgänger wird er in Richtung der Linie
+  am Rand abgeschnitten, sonst geklemmt.
 """
 
 from __future__ import annotations
@@ -20,9 +23,13 @@ from dnd_tool.core.walls import (
     SNAP_FREE,
     Wall,
     WallIndex,
+    clamp_to_map,
+    cut_at_border,
     door_span,
+    inside_map,
     point_at,
     project,
+    snap_to_border,
 )
 from dnd_tool.ui_dm.renderer import DmRenderer
 from dnd_tool.ui_dm.shortcuts import DOOR_PLACE, WALL_DRAW, WALL_SELECT
@@ -85,11 +92,57 @@ class WallTool:
             return (x, y)
         return grid.snap(x, y, 2.0)  # gerade Größe: Kreuzungspunkt (T5)
 
-    def snap_line_point(self, x: float, y: float, alt: bool, px: float, **exclude) -> Point:
+    # --- Kartenrand (W1 Nachtrag, E-144): kein Wandpunkt außerhalb der Karte ---
+
+    def _size(self) -> tuple[float, float]:
+        return float(self.model.map_width), float(self.model.map_height)
+
+    def _keep_inside(self, point: Point, previous: Point | None = None) -> Point:
+        """Mit Vorgänger in Richtung der Linie am Rand abgeschnitten, sonst geklemmt."""
+        if previous is not None:
+            return cut_at_border(previous, point, *self._size())
+        return clamp_to_map(*point, *self._size())
+
+    def _endpoint_inside(
+        self, x: float, y: float, radius: float, exclude: Point | None = None
+    ) -> Point | None:
+        """Nächster Endpunkt in Fangweite, nur wenn er auf der Karte liegt (alte Wände
+        außerhalb fangen nicht)."""
+        endpoint = self.index.nearest_endpoint(x, y, radius, exclude)
+        if endpoint is None or not inside_map(*endpoint, *self._size()):
+            return None
+        return endpoint
+
+    def _on_border(self, point: Point) -> bool:
+        width, height = self._size()
+        return point[0] in (0.0, width) or point[1] in (0.0, height)
+
+    def snap_line_point(
+        self,
+        x: float,
+        y: float,
+        alt: bool,
+        px: float,
+        previous: Point | None = None,
+        exclude_point: Point | None = None,
+        exclude_ids: tuple[str, ...] | list[str] = (),
+    ) -> Point:
+        """Linienpunkt: Vorrang Endpunkt, Kartenrand, Wand, frei (E-068, E-144). Mit Alt die
+        Gitterecke. Nie außerhalb der Karte."""
+        x, y = self._keep_inside((x, y), previous)
         if alt:
-            return self._grid_corner(x, y)
-        sx, sy, _ = self.index.snap(x, y, SNAP_PX * px, **exclude)
-        return (sx, sy)
+            return self._keep_inside(self._grid_corner(x, y), previous)
+        radius = SNAP_PX * px
+        endpoint = self._endpoint_inside(x, y, radius, exclude_point)
+        if endpoint is not None:
+            return endpoint
+        border = snap_to_border(x, y, *self._size(), radius)
+        if border != (x, y):
+            return border
+        hit = self.index.nearest_wall(x, y, radius, exclude_ids, walls_only=True)
+        if hit is not None:
+            return clamp_to_map(*hit[1], *self._size())
+        return (x, y)
 
     def locked_point(self, x: float, y: float, alt: bool, px: float) -> Point:
         """Strg-Sperre (E-070): Stück vom letzten Punkt genau waagerecht oder senkrecht.
@@ -106,29 +159,43 @@ class WallTool:
         if alt and grid is not None:
             gx, gy = grid.snap(x, y, 2.0)
             x, y = gx, gy
-        point = (x, ly) if horizontal else (lx, y)
+        width, height = self._size()
+        point = clamp_to_map(*((x, ly) if horizontal else (lx, y)), width, height)
         radius = SNAP_PX * px
-        endpoint = self.index.nearest_endpoint(*point, radius)
+        endpoint = self._endpoint_inside(*point, radius)
         if endpoint is not None:
             fixed = 1 if horizontal else 0  # gesperrte Koordinate
             if abs(endpoint[fixed] - point[fixed]) <= LENGTH_EPS:
                 return endpoint
+        # Kartenrand vor Wand (E-144): nur die freie Koordinate rastet ein
+        bx, by = snap_to_border(*point, width, height, radius)
+        border = (bx, ly) if horizontal else (lx, by)
+        if border != point:
+            return border
         crossing = self.index.axis_crossing(*point, horizontal, radius)
-        return crossing if crossing is not None else point
+        return clamp_to_map(*crossing, width, height) if crossing is not None else point
 
     def line_point(self, x: float, y: float, alt: bool, px: float, ctrl: bool) -> Point:
         """Nächster Punkt des Linienzugs: gesperrt mit Strg, sonst eingerastet."""
         if ctrl and self.points:
             return self.locked_point(x, y, alt, px)
-        return self.snap_line_point(x, y, alt, px)
+        previous = self.points[-1] if self.points else None
+        return self.snap_line_point(x, y, alt, px, previous=previous)
 
     def snap_room_corner(self, x: float, y: float, alt: bool, px: float) -> Point:
-        """Rechteck-Ecke: bestehender Endpunkt im Fangradius, sonst Gitter (E-069, E-071).
-        Mit Alt frei wie ein Linienzug."""
+        """Rechteck-Ecke: bestehender Endpunkt im Fangradius, dann Kartenrand, sonst Gitter
+        (E-069, E-071, E-144). Mit Alt frei wie ein Linienzug. Nie außerhalb der Karte."""
         if alt:
             return self.snap_line_point(x, y, False, px)
-        endpoint = self.index.nearest_endpoint(x, y, SNAP_PX * px)
-        return endpoint if endpoint is not None else self._grid_corner(x, y)
+        width, height = self._size()
+        x, y = clamp_to_map(x, y, width, height)
+        radius = SNAP_PX * px
+        endpoint = self._endpoint_inside(x, y, radius)
+        if endpoint is not None:
+            return endpoint
+        gx, gy = clamp_to_map(*self._grid_corner(x, y), width, height)
+        bx, by = snap_to_border(x, y, width, height, radius)
+        return (bx if bx != x else gx, by if by != y else gy)
 
     def _is_snapped(self, x: float, y: float, px: float) -> bool:
         return self.index.snap(x, y, SNAP_PX * px)[2] != SNAP_FREE
@@ -201,7 +268,7 @@ class WallTool:
             # Kreis, wenn der gesperrte Punkt auf einem Endpunkt oder einer Wand liegt
             snapped = alt or self.index.nearest_wall(*point, ON_WALL_EPS) is not None
         else:
-            snapped = alt or self._is_snapped(x, y, px)
+            snapped = alt or self._is_snapped(x, y, px) or self._on_border(point)
         self.renderer.show_snap_mark(point if snapped else None)
         if self.points:
             lx, ly = self.points[-1]
@@ -251,7 +318,7 @@ class WallTool:
             return
         attached = self._attached(self._drag_point)
         target = (
-            self._grid_corner(x, y)
+            clamp_to_map(*self._grid_corner(x, y), *self._size())
             if alt
             else self.snap_line_point(
                 x,
