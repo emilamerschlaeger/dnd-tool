@@ -61,6 +61,11 @@ LIGHT_DIM = "dämmrig"
 LIGHT_DARK = "dunkel"
 LIGHT_LEVELS = (LIGHT_BRIGHT, LIGHT_DIM, LIGHT_DARK)
 SIGHT_RANGES = (0, 30, 60, 90, 120)
+# Sichtweiten neuer Tokens (E-143): dämmrig unbegrenzt (nach D&D sieht jeder im Dämmrigen),
+# dunkel 0 Fuß (ohne Dunkelsicht nichts). Das Feld im Datenmodell bleibt unbegrenzt, damit
+# geladene Szenen ohne Sicht unbegrenzt bleiben
+NEW_TOKEN_SIGHT_DIM: int | None = None
+NEW_TOKEN_SIGHT_DARK: int | None = 0
 # Fuß pro Gridfeld je Szene (E-113): 5, 10, 20 bis 100, Standard 5
 FEET_PER_CELL_CHOICES = (5, *range(10, 101, 10))
 DEFAULT_FEET_PER_CELL = 5
@@ -1086,6 +1091,8 @@ class Scene:
             color=color,
             visible_to_players=False,
             size_cells=size_cells,
+            sight_dim=NEW_TOKEN_SIGHT_DIM,
+            sight_dark=NEW_TOKEN_SIGHT_DARK,
         )
         self.add_token(token)
         return token
@@ -1117,6 +1124,8 @@ class Scene:
             size_cells=template.size_cells,
             image_path=template.image_path,
             image_sha256=sha,
+            sight_dim=NEW_TOKEN_SIGHT_DIM,
+            sight_dark=NEW_TOKEN_SIGHT_DARK,
         )
         self.add_token(token)
         return token

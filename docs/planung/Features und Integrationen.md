@@ -548,3 +548,17 @@ Anlass: Wunsch Emil, Plan 36 nach Prüfung, Entscheidungen Emil im Chat (E-132 b
 - Akzeptanz: Bei heller Grundhelligkeit und dunkler Höhle sieht eine Figur ohne Dunkelsicht die Höhle nicht, auch kein Monster bündig an der Höhlenwand oder mit seinem Feld ganz auf der Höhlenseite bündig an der offenen Tür. Umgekehrt bei dunkler Grundhelligkeit und hellem Raum: Ein Monster im dunklen Gang bündig an der Raumwand bleibt unsichtbar. Eine Fackel in der Höhle beleuchtet sie wie bisher. Ein Bereich mit dem Wert der Grundhelligkeit ändert nichts. Bereiche bleiben nach Speichern und Laden erhalten, Strg+Z nach dem Laden ändert sie nicht. Spieler sehen nie die Fläche, nur die Wirkung. Vorschau auf der größten Karte unter 200 ms, Ablegen bis Spielerbild mit Bereichen unter 200 ms.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-28)
+
+## Nachtrag (Claude, 2026-11-29): F5 Standardsicht neuer Tokens (Einheit 37)
+Anlass: Anmerkung Emil im Praxistest F6, Entscheidung Emil im Chat (E-143). Ändert im F5-Text den Standard "unbegrenzt" für neue Tokens, der freigegebene Text bleibt stehen.
+- Neue Tokens haben die Sichtweiten dämmrig unbegrenzt und dunkel 0 Fuß, auch Tokens aus der Bibliothek. Duplikate übernehmen die Sicht der Vorlage. Geladene Szenen behalten ihre Werte, fehlt die Sicht in der Datei, bleibt sie unbegrenzt.
+- Akzeptanz: Eine neu gesetzte Spielerfigur sieht im Dunkeln ohne Licht nichts und im Dämmrigen unbegrenzt. Eine ältere Szene verhält sich nach dem Laden wie vorher.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)
+
+## Nachtrag (Claude, 2026-11-29): W1 Einrasten am Kartenrand (Einheit 38)
+Anlass: Anmerkung Emil im Praxistest F6, Entscheidung Emil im Chat (E-144). Ergänzt W1, der freigegebene Text bleibt stehen.
+- Beim Zeichnen rastet jeder Wandpunkt in Fangweite auf dem Kartenrand ein und liegt nie außerhalb der Karte: Linienzug, Rechteck-Raum, Strg-Sperre, Alt-Gitter, Verschieben von Endpunkten. Ein bestehender Endpunkt in Fangweite geht vor, danach der Rand, dann eine Wand. Zieht die Maus über den Rand, endet die Wand am Rand, in ihrer Richtung abgeschnitten. Bestehende Wände über den Rand bleiben unverändert.
+- Akzeptanz: Keine neu gezeichnete oder verschobene Wand reicht über den Kartenrand. Eine bis an den Rand gezeichnete Höhle lässt sich mit dem Lichtbereich füllen, ohne auszulaufen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)

@@ -765,12 +765,20 @@ def test_load_dialog_asks_light_preset_with_loaded_value(setup, ambient_light_an
 
 def test_hint_when_token_becomes_player_figure(setup):
     """M1 nach dem Bau (E-114): Im Dunkeln nennt die Statuszeile eine neue Spielerfigur mit
-    unbegrenzter Sicht, im Hellen nicht."""
+    unbegrenzter Sicht, im Hellen nicht. Seit E-143 haben neue Tokens im Dunkeln 0 Fuß: ohne
+    Hinweis, erst mit ausdrücklich unbegrenzter Sicht."""
     new_app, goblin, _, _ = setup
     a = new_app()
     a.scene.set_grid(Grid(0, 0, 50))
     a.scene.set_walls([Wall("w", 0, 0, 1, 0)])  # Format 3: keine Rückfrage beim Markieren
     t = a.scene.create_token(125, 125, "#d03030")
+    a.scene.set_ambient_light("dunkel")
+    a.dm_window.statusBar().clearMessage()
+    assert a.dm_window.set_player_figure(t.id, True)
+    assert "unbegrenzt" not in a.dm_window.statusBar().currentMessage()  # Standard 0 Fuß
+    a.dm_window.set_player_figure(t.id, False)
+    a.scene.set_ambient_light("hell")
+    a.scene.set_token_sight(t.id, None, None)
     a.dm_window.statusBar().clearMessage()
     assert a.dm_window.set_player_figure(t.id, True)
     assert "unbegrenzt" not in a.dm_window.statusBar().currentMessage()  # hell
@@ -788,6 +796,7 @@ def test_hint_after_loading_dark_scene(setup, ambient_light_answer):
     a = saved_scene(new_app, goblin)
     t = a.scene.create_token(125, 125, "#d03030")
     a.scene.set_gives_vision(t.id, True)
+    a.scene.set_token_sight(t.id, None, None)  # ausdrücklich unbegrenzt (Standard 0, E-143)
     a.scene.set_ambient_light("dunkel")
     assert a.save()
     b = new_app()
@@ -862,7 +871,7 @@ def test_sight_menus_only_for_player_figures(setup):
         "90 Fuß (18 Felder)",
         "120 Fuß (24 Felder)",
     ]
-    assert sub.actions()[0].isChecked()
+    assert sub.actions()[1].isChecked()  # Standard neuer Tokens: dunkel 0 Fuß (E-143)
     next(x for x in sub.actions() if x.text() == "60 Fuß (12 Felder)").trigger()
     token = a.scene.tokens[t.id]
     assert (token.sight_dim, token.sight_dark) == (None, 60)

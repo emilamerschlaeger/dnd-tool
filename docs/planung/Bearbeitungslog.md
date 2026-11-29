@@ -3651,3 +3651,33 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite ohne Last: 2212 grün, 2 übersprungen
 - Langfassungen grün: mit Sicht 20000 Aktionen in 20,4 min, langsamste Aktion 971 ms, Speicher -10 MB; ohne Sicht 2,3 min, Speicher -10 MB (Grenze 50 MB)
 - Offen: Commit 36f. Danach F6 Lichtbereiche ohne weitere Prüfung abgeschlossen (E-142), Merkposten Optimierung (E-138, E-139)
+
+## Aktueller Stand (2026-11-29, Praxistest F6 Höhle am Kartenrand)
+- Antwort Emil im Chat (2026-11-29): Vorschau am rechten und am unteren Rand auf die Höhle begrenzt ja, Spielerfenster Höhle dunkel und außen hell ja, Strg+Z nimmt die letzte Füllung ohne Fog zurück ja, sonst nichts aufgefallen
+- Anmerkungen Emil: (1) Spielerfenster: nach Verlassen des Lichtbereich-Werkzeugs und erneutem Betreten hat Zurücknehmen keine Funktion. (2) Standardsicht der Spieler in dämmrig und dunkel soll nicht unbegrenzt sein, sondern dunkel. (3) Wände sollen beim Zeichnen am Kartenrand einrasten und nicht über den Rand hinaus gezeichnet werden können
+- Zu (1): Nachstellung mit echten Tasten in sechs Wegen (L aus und an, über W, Esc, Knopf, Token setzen, Szene zeigen und automatische Sicht, Fokus ins Spielerfenster und zurück): Strg+Z wirkt jedes Mal. Vermutung: Der Tastaturfokus lag im Spielerfenster, das Tasten nicht an das DM-Fenster weitergibt. Rückfrage an Emil
+- Zu (2): Abweichung von E-109 (Standard unbegrenzt), Rückfrage an Emil. Zu (3): Erweiterung von W1, Rückfrage an Emil
+
+## Aktueller Stand (2026-11-29, Pläne 37 und 38 freigegeben)
+- Antworten Emil im Chat (2026-11-29): Fokus lag im Spielerfenster ja; Standardsicht dunkel 0 ja, dämmrig unbegrenzt ja; Nachtrag W1 mit Plan ja
+- Entscheidungen Emil im Chat (2026-11-29): Nachtrag F5 mit Plan 37 ja (E-143), Nachtrag W1 mit Plan 38 ja (E-144), Weiterleitung der Tasten als Vorschlag (E-145). Keine Prüfung der Pläne
+- Plan 37: `create_token` und `create_from_template` setzen dunkel 0, Tests zu Anlegen, Bibliothek, Duplikat, Laden ohne Sicht, Speichern und Laden, Hinweis
+- Plan 38: gemeinsame Randregel in `wall_tool.py` (Klemmen ohne Vorgänger, Abschneiden in Richtung der Linie mit Vorgänger, Einrasten in Fangweite, Vorrang Endpunkt vor Rand vor Wand), Hilfsfunktion in `core/walls.py`, Tests mit echten Mausereignissen
+
+## Aktueller Stand (2026-11-29, Einheit 37 gebaut)
+- `core/scene.py`: NEW_TOKEN_SIGHT_DIM (unbegrenzt) und NEW_TOKEN_SIGHT_DARK (0 Fuß), gesetzt in `create_token` und `create_from_template`. Feld im Datenmodell bleibt unbegrenzt, Duplikat übernimmt die Sicht, Laden unverändert
+- Tests `test_unit37.py` (9): Standardwerte, neues Token, Token aus der Bibliothek, Duplikat, Datenmodell unbegrenzt, Laden ohne Sicht bleibt unbegrenzt, Speichern und Laden erhält dunkel 0, neue Figur sieht im Dunkeln nur ihr Feld und im Dämmrigen die ganze Karte, Whitelist (keine Sicht im Spielerbild)
+- Angepasst an E-143 (nicht abgeschwächt): `test_unit31.py` Hinweis beim Markieren als Spielerfigur (jetzt zuerst ohne Hinweis mit Standard 0 Fuß, dann mit ausdrücklich unbegrenzter Sicht), Hinweis nach dem Laden (Sicht ausdrücklich unbegrenzt), Menü Sicht dunkel (Haken jetzt bei 0 Fuß)
+- Gegenprobe: Standardsicht dunkel unbegrenzt erkannt
+
+## Aktueller Stand (2026-11-29, Einheit 38 gebaut)
+- `core/walls.py`: `inside_map`, `clamp_to_map`, `cut_at_border` (Richtung bleibt, Randkoordinate exakt, nur der Rand, auf den die Strecke zuläuft), `snap_to_border`
+- `ui_dm/wall_tool.py`: `snap_line_point` mit Vorrang Endpunkt (nur auf der Karte), Rand, Wand, frei; mit Vorgänger abgeschnitten, sonst geklemmt; Alt-Gitter abgeschnitten bzw. geklemmt. Strg-Sperre: geklemmt, freie Koordinate rastet am Rand ein, vor dem Schnitt mit einer Wand. Rechteck-Ecken: Endpunkt, dann Rand je Koordinate, sonst Gitterecke, geklemmt. Endpunkt verschieben: über `snap_line_point`, mit Alt geklemmt. Fangkreis auch auf dem Rand
+- Tests `test_unit38.py` (18): Hilfsfunktionen, echte Mausereignisse für Linie über den Rand (abgeschnitten in Richtung), Start außerhalb, Einrasten an der Ecke, Strg-Sperre, Alt-Gitter, Rechteck über den Rand, Endpunkt über den Rand ziehen; Endpunkt vor Rand, Rand vor Wand, alte Wände außerhalb bleiben und fangen nicht, Endpunkt mit Alt über den Rand, Wände nie im Spielerbild, Höhle bis an den Rand trennt bei Breite 400 bis 403
+- Gegenproben 37 und 38 (7): erkannt Standardsicht, Klemmen statt Abschneiden, Rand vor Endpunkt, kein Einrasten am Rand, Endpunkte außerhalb fangen (erst nach schärferem Test), Endpunkt mit Alt nicht geklemmt (erst nach neuem Test). Nicht erkennbar: Klemmen der Gitterecke beim Rechteck, kein Mausweg erreicht sie (die Ecke wird vorher geklemmt, bei Gitter auf dem Rand nie außerhalb), bleibt als Absicherung
+- Ganze Suite: 2239 grün, 2 übersprungen. Langtest nicht nötig (weder Sicht noch Renderer noch Snapshot geändert, E-120)
+- Offen: Commits 37 und 38, Praxistest am Laptop
+
+## Aktueller Stand (2026-11-29, Praxistest Einheiten 37 und 38)
+- Antwort Emil im Chat (2026-11-29): neue Figur sieht im Dunkeln nur ihr Feld und im Dämmrigen die ganze Karte ja; Linie und Rechteck enden am Kartenrand, auch beim Klick darüber hinaus ja; Punkt knapp vor dem Rand springt auf den Rand ja
+- Commits 37 und 38 freigegeben (Emil im Chat, 2026-11-29)
