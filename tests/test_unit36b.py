@@ -315,10 +315,42 @@ def test_light_hint_uses_level_at_light(app):
     assert "wirkt erst" in window.statusBar().currentMessage()
 
 
-def test_unlimited_hint_mentions_areas(app):
+def test_unlimited_hint_covers_all_levels(app):
+    """M-E (Prüfung des Plans 36c): Der Hinweis prüft alle wirksamen Stufen. Helle
+    Grundhelligkeit, dunkle Höhle: die Figur sieht dort unbegrenzt, Hinweis nach dem
+    Übernehmen hinter dem Text des Übernehmens."""
+    window, tool = start(app)
+    app.scene.add_token(Token("p", 100, 200, "#d03030", True, gives_vision=True))
+    app.scene.set_token_sight("p", None, None)
+    click(tool, 300, 200)
+    click(tool, 300, 200)
+    message = window.statusBar().currentMessage()
+    assert message.startswith("Lichtbereich übernommen (dunkel)")
+    assert "Licht dunkel: 1 Spielerfigur(en) sehen hier unbegrenzt" in message
+    assert app.scene.effective_light_levels() == ["dunkel", "hell"]
+
+
+def test_unlimited_hint_on_ambient_change_with_areas(app):
     window = app.dm_window
     app.scene.add_token(Token("p", 100, 200, "#d03030", True, gives_vision=True))
     app.scene.set_token_sight("p", None, None)
     app.scene.apply_light_area(app.scene.area_region(300, 200), "hell")
-    window.set_ambient_light("dunkel")
-    assert "außerhalb der Lichtbereiche" in window.statusBar().currentMessage()
+    window.set_ambient_light("dunkel")  # außerhalb dunkel
+    assert "Licht dunkel" in window.statusBar().currentMessage()
+
+
+def test_double_click_in_preview_applies_once(app):
+    """N-A: Ein Doppelklick durch die Ansicht übernimmt genau einmal, danach keine neue
+    Vorschau."""
+    window, tool = start(app)
+    view = window.view
+    window.show()
+    QApplication.processEvents()
+    pos = view.mapFromScene(QPointF(300, 200))
+    left, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mouseMove(view.viewport(), pos)
+    QTest.mouseClick(view.viewport(), left, none, pos)  # erster Klick: Vorschau
+    assert tool.has_preview
+    QTest.mouseDClick(view.viewport(), left, none, pos)  # zügiger zweiter Klick
+    assert app.scene.light_areas[50, 75] == LIGHT_AREA_CODES["dunkel"]
+    assert not tool.has_preview and len(app.scene._area_undo) == 1

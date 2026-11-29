@@ -39,6 +39,7 @@ from dnd_tool.core.scene import (  # noqa: E402
     TOKEN_COLORS,
     TOKEN_SIZES,
 )
+from dnd_tool.core.walls import DOOR, WALL, Wall  # noqa: E402
 from dnd_tool.storage.scene_file import save_scene  # noqa: E402
 from dnd_tool.vision.party import BRIGHT_NO_GRID, Figure, VisionCache  # noqa: E402
 from dnd_tool.vision.polygon import visibility_polygon  # noqa: E402
@@ -544,7 +545,17 @@ def run_soak(qapp, tmp_path, total: int, check_every: int, vision: bool = False)
     if vision:
         from tests.test_vision import town
 
-        scene.set_walls(town(SOAK_VISION_WALLS, scene.map_width, scene.map_height, seed=14))
+        # Dazu Wände und Türen genau auf Mittellinien der Maske (≡ 2 mod 4) und unter 45 Grad
+        # durch Zellmitten: die schwierigen Lagen der Lichtbereiche (N-D zu Plan 36c)
+        special = [
+            Wall("m1", 402, 302, 402, 702, WALL),
+            Wall("m2", 402, 702, 802, 702, DOOR, True),
+            Wall("m3", 1002, 302, 1402, 702, DOOR, True),
+            Wall("m4", 1402, 702, 1802, 302, WALL),
+        ]
+        scene.set_walls(
+            town(SOAK_VISION_WALLS, scene.map_width, scene.map_height, seed=14) + special
+        )
         ensure_figures()
         # Lichtquellen (F6, 33b): zwei freie und eine getragene zum Start
         app.dm_window.set_light("torch", *point())

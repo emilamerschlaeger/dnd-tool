@@ -1011,6 +1011,16 @@ class Scene:
         if self._vision_key != before:
             self._notify()
 
+    def effective_light_levels(self) -> list[str]:
+        """Wirksame Stufen ohne Lichtquellen: die Grundhelligkeit, wo kein Bereich liegt, und
+        jede Stufe in den Bereichen (M-E der Prüfung des Plans 36c). Reihenfolge dunkel,
+        dämmrig, hell."""
+        codes = set(np.unique(self._light_areas).tolist())
+        levels = {LIGHT_AREA_LEVELS[code] for code in codes if code in LIGHT_AREA_LEVELS}
+        if LIGHT_AREA_NONE in codes:
+            levels.add(self.ambient_light)
+        return [level for level in reversed(LIGHT_LEVELS) if level in levels]
+
     def figures_unlimited_in(self, level: str) -> list[str]:
         """Spielerfiguren, die in dieser Lichtstufe unbegrenzt sehen (Hinweis N-e)."""
         if level == LIGHT_BRIGHT:

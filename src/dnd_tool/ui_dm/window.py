@@ -1090,16 +1090,19 @@ class DmWindow(QMainWindow):
         dem Dialog der neuen Szene und nach dem Laden (M1 nach dem Bau, E-114), dort hinter
         ``prefix``. Im Hellen sehen alle unbegrenzt, dann kein Hinweis. Rückgabe: gezeigt."""
         model = self.renderer.model
-        level = model.ambient_light
-        unlimited = model.figures_unlimited_in(level)
-        if not unlimited:
+        # Alle wirksamen Stufen: Grundhelligkeit, wo kein Bereich liegt, und jede Stufe in
+        # den Lichtbereichen (M-E der Prüfung des Plans 36c)
+        parts = []
+        for level in model.effective_light_levels():
+            unlimited = model.figures_unlimited_in(level)
+            if unlimited:
+                parts.append(
+                    f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen hier unbegrenzt "
+                    f"(Rechtsklick auf die Figur, Sicht {level})."
+                )
+        if not parts:
             return False
-        # Mit Lichtbereichen gilt die Grundhelligkeit nur außerhalb (M8 zu Plan 36)
-        where = " außerhalb der Lichtbereiche" if model.has_light_areas else " hier"
-        hint = (
-            f"Licht {level}: {len(unlimited)} Spielerfigur(en) sehen{where} unbegrenzt "
-            f"(Rechtsklick auf die Figur, Sicht {level})."
-        )
+        hint = " ".join(parts)
         if prefix:
             self.statusBar().showMessage(f"{prefix} {hint}")
         else:
@@ -1456,7 +1459,10 @@ class DmWindow(QMainWindow):
         text = f"Lichtbereich übernommen ({label}). Strg+Z nimmt zurück."
         if not self.renderer.model.auto_vision:
             text += " Er wirkt nur bei eingeschalteter automatischer Sicht."
-        self.statusBar().showMessage(text, 8000)
+        # Sichtweiten stehen ab Werk auf unbegrenzt (E-109): Hinweis, damit ein dunkler
+        # Bereich nicht scheinbar wirkungslos bleibt (M2, M-E)
+        if not self.hint_unlimited_sight(prefix=text):
+            self.statusBar().showMessage(text, 8000)
 
     def _wall_toggled(self, mode: str, on: bool) -> None:
         if on:

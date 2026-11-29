@@ -7,6 +7,7 @@ import json
 import random
 import time
 from collections import deque
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +26,7 @@ from dnd_tool.core.scene import (
 from dnd_tool.core.walls import DOOR, WALL, Wall
 from dnd_tool.storage import scene_file as sf
 from dnd_tool.storage.scene_file import load_scene, save_scene, scene_from_dict, scene_to_dict
-from dnd_tool.vision.areas import blocked_edges, label_regions
+from dnd_tool.vision.areas import blocked_connections, label_regions
 from dnd_tool.vision.party import VisionCache
 from dnd_tool.vision.segments import prepare
 
@@ -80,83 +81,106 @@ def fill(scene, x, y, level):
     return scene.apply_light_area(region, level)
 
 
-# --- Beschriftung: Verbindungen gegen eine geometrische Referenz (M-b) ---
+# --- Beschriftung: exakte Regel gegen eine unabhängige Referenz (36c, E-137, E-138) ---
+
+# Eigene Liste, nicht die aus areas.py: rechts, unten, beide Diagonalen, vier Springerzüge
+REF_OFFSETS = ((0, 1), (1, 0), (1, 1), (1, -1), (1, 2), (1, -2), (2, 1), (2, -1))
 
 
-def _touch(p1, p2, q1, q2, eps=1e-9):
-    """Berühren oder schneiden sich die Strecken p1p2 und q1q2? Unabhängige Rechnung."""
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    def on(o, a, p):
-        return (
-            min(o[0], a[0]) - eps <= p[0] <= max(o[0], a[0]) + eps
-            and min(o[1], a[1]) - eps <= p[1] <= max(o[1], a[1]) + eps
-        )
-
-    d1, d2 = cross(q1, q2, p1), cross(q1, q2, p2)
-    d3, d4 = cross(p1, p2, q1), cross(p1, p2, q2)
-    if ((d1 > eps and d2 < -eps) or (d1 < -eps and d2 > eps)) and (
-        (d3 > eps and d4 < -eps) or (d3 < -eps and d4 > eps)
-    ):
-        return True
-    return (
-        (abs(d1) <= eps and on(q1, q2, p1))
-        or (abs(d2) <= eps and on(q1, q2, p2))
-        or (abs(d3) <= eps and on(p1, p2, q1))
-        or (abs(d4) <= eps and on(p1, p2, q2))
-    )
+def _lex_sign(values):
+    """Vorzeichen des ersten Werts ungleich null (Ausdruck o + k1·ε + k2·ε²)."""
+    for value in values:
+        if value != 0:
+            return 1 if value > 0 else -1
+    return 0
 
 
-def reference_edges(prepared):
+def reference_cut(p, q, a, b):
+    """Definition aus E-137, direkt und exakt mit Brüchen: P und Q um e = (ε, ε²)
+    verschoben. Die Strecke AB schneidet PQ, wenn P und Q auf verschiedenen Seiten von AB
+    und A und B auf verschiedenen Seiten von PQ liegen."""
+    px, py, qx, qy, ax, ay, bx, by = (Fraction(float(v)) for v in (*p, *q, *a, *b))
+
+    def side_of_ab(x, y):  # cross(B − A, (x, y) + e − A)
+        return _lex_sign(((bx - ax) * (y - ay) - (by - ay) * (x - ax), -(by - ay), bx - ax))
+
+    def side_of_pq(x, y):  # cross(Q − P, (x, y) − P − e)
+        return _lex_sign(((qx - px) * (y - py) - (qy - py) * (x - px), qy - py, -(qx - px)))
+
+    s1, s2 = side_of_ab(px, py), side_of_ab(qx, qy)
+    s3, s4 = side_of_pq(ax, ay), side_of_pq(bx, by)
+    return s1 != 0 and s1 != s2 and s3 != s4
+
+
+def reference_labels(prepared):
+    """Breitensuche über alle Versätze mit der exakten Regel, unabhängig von der
+    Kandidatensuche und der Vereinigung über Läufe."""
     rows, cols = -(-prepared.height // S), -(-prepared.width // S)
     segs = [
-        (tuple(a), tuple(b))
+        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
         for a, b, border in zip(prepared.a, prepared.b, prepared.is_border, strict=True)
         if not border
     ]
-    right = np.zeros((rows, cols - 1), dtype=bool)
-    down = np.zeros((rows - 1, cols), dtype=bool)
+
+    def connected(r, c, r2, c2):
+        p = ((c + 0.5) * S, (r + 0.5) * S)
+        q = ((c2 + 0.5) * S, (r2 + 0.5) * S)
+        lo_x, hi_x = min(p[0], q[0]) - 1, max(p[0], q[0]) + 1
+        lo_y, hi_y = min(p[1], q[1]) - 1, max(p[1], q[1]) + 1
+        for a, b in segs:
+            if max(a[0], b[0]) < lo_x or min(a[0], b[0]) > hi_x:
+                continue
+            if max(a[1], b[1]) < lo_y or min(a[1], b[1]) > hi_y:
+                continue
+            if reference_cut(p, q, a, b):
+                return False
+        return True
+
+    neighbors = {(r, c): [] for r in range(rows) for c in range(cols)}
+    for r in range(rows):
+        for c in range(cols):
+            for dr, dc in REF_OFFSETS:
+                r2, c2 = r + dr, c + dc
+                if 0 <= r2 < rows and 0 <= c2 < cols and connected(r, c, r2, c2):
+                    neighbors[(r, c)].append((r2, c2))
+                    neighbors[(r2, c2)].append((r, c))
+    labels = -np.ones((rows, cols), dtype=int)
+    current = 0
+    for start in neighbors:
+        if labels[start] >= 0:
+            continue
+        labels[start] = current
+        todo = deque([start])
+        while todo:
+            cell = todo.popleft()
+            for nxt in neighbors[cell]:
+                if labels[nxt] < 0:
+                    labels[nxt] = current
+                    todo.append(nxt)
+        current += 1
+    return labels
+
+
+def reference_straight(prepared):
+    """Getrennte gerade Verbindungen nach rechts und unten nach der Referenz."""
+    rows, cols = -(-prepared.height // S), -(-prepared.width // S)
+    segs = [
+        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+        for a, b, border in zip(prepared.a, prepared.b, prepared.is_border, strict=True)
+        if not border
+    ]
+    right = np.ones((rows, cols), dtype=bool)
+    down = np.ones((rows, cols), dtype=bool)
     for r in range(rows):
         for c in range(cols):
             p = ((c + 0.5) * S, (r + 0.5) * S)
             if c + 1 < cols:
                 q = ((c + 1.5) * S, p[1])
-                right[r, c] = any(_touch(p, q, a, b) for a, b in segs)
+                right[r, c] = any(reference_cut(p, q, a, b) for a, b in segs)
             if r + 1 < rows:
                 q = (p[0], (r + 1.5) * S)
-                down[r, c] = any(_touch(p, q, a, b) for a, b in segs)
+                down[r, c] = any(reference_cut(p, q, a, b) for a, b in segs)
     return right, down
-
-
-def reference_labels(right, down):
-    rows, cols = down.shape[0] + 1, right.shape[1] + 1
-    labels = -np.ones((rows, cols), dtype=int)
-    current = 0
-    for r0 in range(rows):
-        for c0 in range(cols):
-            if labels[r0, c0] >= 0:
-                continue
-            labels[r0, c0] = current
-            todo = deque([(r0, c0)])
-            while todo:
-                r, c = todo.popleft()
-                steps = []
-                if c + 1 < cols and not right[r, c]:
-                    steps.append((r, c + 1))
-                if c > 0 and not right[r, c - 1]:
-                    steps.append((r, c - 1))
-                if r + 1 < rows and not down[r, c]:
-                    steps.append((r + 1, c))
-                if r > 0 and not down[r - 1, c]:
-                    steps.append((r - 1, c))
-                for nr, nc in steps:
-                    if labels[nr, nc] < 0:
-                        labels[nr, nc] = current
-                        todo.append((nr, nc))
-            current += 1
-    return labels
 
 
 def same_partition(a, b):
@@ -165,29 +189,48 @@ def same_partition(a, b):
 
 
 def random_walls(rng, width, height, count):
+    """Zufallswände mit den schwierigen Lagen der Prüfungen: 45 Grad beider Richtungen durch
+    Zellmitten, Endpunkte auf Mitten, L-Ecken auf Diagonalen, waagerecht und senkrecht auf
+    Mittellinien, offene und geschlossene Türen (M-D)."""
     walls = []
     for i in range(count):
-        x1, y1 = rng.uniform(0, width), rng.uniform(0, height)
-        if rng.random() < 0.3:  # auch genau auf Zellmitten und waagerecht/senkrecht
-            x1 = (int(x1 // S) + 0.5) * S
-        x2 = x1 + rng.uniform(-40, 40) if rng.random() < 0.7 else x1
-        y2 = y1 + rng.uniform(-40, 40) if rng.random() < 0.7 else y1
-        if (x1, y1) == (x2, y2):
-            continue
-        kind = DOOR if rng.random() < 0.2 else WALL
-        walls.append(Wall(f"r{i}", x1, y1, x2, y2, kind, rng.random() < 0.5))
+        kind = DOOR if rng.random() < 0.3 else WALL
+        is_open = rng.random() < 0.5
+        mode = rng.random()
+        cx = (rng.randrange(width // S) + 0.5) * S
+        cy = (rng.randrange(height // S) + 0.5) * S
+        length = rng.choice([8, 12, 16, 24, 40])
+        if mode < 0.25:  # 45 Grad durch Mitten
+            sign = rng.choice([1, -1])
+            pts = [(cx, cy, cx + length, cy + sign * length)]
+        elif mode < 0.4:  # L-Ecke an einem Rasterpunkt, der auf Diagonalen liegt
+            gx, gy = cx - 2, cy - 2
+            pts = [(gx, gy, gx + length, gy), (gx, gy, gx, gy + length)]
+        elif mode < 0.6:  # auf Mittellinien
+            pts = [(cx, cy, cx + length, cy)] if rng.random() < 0.5 else [(cx, cy, cx, cy + length)]
+        else:  # beliebig
+            x1, y1 = rng.uniform(0, width), rng.uniform(0, height)
+            pts = [(x1, y1, x1 + rng.uniform(-40, 40), y1 + rng.uniform(-40, 40))]
+        for k, (x1, y1, x2, y2) in enumerate(pts):
+            x1, x2 = min(max(x1, 0), width), min(max(x2, 0), width)
+            y1, y2 = min(max(y1, 0), height), min(max(y2, 0), height)
+            if (x1, y1) != (x2, y2):
+                walls.append(Wall(f"r{i}_{k}", x1, y1, x2, y2, kind, is_open))
     return walls
 
 
 @pytest.mark.parametrize("seed", range(6))
-def test_edges_and_labels_match_reference(seed):
+def test_labels_match_exact_reference(seed):
+    """M1, M-D: Beschriftung gleich einer unabhängigen Referenz (Breitensuche, Brüche), auf
+    einer Karte, deren Maße nicht durch 4 teilbar sind."""
     rng = random.Random(seed)
-    width, height = 120, 88
-    prepared = prepare(random_walls(rng, width, height, 14), width, height)
-    right, down = blocked_edges(prepared)
-    ref_right, ref_down = reference_edges(prepared)
-    assert np.array_equal(right, ref_right) and np.array_equal(down, ref_down)
-    assert same_partition(label_regions(prepared), reference_labels(ref_right, ref_down))
+    width, height = 122, 90
+    prepared = prepare(random_walls(rng, width, height, 12), width, height)
+    blocked = blocked_connections(prepared)
+    ref_right, ref_down = reference_straight(prepared)
+    assert np.array_equal(blocked[(0, 1)], ref_right)
+    assert np.array_equal(blocked[(1, 0)], ref_down)
+    assert same_partition(label_regions(prepared), reference_labels(prepared))
 
 
 def test_room_and_map_edge():
@@ -209,12 +252,76 @@ def test_slanted_wall_without_diagonal_leak():
     walls = [Wall("s", 0, 0, 600, 400, WALL)]
     labels = label_regions(prepare(walls, W, H))
     assert len(set(labels.ravel().tolist())) == 2
-    # Nachbarn über Eck auf beiden Seiten der Linie sind getrennt
     assert labels[10, 40] != labels[40, 10]
 
 
-def test_gap_leaks_and_small_gap_closes():
-    """Eine Lücke von 40 px läuft aus, eine von 3 px an fester Lage nicht (N7)."""
+@pytest.mark.parametrize("sign", [1, -1])
+def test_diagonal_door_through_centers_no_islands(sign):
+    """H-A: Eine geschlossene Raute mit offener 45-Grad-Tür durch Zellmitten ergibt genau
+    zwei Bereiche, keine Einzelzellen."""
+    c = 202.0  # Zellmitte
+    top, right, bottom, left = (c, c - 80 * sign), (c + 80, c), (c, c + 80 * sign), (c - 80, c)
+    walls = [
+        Wall("a", *top, *right, DOOR, True),
+        Wall("b", *right, *bottom, WALL),
+        Wall("c", *bottom, *left, WALL),
+        Wall("d", *left, *top, WALL),
+    ]
+    labels = label_regions(prepare(walls, W, H))
+    assert len(set(labels.ravel().tolist())) == 2
+
+
+def test_diagonal_corridor_connected_only_by_diagonals():
+    """H2: Ein 45-Grad-Gang, so schmal, dass nur die Diagonale zwischen den Mitten frei ist
+    (gerade Schritte und Springerzüge kreuzen eine Wand). Alle Zellen im Gang gehören zu
+    einem Bereich."""
+    walls = [
+        Wall("a", 100, 97, 300, 297, WALL),  # x − y = 3
+        Wall("b", 97, 100, 297, 300, WALL),  # x − y = −3
+    ]
+    labels = label_regions(prepare(walls, W, H))
+    centers = [(102 + 4 * k, 102 + 4 * k) for k in range(45)]  # x − y = 0
+    corridor = {int(labels[int(y // S), int(x // S)]) for x, y in centers}
+    assert len(corridor) == 1
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_walls_through_centers_with_fractional_ends(seed):
+    """Wände durch Zellmitten mit krummen Endpunkten: Gleitkomma-Rundung kann das Vorzeichen
+    der Kreuzprodukte kippen, die exakte Nachrechnung muss greifen (Referenz mit Brüchen)."""
+    rng = random.Random(100 + seed)
+    width, height = 122, 90
+    walls = []
+    for i in range(10):
+        cx = (rng.randrange(width // S) + 0.5) * S
+        cy = (rng.randrange(height // S) + 0.5) * S
+        sx, sy = rng.choice([(1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, -2), (1, -2)])
+        t1, t2 = rng.uniform(0.3, 2.7), rng.uniform(0.3, 2.7)
+        a = (cx - t1 * sx * 1.1, cy - t1 * sy * 1.1)
+        b = (cx + t2 * sx * 1.1, cy + t2 * sy * 1.1)
+        kind = DOOR if rng.random() < 0.5 else WALL
+        walls.append(Wall(f"f{i}", *a, *b, kind, True))
+    prepared = prepare(walls, width, height)
+    assert same_partition(label_regions(prepared), reference_labels(prepared))
+
+
+def test_l_corner_on_diagonals_closes():
+    """H-B: Ecken eines geschlossenen Raums genau auf Diagonalen zwischen Zellmitten
+    (Rasterpunkte), keine Verbindung schlüpft durch."""
+    walls = [
+        Wall("a", 200, 200, 300, 200, WALL),
+        Wall("b", 300, 200, 300, 300, WALL),
+        Wall("c", 300, 300, 200, 300, WALL),
+        Wall("d", 200, 300, 200, 200, WALL),
+    ]
+    labels = label_regions(prepare(walls, W, H))
+    assert len(set(labels.ravel().tolist())) == 2
+    assert labels[62, 62] != labels[49, 49]  # (250, 250) innen, (198, 198) außen
+
+
+def test_gap_closed_only_like_sight():
+    """Eine Lücke bis GAP_CLOSE (1 px) schließt wie in der Sicht, eine von 3 px bleibt offen
+    wie in der Sicht (die Füllung läuft dann aus, die Vorschau zeigt es)."""
 
     def labels_for(gap_from, gap_to):
         walls = [
@@ -223,10 +330,10 @@ def test_gap_leaks_and_small_gap_closes():
         ]
         return label_regions(prepare(walls, W, H))
 
-    wide = labels_for(280, 320)
-    assert wide[10, 10] == wide[90, 10]
-    narrow = labels_for(286.5, 289.5)  # zwischen den Zellmitten 286 und 290
-    assert narrow[10, 10] != narrow[90, 10]
+    closed = labels_for(287.5, 288.5)
+    assert closed[10, 10] != closed[90, 10]
+    small = labels_for(286.5, 289.5)
+    assert small[10, 10] == small[90, 10]
 
 
 def test_labels_cached_per_wall_shape_not_door_state():
@@ -239,29 +346,161 @@ def test_labels_cached_per_wall_shape_not_door_state():
     assert cache.labels_computed == 2
 
 
-def test_labeling_large_serpentine_under_limit():
-    """M-a: größte Karte (2,1 Mio. Zellen) mit 144 Kehren und schrägen Wänden. Die
-    Vorschau ist Beschriftung plus Nachschlagen."""
+def test_labeling_town_largest_map_under_limit():
+    """E-138: Grenze 200 ms für die Beschriftung auf der Test-Stadt (1000 Stücke) auf der
+    größten Karte. Die Vorbereitung der Wände macht die Sicht bei jeder Wandänderung ohnehin.
+    Die Extrem-Serpentine wird nur berichtet."""
+    from tests.test_vision import town
+
     size = 5800
+    prepared = prepare(town(1000, size, size, seed=7), size, size)
+    best = min(_timed(lambda: label_regions(prepared)) for _ in range(3))
     walls = []
     for i, y in enumerate(range(40, size - 40, 40)):
         x1, x2 = (200, size) if i % 2 else (0, size - 200)
         walls.append(Wall(f"w{i}", x1, y, x2, y, WALL))
     for j in range(60):
         walls.append(Wall(f"s{j}", 100 + j * 90, 100, 300 + j * 90, 5700, WALL))
-    # Neuer Zwischenspeicher je Lauf: Vorbereitung der Wände und Beschriftung, wie beim
-    # ersten Klick nach einer Wandänderung, dazu das Nachschlagen
-    best = min(
-        _timed(lambda: VisionCache(size, size).area_labels(walls)[700, 700]) for _ in range(3)
+    serpentine = prepare(walls, size, size)
+    extreme = min(_timed(lambda: label_regions(serpentine)) for _ in range(2))
+    print(
+        f"Beschriftung Test-Stadt 5800 x 5800: {best:.0f} ms, Extrem-Serpentine: {extreme:.0f} ms"
     )
-    print(f"Beschriftung 2,1 Mio. Zellen mit Vorbereitung: {best:.0f} ms")
     assert best < 200
+
+
+def test_no_false_separations_on_town():
+    """M-B: Auf der Test-Stadt gibt es keine zwei verschiedenen Bereiche, deren Mitten bis 3
+    Zellen auseinanderliegen und eine gerade Strecke ohne Wand und Tür verbindet. Der
+    Kartenrand-Streifen zählt nicht (N-E)."""
+    from tests.test_vision import town
+
+    width, height = 4800, 4000
+    prepared = prepare(town(1000, width, height, seed=14), width, height)
+    labels = label_regions(prepared)
+    rows, cols = labels.shape
+    keep = ~prepared.is_border
+    a, b = prepared.a[keep], prepared.b[keep]
+    found = []
+    for dr in range(4):
+        for dc in range(-3, 4):
+            if (dr, dc) <= (0, 0) or dr * dr + dc * dc > 9:
+                continue
+            r1, c0, c1 = rows - 1 - dr, max(1, 1 - dc), min(cols - 1, cols - 1 - dc)
+            p = labels[1:r1, c0:c1]
+            q = labels[1 + dr : r1 + dr, c0 + dc : c1 + dc]
+            for rr, cc in zip(*np.nonzero(p != q), strict=True):
+                pr, pc = int(rr) + 1, int(cc) + c0
+                pp = ((pc + 0.5) * S, (pr + 0.5) * S)
+                qq = ((pc + dc + 0.5) * S, (pr + dr + 0.5) * S)
+                near = (
+                    (np.maximum(a[:, 0], b[:, 0]) >= min(pp[0], qq[0]) - 1)
+                    & (np.minimum(a[:, 0], b[:, 0]) <= max(pp[0], qq[0]) + 1)
+                    & (np.maximum(a[:, 1], b[:, 1]) >= min(pp[1], qq[1]) - 1)
+                    & (np.minimum(a[:, 1], b[:, 1]) <= max(pp[1], qq[1]) + 1)
+                )
+                if not any(reference_cut(pp, qq, a[k], b[k]) for k in np.flatnonzero(near)):
+                    found.append((pr, pc, dr, dc))
+    assert found == []
 
 
 def _timed(action):
     start = time.perf_counter()
     action()
     return (time.perf_counter() - start) * 1000
+
+
+# --- Tür über eine ganze Maskenperiode (H1, M-F) ---
+
+
+def door_scene(offset, cave_side, door_open=True, ambient="hell", vertical=True):
+    """Höhle an einer Tür bei 200 + offset (senkrecht) oder 200 + offset (waagerecht, Achsen
+    getauscht). ``cave_side`` +1: Höhle rechts bzw. unten, −1: links bzw. oben. Figur ohne
+    Dunkelsicht auf der anderen Seite, Monster bündig auf beiden Seiten der Tür."""
+    d = 200.0 + offset
+
+    def pt(u, v):  # u entlang der Tür-Normalen, v entlang der Tür
+        return (u, v) if vertical else (v, u)
+
+    def wall(wid, u1, v1, u2, v2, kind=WALL, is_open=False):
+        return Wall(wid, *pt(u1, v1), *pt(u2, v2), kind, is_open)
+
+    far = d + 160 * cave_side
+    walls = [
+        wall("w1", d, 60, d, 160),
+        wall("door", d, 160, d, 240, DOOR, door_open),
+        wall("w2", d, 240, d, 340),
+        wall("w3", d, 60, far, 60),
+        wall("w4", far, 60, far, 340),
+        wall("w5", d, 340, far, 340),
+    ]
+    scene = make_scene(ambient, walls, width=600, height=600)
+    fx, fy = pt(d - 120 * cave_side, 200)
+    add_figure(scene, "p", fx, fy, None, 0)
+    cx, cy = pt(d + 80 * cave_side, 200)
+    fill(scene, cx, cy, "dunkel" if ambient == "hell" else "hell")
+    half = 20.0
+    mx, my = pt(d + half * cave_side, 200)  # Feld bündig an der Türlinie, Höhlenseite
+    scene.add_token(Token("hoehle", mx, my, "#202020", True))
+    ox, oy = pt(d - half * cave_side, 200)  # Feld bündig an der Türlinie, andere Seite
+    scene.add_token(Token("draussen", ox, oy, "#202020", True))
+    show(scene)
+    return scene
+
+
+OFFSETS_PERIOD = [k * 0.5 for k in range(9)] + [2 - 1e-7, 2 + 1e-7]
+
+
+@pytest.mark.parametrize("vertical", [True, False], ids=["senkrecht", "waagerecht"])
+@pytest.mark.parametrize("cave_side", [1, -1], ids=["hoehle_plus", "hoehle_minus"])
+@pytest.mark.parametrize("offset", OFFSETS_PERIOD)
+def test_door_over_mask_period(offset, cave_side, vertical):
+    """H1: Helle Grundhelligkeit, dunkle Höhle, offene Tür an jeder Lage innerhalb einer
+    Maskenperiode: Monster bündig in der Höhle unsichtbar, Monster bündig draußen sichtbar
+    (Positivkontrolle)."""
+    ids = shown_ids(door_scene(offset, cave_side, vertical=vertical))
+    assert "hoehle" not in ids and "draussen" in ids
+
+
+@pytest.mark.parametrize("cave_side", [1, -1])
+@pytest.mark.parametrize("offset", [0.0, 2.0, 3.5])
+def test_door_over_mask_period_reverse(offset, cave_side):
+    """Umgekehrt: dunkle Grundhelligkeit, heller Raum. Das Monster bündig auf der dunklen
+    Seite (bei der Figur) bleibt unsichtbar, das im hellen Raum wird gesehen."""
+    ids = shown_ids(door_scene(offset, cave_side, ambient="dunkel"))
+    assert "hoehle" in ids and "draussen" not in ids
+
+
+@pytest.mark.parametrize("offset", [0.0, 2.0, 3.5])
+def test_door_over_mask_period_closed(offset):
+    ids = shown_ids(door_scene(offset, 1, door_open=False))
+    assert "hoehle" not in ids
+
+
+def test_practice_grid_70():
+    """M-F: Grid 70 px wie auf einer echten Karte, Wände, Tür und Tokens eingerastet. 210 und
+    280 liegen auf Zellmitten der Maske (≡ 2 mod 4 bzw. 0 mod 4)."""
+    scene = Scene(700, 700)
+    scene.set_grid(Grid(0, 0, 70.0))
+    scene.set_vision_provider(vision_provider(scene))
+    scene.set_walls(
+        [
+            Wall("w1", 210, 70, 210, 210, WALL),
+            Wall("door", 210, 210, 210, 280, DOOR, True),
+            Wall("w2", 210, 280, 210, 420, WALL),
+            Wall("w3", 210, 70, 490, 70, WALL),
+            Wall("w4", 490, 70, 490, 420, WALL),
+            Wall("w5", 210, 420, 490, 420, WALL),
+        ]
+    )
+    scene.add_token(Token("p", 105, 245, "#d03030", True, gives_vision=True))
+    scene.set_token_sight("p", None, 0)
+    fill(scene, 350, 245, "dunkel")
+    scene.add_token(Token("hoehle", 245, 245, "#202020", True))  # Feld 210 bis 280
+    scene.add_token(Token("draussen", 175, 245, "#202020", True))  # Feld 140 bis 210
+    show(scene)
+    ids = shown_ids(scene)
+    assert "hoehle" not in ids and "draussen" in ids
 
 
 # --- Modell: setzen, entfernen, Rückgängig ---

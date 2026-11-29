@@ -3532,3 +3532,74 @@ Rückfragen an Emil im Chat: Variante "Wände trennen Verbindungen" statt Regel 
 - Behoben: `move` und `release` mit den Signaturen von `WallTool`. Neue Tests: echte Mausklicks, Doppelklick und Loslassen durch die Kartenansicht ohne Traceback, Signaturen gleich dem Wand-Werkzeug. Gegenprobe mit der alten Signatur: beide Tests rot. Ganze Suite 2091 grün, 2 übersprungen
 - Haken am Nachtrag "F6 Lichtbereiche (Einheit 36)" (Emil im Chat, 2026-11-28). Commit 36a und 36b gemeinsam freigegeben (Emil im Chat), mit der Fehlerbehebung aus dem Livetest
 - Offen: Prüfung nach dem Bau in frischer Sitzung (zugleich die dritte Prüfung aus E-135), Prompt im Chat
+
+
+## Aktueller Stand (2026-11-28, Prüfung nach dem Bau 36, Bewertung und Plan Einheit 36c)
+Befunde: H1, H2, M1 bis M3, N1 bis N7. Selbst nachgestellt [Sicher]: H1 (Höhle aus test_unit36a, Tür bei x = 200 Monster unsichtbar, bei x = 202 gezeigt, bei x = 202,0000001 unsichtbar), H2 (Keil 12 Grad: 4 Inseln mit höchstens 8 Zellen). Alle Befunde übernommen.
+Bewertung Claude: Ursache beider hoher Befunde ist dieselbe Lücke in der Regel "Seite der Mitte": Was mit einer Zellmitte genau auf einer Tür geschieht, war nicht festgelegt (H1), und Verbindungen nur über 4 Nachbarn lassen schmale Keile ohne Verbindung (H2). Die Tests legten alle Wände auf Zellgrenzen (M1).
+
+### Plan Einheit 36c (F6 Lichtbereiche, Nacharbeit nach Prüfung)
+- H1 (`vision/areas.py`): Eine Mitte genau auf einer Wand oder Tür gehört zur Seite rechts bzw. unten, wie beim halboffenen Token-Feld. Umgesetzt über eine winzige Verschiebung der Strecken für die Beschriftung (Bruchteil eines Pixels nach links oben, nur in `areas.py`, nicht in der Sicht), danach gibt es keine Berührung mehr, nur echte Schnitte. Die Verbindungsstücke der Sicht bleiben dabei
+- H2 (`vision/areas.py`): zusätzlich Verbindungen über Eck, wenn die gerade Strecke zwischen den beiden Mitten keine Wand und keine Tür schneidet (dann liegen beide Mitten auf derselben Seite). Vereinigung über die Läufe wie bisher, mit Abschnitten auch für die beiden Diagonalen. Danach Rest auf der Test-Stadt (1000 Stücke) zählen: Bereiche mit höchstens 8 Zellen, die eine Zelle weiter als 0,5 px von jeder Wand haben. Bleibt ein Rest, Rückfrage an Emil statt eigener Zusatzregel
+- M1: Test, der die Tür über eine ganze Maskenperiode verschiebt (0 bis 4 px in Schritten von 0,5), waagerecht und senkrecht, in beiden Richtungen der Grundhelligkeit, Monster bündig an der offenen Tür unsichtbar. Referenz der Verbindungen und der Beschriftung mit Diagonalen und Verschiebung. Test der Inseln auf der Test-Stadt. Gegenproben: Berührung zählt wieder, Diagonalen fehlen, Verschiebung in die falsche Richtung
+- M2 (`ui_dm/window.py`): Nach dem Übernehmen von dämmrig oder dunkel nennt die Statuszeile Spielerfiguren, die in dieser Stufe unbegrenzt sehen (`figures_unlimited_in`)
+- M3: Messtest durch das Werkzeug auf der größten Karte: Klick bis Vorschau und zweiter Klick bis Spielerbild, Grenze 200 ms
+- N1: Ein Doppelklick übernimmt nicht mehr, der zweite Klick muss ein eigener Klick sein
+- N5: `decode_light_areas` prüft Skalierung, Breite und Höhe als ganze Zahlen (kein bool, kein float)
+- N2, N3: bleiben (die Vorschau zeigt, was übernommen würde). N4 (Namen `_areas` der Sichtbereiche gegen Lichtbereiche): Merkposten, Umbenennen würde bestehende Tests ändern. N6 (geladene Format-4-Szene bleibt ohne Bereiche Format 3): harmlos, bleibt
+- Langfassungen nötig (E-120, Änderung an `vision`). Eigener Commit
+- Größtes Risiko: Laufzeit der Beschriftung, weil sich die Verbindungen verdoppeln (heute 90 ms ohne Last bei 200 ms Grenze). Stopp-Punkt über 200 ms
+- Alternative zu H1: Zellen genau auf einer Tür bekommen den dunkleren Wert beider Seiten (dicht, bringt aber Werte ohne Besitzer zurück). Alternative zu H2: Inseln bis k Zellen beim Füllen dem Nachbarbereich zuschlagen (zusätzliche Regel, schwerer zu prüfen)
+- Entscheidungen Emil im Chat (2026-11-28, E-136): Plan 36c freigegeben, Prüfung des Plans in frischer Sitzung vor dem Bau. Prüfprompt im Chat, wartet auf die Befunde
+
+
+## Aktueller Stand (2026-11-28, Prüfung Plan 36c, Bewertung und Nachtrag)
+Befunde: H-A (Verschiebung parallel zu 45-Grad-Wänden, H1 bleibt dort offen), H-B (ohne Berührungstoleranz schlüpft eine Diagonale durch eine geschlossene Ecke), M-A (Fenster der Verschiebung widerspricht der Token-Regel), M-B (Inseln bleiben sicher übrig, Zählkriterium zu schwach), M-C (Messung kalt festlegen), M-D (Zeilengrenzen der Diagonalen, Referenz unabhängig), M-E (Hinweis auf unbegrenzte Sicht nur beim Füllen), M-F (Testfälle), N-A bis N-F. Selbst nachgestellt [Sicher]: Eine offene 45-Grad-Tür durch Zellmitten ergibt schon heute 21 Einzelzellen-Inseln. Alle Befunde übernommen.
+Bewertung Claude: Eine echte Verschiebung um eine feste kleine Zahl ist nicht dicht (H-A, H-B, M-A). Stattdessen eine exakte Regel: Jede Zellmitte gilt als um einen unendlich kleinen Schritt nach rechts und, noch kleiner, nach unten verschoben (symbolische Verschiebung). Dann gibt es keine Berührung mehr, jede Mitte liegt eindeutig auf einer Seite jeder Strecke, eine Mitte genau auf einer Tür gehört nach rechts bzw. unten wie beim Token-Feld, ohne Fenster. Eine Verbindung ist getrennt, wenn sich die verschobene Strecke zwischen den Mitten und die Wand schneiden. Gerechnet mit den Vorzeichen der vier Kreuzprodukte, bei Gleichstand entscheidet die Verschiebung. Werte nahe null werden exakt mit Brüchen nachgerechnet (Rundung). Weicht vom Wortlaut "winzige Verschiebung" aus E-136 ab, Rückfrage.
+N1 (Doppelklick übernimmt nicht): nach N-A zurückgenommen, ein zügiger zweiter Klick käme sonst als Doppelklick an und würde geschluckt. Doppelklick in die Vorschau übernimmt einmal wie bisher. Rückfrage, weil Abweichung von E-136.
+
+### Nachtrag zum Plan 36c (2026-11-28, ersetzt H1, H2, M1, M3, N1 und N5 des Plans; M2 erweitert)
+- Regel (H1, H2): `vision/areas.py` neu als Verbindungen über eine Liste von Versätzen (rechts, unten, beide Diagonalen), je Versatz Kandidaten über die Gitterlinien, Entscheidung mit der exakten Regel oben, Fallback mit Brüchen bei Kreuzprodukten nahe null. Verbindungsstücke der Sicht zählen mit, Kartenrand nicht. Vereinigung über Läufe je Zeile mit Abschnitten je Versatz, Zeilengrenzen ausdrücklich getestet (M-D). Weitere Versätze (Springerzug) sind dann eine Parameteränderung
+- Inseln (M-B): Nachweis "zwei verschiedene Bereiche mit Mitten bis 3 Zellen Abstand, deren gerade Strecke keine Wand und Tür schneidet", Kartenrand-Streifen ausgenommen (N-E). Auf der Test-Stadt zählen. Bleibt ein Rest, Rückfrage mit Zahl, Lage, Wirkung und Vorschlag (weitere Versätze)
+- Tests (M1, M-D, M-F, H-A, H-B): unabhängige Referenz (Breitensuche über alle Versätze, Brüche, Regel direkt aus der Definition) auf Zufallswänden mit 45-Grad-Wänden beider Richtungen durch Mitten, Endpunkten auf Mitten, L-Ecken auf Diagonalen, Kartenbreiten nicht durch 4 teilbar. Tür über eine ganze Maskenperiode (0 bis 4 px, Schritte 0,5) waagerecht, senkrecht und unter 45 Grad, dunkle Seite links und rechts bzw. oben und unten, Positivkontrolle auf der hellen Seite, dieselbe Verschiebung mit geschlossener Tür, Werte c ± 1e-7. Praxisfall Grid 70 px mit eingerasteten Wänden, Tür und Tokens. L-Ecke auf beiden Diagonalen trennt
+- Messung (M3, M-C): kalter Klick durch die Ansicht auf der größten Karte nach einer Wandänderung bis zur sichtbaren Vorschau, und zweiter Klick bis Spielerbild, ohne Last, bestes von 3, Grenze 200 ms. Stopp-Punkt genau dafür. Ausweg, falls eng: Diagonalen nur in 2x2-Blöcken mit getrennter gerader Verbindung
+- M2 (M-E): `hint_unlimited_sight` prüft alle wirksamen Stufen (Grundhelligkeit, wo kein Bereich liegt, und jede Stufe in den Bereichen) und wird nach dem Übernehmen mit dem Text des Übernehmens als Vorsatz aufgerufen, ebenso nach dem Laden und beim Wechsel zur Spielerfigur wie bisher
+- N1: entfällt (siehe oben). Test über echte Ereignisse: Doppelklick in die Vorschau übernimmt genau einmal, danach keine neue Vorschau
+- N5 (N-B): Ganzzahlen größer null für Breite, Höhe, Skalierung, Dekompression mit Obergrenze (Breite mal Höhe) und Prüfung auf Rest
+- N-D: Dauertest mit Sicht bekommt Wände und Türen auf Mittellinien und unter 45 Grad
+- Gegenproben: Berührung zählt (alte Regel), Gleichstand in die falsche Richtung, Diagonalen fehlen, Fallback mit Brüchen fehlt, Versatz an der Zeilengrenze um eins verschoben
+- Langfassungen nötig (E-120), eigener Commit
+- Größtes Risiko: Laufzeit der Beschriftung mit vier Versätzen und Kandidatenprüfung, Stopp-Punkt wie oben
+- Alternative: Diagonalen nur in 2x2-Blöcken (schneller, sonst gleich)
+Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bisher, Bau ohne weitere Prüfung des Plans
+
+
+## Aktueller Stand (2026-11-28, Einheit 36c im Bau: Rückfrage Inseln und Laufzeit)
+- Entscheidungen Emil im Chat (2026-11-28, E-137): Fragen 1 bis 3 ja
+- Gebaut (noch ohne Tests): `vision/areas.py` mit exakter Regel (symbolische Verschiebung, Brüche nahe null, ganzzahlige Koordinaten ohne Brüche), Versätze rechts, unten, beide Diagonalen, Diagonalen nur geprüft, wo beide Wege über zwei gerade Schritte getrennt sind (Ausweg aus M-C, gleiche Bereiche), ein Kandidat je Schnittpunkt, zweiter nur nahe einer Mitte
+- Nachgestellt: H1 geschlossen (Tür bei x = 200, 202 und 202,0000001 jeweils unsichtbar), Keil 12 Grad ohne Inseln, 45-Grad-Tür durch Mitten ohne Inseln
+- Rest an falschen Trennungen (Nachweis M-B: verschiedene Bereiche mit Mitten bis 3 Zellen, gerade Strecke ohne Wand und Tür, exakt geprüft): Test-Stadt Seed 7: 7 (Größen 1, 1, 1, 7, 9, 188, 1330 Zellen), Seed 14: 2 (4, 82 Zellen), alle nur über Springerzüge verbunden. Wirkung: Diese Zellen bekommen beim Füllen die Stufe nicht und behalten die Grundhelligkeit, bei dunkler Höhle unter heller Grundhelligkeit ein mögliches Leck
+- Versuch mit vier Springerzügen als weiteren Versätzen: 0 falsche Trennungen auf beiden Städten, Beschriftung Test-Stadt 4800 x 4000 67 ms, 5800 x 5800 87 ms, Extrem-Serpentine (144 Wände über die volle Breite und 60 lange Schrägen auf 5800 x 5800) 466 ms statt 184 ms. Beim Versuch ein Fehler gefunden und behoben: Die Abkürzung für Diagonalen galt auch für weitere Versätze
+- Rückfrage an Emil (E-136): Springerzüge aufnehmen und Leistungsgrenze auf die Test-Stadt beziehen
+
+
+## Aktueller Stand (2026-11-28, Einheit 36c gebaut)
+- Entscheidungen Emil im Chat (2026-11-28, E-138): Springerzüge ja, Leistungsgrenze der Beschriftung auf die Test-Stadt, Serpentine nur berichtet, Optimierung später
+### Bauabschnitt 36c
+- `vision/areas.py`: exakte Regel (E-137) in `cuts` (Kreuzprodukte, Gleichstand über die symbolische Verschiebung, Brüche nahe null außer bei ganzzahligen Koordinaten), acht Versätze (`OFFSETS`), Kandidaten je Gitterlinie mit einem Kandidaten je Schnittpunkt (zweiter nur nahe einer Mitte), Diagonalen nur geprüft, wo beide Wege über zwei gerade Schritte getrennt sind (nur für die Diagonalen, nicht für Springerzüge), Vereinigung je Versatz mit Abschnitten und Zeilengrenze
+- `core/scene.py`: `effective_light_levels` (Grundhelligkeit, wo kein Bereich liegt, und jede Stufe in den Bereichen)
+- `ui_dm/window.py`: `hint_unlimited_sight` prüft alle wirksamen Stufen, wird nach dem Übernehmen hinter dem Text des Übernehmens aufgerufen (M2, M-E)
+- `storage/scene_file.py`: Skalierung, Breite, Höhe als ganze Zahlen (`type(...) is int`), Dekompression mit Obergrenze und Prüfung auf Rest (N-B)
+- Doppelklick: unverändert (E-137), Test über echte Ereignisse
+- Einzelheit: Eine Lücke von 3 px in einer Wand bleibt jetzt offen wie in der Sicht (vorher schloss die Füllung Lücken bis etwa 4 px), Lücken bis GAP_CLOSE (1 px) schließen. Test angepasst
+- Tests: `test_unit36a.py` Abschnitt Beschriftung neu (unabhängige Referenz mit Brüchen und Breitensuche über acht Versätze auf Zufallswänden mit 45-Grad-Wänden durch Mitten, L-Ecken auf Diagonalen, Mittellinien, Karte 122 x 90; Raute mit 45-Grad-Tür ohne Inseln in beiden Richtungen; L-Ecke auf Diagonalen; Lücke wie Sicht; Beschriftung Test-Stadt 5800 x 5800 unter 200 ms, Serpentine berichtet; keine falschen Trennungen auf der Test-Stadt; Tür über eine ganze Maskenperiode in Schritten von 0,5 px und c ± 1e-7, senkrecht und waagerecht, Höhle auf beiden Seiten, Positivkontrolle; umgekehrte Grundhelligkeit; geschlossene Tür; Praxisfall Grid 70 px). `test_unit36b.py`: Hinweis nach dem Übernehmen und bei Wechsel der Grundhelligkeit, Doppelklick übernimmt genau einmal. `test_unit36a_perf.py`: kalter Klick durch die Ansicht bis Vorschau und Übernehmen bis Spielerbild. Dauertest mit Sicht: Wände und Türen auf Mittellinien und unter 45 Grad
+- Messungen (unter Last: javaw, Medal, Discord, Chrome, CPU 31 bis 60 Prozent, Nachmessung ohne Last offen): Beschriftung Test-Stadt 5800 x 5800 78 ms, Serpentine 462 ms (berichtet, E-138). Kalter Klick bis Vorschau 110 ms. Übernehmen eines Bereichs über 92 Prozent der Karte bis Spielerbild 345 ms, Kern und Sicht davon 15 ms, der Rest Neuzeichnen in Qt (Tönung, Sicht-Vorschau, Spielerbild). Test zum Übernehmen deshalb rot, Rückfrage an Emil
+- Gegenproben 36c (9): erkannt Berührung zählt, Gleichstand falsch herum, Diagonalen fehlen (erst nach neuem Test mit 45-Grad-Gang, in dem nur Diagonalen verbinden), Springerzüge fehlen, Abkürzung auch für Springerzüge, Hinweis nur nach Grundhelligkeit. Nicht erkennbar: Zeilengrenze der Vereinigung (doppelt gesichert über `starts[:, 0]`), exakte Nachrechnung fehlt (kein Fall gefunden, in dem die Rundung das Vorzeichen kippt, bleibt als Absicherung, neuer Test mit krummen Endpunkten gegen die Referenz)
+- Ganze Suite unter Last: 2155 grün, 2 rot (Pinselstrich 52 ms, unter Last bekannt; Übernehmen bis Spielerbild 345 ms)
+- Langfassungen grün: mit Sicht 20000 Aktionen in 22,3 min, langsamste Aktion 1128 ms (wie bisher), Speicher +7 MB; ohne Sicht 2,6 min, Speicher -14 MB (Grenze 50 MB)
+- Offen: Nachmessung ohne Last, Entscheidung zum Test "Übernehmen bis Spielerbild", Commit, Prüfung nach dem Bau
+
+## Aktueller Stand (2026-11-29, Einheit 36c: Nachmessung ohne Last)
+- Nachmessung ohne Last (Java und Medal beendet, CPU 0 Prozent vor dem Lauf): Pinselstrich auf großer Karte grün. Kalter Klick bis Vorschau 83 bis 88 ms, Übernehmen bis Spielerbild 267 bis 285 ms
+- Entscheidung Emil im Chat (2026-11-29, E-139): Übernehmen bis Spielerbild wird bis zur Optimierung nur berichtet. `test_unit36a_perf.py` prüft nur noch die Vorschau gegen die Grenze, Test grün
+- Offen: Commit 36c, Prüfung nach dem Bau

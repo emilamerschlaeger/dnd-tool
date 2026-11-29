@@ -25,6 +25,75 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+def test_cold_click_to_preview_and_apply_largest_map(qapp, tmp_path):
+    """M3, M-C (Prüfung des Plans 36c): kalter Klick durch die Ansicht nach einer
+    Wandänderung bis zur sichtbaren Vorschau, und zweiter Klick bis zum Spielerbild, auf der
+    größten Karte mit der Test-Stadt (E-138), bestes von 3, Grenze 200 ms."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    from dnd_tool.core.walls import WALL, Wall
+    from dnd_tool.ui_dm.light_area_tool import LightAreaTool
+
+    size = 5800
+    image = QImage(size, size, QImage.Format.Format_RGB32)
+    image.fill(QColor("gray"))
+    path = tmp_path / "riesig.png"
+    image.save(str(path))
+    a = App(path, base_dir=tmp_path)
+    try:
+        a.player_window.resize(1280, 800)
+        a.player_window.show()
+        window = a.dm_window
+        window.show()
+        scene = a.scene
+        scene.set_grid(Grid(0, 0, 100))
+        walls = town(1000, size, size, seed=7)
+        scene.add_token(Token("p", 1450, 1250, "#d03030", True, gives_vision=True))
+        scene.set_token_sight("p", 30, 0)
+        scene.release_to_players()
+        scene.set_auto_vision(True)
+        window.refresh_actions()
+        assert window.run_shortcut("light_areas")
+        tool = window.view.tool
+        assert isinstance(tool, LightAreaTool)
+        # Die Stadt ist großenteils zusammenhängend: Rückfrage ab 90 Prozent ohne Dialog
+        # beantworten, sonst hinge der Test am modalen Fenster
+        tool._confirm_large = lambda: True
+        window.show_error = lambda title, message: pytest.fail(f"{title}: {message}")
+        view = window.view
+        left, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        preview_times, apply_times = [], []
+        for run in range(3):
+            # Wandänderung: die Sicht bereitet die Wände vor, die Beschriftung ist kalt
+            scene.set_walls([*walls, Wall(f"x{run}", 50, 50 + run, 90, 50 + run, WALL)])
+            QApplication.processEvents()
+            view.centerOn(1450, 1250)
+            pos = view.mapFromScene(QPointF(1450, 1250))
+            start = time.perf_counter()
+            QTest.mouseClick(view.viewport(), left, none, pos)
+            QApplication.processEvents()
+            preview_times.append((time.perf_counter() - start) * 1000)
+            assert tool.has_preview
+            start = time.perf_counter()
+            QTest.mouseClick(view.viewport(), left, none, pos)
+            a.player_window.viewport().repaint()
+            QApplication.processEvents()
+            apply_times.append((time.perf_counter() - start) * 1000)
+            assert not tool.has_preview and scene.has_light_areas
+            scene.undo_light_area()
+        preview, apply = min(preview_times), min(apply_times)
+        print(
+            f"Kalter Klick bis Vorschau {preview:.0f} ms, Übernehmen bis Spielerbild {apply:.0f} ms"
+        )
+        # Übernehmen bis Spielerbild wird bis zur Optimierung nur berichtet
+        # (Entscheidung Emil im Chat, 2026-11-29): ohne Last 267 ms, fast alles Qt-Neuzeichnen
+        assert preview < LIMIT_DROP_MS
+    finally:
+        a.player_window.close()
+        a.dm_window.hide()
+
+
 @pytest.mark.parametrize(
     ("case", "ambient", "lights"),
     [

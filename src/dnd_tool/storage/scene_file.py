@@ -223,13 +223,14 @@ def decode_light_areas(value: Any, scene: Scene) -> np.ndarray:
         raise ValueError("Falscher Aufbau: light_areas")
     if value["encoding"] != LIGHT_AREAS_ENCODING:
         raise ValueError(f"Unbekannte Kodierung der Lichtbereiche: {value['encoding']!r}")
-    if value["scale"] != MASK_SCALE or isinstance(value["scale"], bool):
+    # Ganze Zahlen (kein bool, kein float wie 4.0), N-B der Prüfung des Plans 36c
+    if type(value["scale"]) is not int or value["scale"] != MASK_SCALE:
         raise ValueError(
             f"Lichtbereiche haben Skalierung {value['scale']!r}, erwartet {MASK_SCALE}."
         )
     width, height = value["width"], value["height"]
     expected = (scene.fog.mask_width, scene.fog.mask_height)
-    if isinstance(width, bool) or isinstance(height, bool) or (width, height) != expected:
+    if type(width) is not int or type(height) is not int or (width, height) != expected:
         raise ValueError(
             f"Lichtbereiche haben {width!r} × {height!r} Punkte, zur Karte passen "
             f"{expected[0]} × {expected[1]}."
@@ -237,11 +238,15 @@ def decode_light_areas(value: Any, scene: Scene) -> np.ndarray:
     data = value["data"]
     if not isinstance(data, str):
         raise ValueError("Lichtbereiche: Daten fehlen.")
+    count = width * height
     try:
-        raw = zlib.decompress(base64.b64decode(data, validate=True))
+        # Mit Obergrenze: Eine beschädigte Datei darf nicht beliebig anwachsen (N-B)
+        unpacker = zlib.decompressobj()
+        raw = unpacker.decompress(base64.b64decode(data, validate=True), count + 1)
+        rest = unpacker.unconsumed_tail or not unpacker.eof
     except (binascii.Error, zlib.error) as error:
         raise ValueError(f"Lichtbereiche sind beschädigt: {error}") from error
-    if len(raw) != width * height:
+    if len(raw) != count or rest:
         raise ValueError("Lichtbereiche haben die falsche Länge.")
     areas = np.frombuffer(raw, dtype=np.uint8).reshape(height, width).copy()
     if int(areas.max(initial=0)) > max(LIGHT_AREA_LEVELS):
