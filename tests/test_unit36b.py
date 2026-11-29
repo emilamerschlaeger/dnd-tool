@@ -341,8 +341,9 @@ def test_unlimited_hint_on_ambient_change_with_areas(app):
 
 def test_unlimited_hint_after_undo(app):
     """N2 (Prüfung nach 36c): Strg+Z nimmt "zurück auf Grundhelligkeit" zurück, die dunkle
-    Höhle kommt wieder, der Hinweis erscheint hinter dem Text des Zurücknehmens. Über das
-    Kürzel Strg+Z (undo_fog), wie die übrigen Tests zu Strg+Z."""
+    Höhle kommt wieder, der Hinweis erscheint hinter dem Text des Zurücknehmens. Über ein
+    echtes Tastenereignis Strg+Z in der Ansicht (N5 nach 36d: prüft auch die Belegung im
+    Modus Lichtbereich, nicht nur den Handler)."""
     window, tool = start(app)
     app.scene.add_token(Token("p", 100, 200, "#d03030", True, gives_vision=True))
     app.scene.set_token_sight("p", None, None)
@@ -352,7 +353,11 @@ def test_unlimited_hint_after_undo(app):
     click(tool, 300, 200)
     click(tool, 300, 200)  # zurück auf Grundhelligkeit (hell)
     assert app.scene.effective_light_levels() == ["hell"]
-    assert window.run_shortcut("undo_fog")
+    window.show()
+    window.activateWindow()
+    QApplication.processEvents()
+    QTest.keyClick(window.view, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert app.scene.effective_light_levels() == ["dunkel", "hell"]
     message = window.statusBar().currentMessage()
     assert message.startswith("Lichtbereich: Schritt zurückgenommen.")
     assert "Licht dunkel: 1 Spielerfigur(en) sehen hier unbegrenzt" in message

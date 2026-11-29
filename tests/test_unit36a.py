@@ -112,15 +112,37 @@ def reference_cut(p, q, a, b):
     return s1 != 0 and s1 != s2 and s3 != s4
 
 
+def reference_segments(prepared):
+    """Trennende Strecken nach der Definition (E-137, E-140, E-141), eigenständig aufgebaut:
+    Wände und Türen, Verbindungsstücke der Sicht am Fußpunkt um 1e-6 px verlängert, Wandenden
+    bis 1 px vor dem rechten oder unteren Rand (oder dahinter) senkrecht bis eine Zelle hinter
+    den Rand verlängert. Mikrolücken bis EPS kommen in den Zufallswänden nicht vor."""
+    border_at = [i for i, flag in enumerate(prepared.is_border) if flag]
+    first, last = border_at[0], border_at[-1]
+    width, height = prepared.width, prepared.height
+    segs = []
+    for i, (a, b) in enumerate(zip(prepared.a.tolist(), prepared.b.tolist(), strict=True)):
+        if first <= i <= last:
+            continue
+        if i > last:  # Verbindungsstück: über den Fußpunkt b hinaus
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length = (dx * dx + dy * dy) ** 0.5
+            b = [b[0] + dx / length * 1e-6, b[1] + dy / length * 1e-6]
+        segs.append((tuple(a), tuple(b)))
+    for i in range(first):
+        for x, y in (prepared.a[i].tolist(), prepared.b[i].tolist()):
+            if width - 1 <= x < width + S:
+                segs.append(((x, y), (float(width + S), y)))
+            if height - 1 <= y < height + S:
+                segs.append(((x, y), (x, float(height + S))))
+    return segs
+
+
 def reference_labels(prepared):
     """Breitensuche über alle Versätze mit der exakten Regel, unabhängig von der
     Kandidatensuche und der Vereinigung über Läufe."""
     rows, cols = -(-prepared.height // S), -(-prepared.width // S)
-    segs = [
-        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
-        for a, b, border in zip(prepared.a, prepared.b, prepared.is_border, strict=True)
-        if not border
-    ]
+    segs = reference_segments(prepared)
 
     def connected(r, c, r2, c2):
         p = ((c + 0.5) * S, (r + 0.5) * S)
@@ -164,11 +186,7 @@ def reference_labels(prepared):
 def reference_straight(prepared):
     """Getrennte gerade Verbindungen nach rechts und unten nach der Referenz."""
     rows, cols = -(-prepared.height // S), -(-prepared.width // S)
-    segs = [
-        ((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
-        for a, b, border in zip(prepared.a, prepared.b, prepared.is_border, strict=True)
-        if not border
-    ]
+    segs = reference_segments(prepared)
     right = np.ones((rows, cols), dtype=bool)
     down = np.ones((rows, cols), dtype=bool)
     for r in range(rows):
@@ -403,41 +421,180 @@ def random_free_walls(rng, width, height, count, reach):
     return walls
 
 
-@pytest.mark.parametrize("seed", range(3))
-def test_no_leak_compared_with_sight(seed):
-    """N5: Leck-Richtung gegen die Sicht. Zwei Zellen im selben Bereich müssen über eine
-    Kette gegenseitiger Sicht zwischen benachbarten Zellen verbunden sein. Wände beliebig,
-    teils über den Kartenrand, T-Stöße mit Mikrolücken."""
-    rng = random.Random(500 + seed)
-    width, height = 120, 88  # durch 4 teilbar: alle Mitten echt in der Karte
-    prepared = prepare(random_free_walls(rng, width, height, 9, 40), width, height)
-    labels = label_regions(prepared)
-    rows, cols = labels.shape
-    seen = {}
-    for r in range(rows):
-        for c in range(cols):
-            seen[(r, c)] = sight_from(prepared, (c + 0.5) * S, (r + 0.5) * S)
-    # Bereiche nach der Sicht: Breitensuche über die Versätze, beide sehen sich
-    sight_labels = -np.ones((rows, cols), dtype=int)
+def edge_walls(rng, width, height, count):
+    """Wände quer über die Karte, die genau am rechten oder unteren Rand enden, 0,5 px davor
+    oder dahinter (H1 der Prüfung nach 36d)."""
+    walls = []
+    for i in range(count):
+        end = rng.choice([0.0, -0.5, 0.5])
+        if rng.random() < 0.5:
+            y = rng.uniform(5, height - 5)
+            walls.append(Wall(f"er{i}", -10.0, y, width + end, y, WALL))
+        else:
+            x = rng.uniform(5, width - 5)
+            walls.append(Wall(f"eb{i}", x, -10.0, x, height + end, WALL))
+    return walls
+
+
+def inside_polygon(polygon, x, y):
+    """Gerade-ungerade-Regel für einen Punkt."""
+    x1, y1 = polygon[:, 0], polygon[:, 1]
+    x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
+    crosses = (y1 <= y) != (y2 <= y)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        at = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+    return bool(np.count_nonzero(crosses & (at > x)) % 2)
+
+
+def sight_partition(prepared, rows, cols):
+    """Bereiche nach der Sicht: Breitensuche über die Versätze, beide Zellmitten sehen sich.
+    Nur Zellen mit Mitte echt in der Karte, Teilzellen am rechten und unteren Rand bleiben -1
+    (ihre Mitte liegt auf oder hinter dem Rand, ein Sichtpunkt dort wäre willkürlich)."""
+    from dnd_tool.vision.polygon import visibility_polygon
+
+    width, height = prepared.width, prepared.height
+    blocking = prepared.blocking(())
+
+    def point(r, c):
+        return (c + 0.5) * S, (r + 0.5) * S
+
+    polygons = {
+        (r, c): visibility_polygon(point(r, c), prepared, blocking)
+        for r in range(rows)
+        for c in range(cols)
+        if point(r, c)[0] < width and point(r, c)[1] < height
+    }
+
+    def sees(cell, other):
+        return inside_polygon(polygons[cell], *point(*other))
+
+    labels = -np.ones((rows, cols), dtype=int)
     current = 0
-    for start in seen:
-        if sight_labels[start] >= 0:
+    for start in polygons:
+        if labels[start] >= 0:
             continue
-        sight_labels[start] = current
+        labels[start] = current
         todo = deque([start])
         while todo:
             r, c = todo.popleft()
             for dr, dc in REF_OFFSETS:
-                for r2, c2 in ((r + dr, c + dc), (r - dr, c - dc)):
-                    if not (0 <= r2 < rows and 0 <= c2 < cols) or sight_labels[r2, c2] >= 0:
+                for nxt in ((r + dr, c + dc), (r - dr, c - dc)):
+                    if nxt not in polygons or labels[nxt] >= 0:
                         continue
-                    if seen[(r, c)][r2, c2] and seen[(r2, c2)][r, c]:
-                        sight_labels[r2, c2] = current
-                        todo.append((r2, c2))
+                    if sees((r, c), nxt) and sees(nxt, (r, c)):
+                        labels[nxt] = current
+                        todo.append(nxt)
         current += 1
-    # Kein Leck: jeder Bereich der Beschriftung liegt in genau einem Bereich der Sicht
+    return labels
+
+
+@pytest.mark.parametrize("size", [(120, 88), (121, 90), (122, 89)])
+@pytest.mark.parametrize("seed", range(3))
+def test_no_leak_compared_with_sight(seed, size):
+    """N5, H1 nach 36d: Leck-Richtung gegen die Sicht. Zwei Zellen im selben Bereich müssen
+    über eine Kette gegenseitiger Sicht zwischen benachbarten Zellen verbunden sein. Wände
+    beliebig, teils über den Kartenrand, T-Stöße mit Mikrolücken, Wände bis genau an den
+    rechten und unteren Rand, Breiten und Höhen mit jedem Rest beim Teilen durch 4, Teilzellen
+    am Rand zählen in der Beschriftung mit (sie könnten eine Gasse bilden), im Vergleich
+    nicht. Die beliebigen Wände enden deshalb nicht in den Randstreifen, sonst gäbe es dort
+    echte Wege, die keine Zellmitte sieht."""
+    rng = random.Random(500 + seed)
+    width, height = size
+
+    def clear_of_edge(wall):
+        return all(
+            not (width - 8 <= x <= width + 8) and not (height - 8 <= y <= height + 8)
+            for x, y in ((wall.x1, wall.y1), (wall.x2, wall.y2))
+        )
+
+    free = [w for w in random_free_walls(rng, width, height, 8, 40) if clear_of_edge(w)]
+    prepared = prepare(free + edge_walls(rng, width, height, 4), width, height)
+    labels = label_regions(prepared)
+    sight_labels = sight_partition(prepared, *labels.shape)
     for label in np.unique(labels):
-        assert len(np.unique(sight_labels[labels == label])) == 1
+        found = np.unique(sight_labels[(labels == label) & (sight_labels >= 0)])
+        assert len(found) <= 1
+
+
+@pytest.mark.parametrize("width", [120, 121, 122, 123])
+@pytest.mark.parametrize("end", [0.0, -0.5, 0.5])
+def test_wall_to_edge_separates_for_every_size(width, end):
+    """H1 nach 36d: Eine Wand bis zum rechten bzw. unteren Rand trennt bei jeder Breite und
+    Höhe, auch wenn sie 0,5 px davor oder dahinter endet (die Sicht schließt bis GAP_CLOSE)."""
+    height = width - 30
+    across = label_regions(prepare([Wall("h", 0, 41.3, width + end, 41.3, WALL)], width, height))
+    down = label_regions(prepare([Wall("v", 50.3, 0, 50.3, height + end, WALL)], width, height))
+    assert len(set(across.ravel().tolist())) == 2
+    assert len(set(down.ravel().tolist())) == 2
+
+
+def test_wall_two_px_before_edge_stays_open():
+    """H1 nach 36d, Gegenrichtung: Endet die Wand 2 px vor dem Rand, bleibt die Lücke offen
+    wie in der Sicht, auch bei einer Breite mit Teilzellen."""
+    labels = label_regions(prepare([Wall("h", 0, 41.3, 120, 41.3, WALL)], 122, 90))
+    assert len(set(labels.ravel().tolist())) == 1
+
+
+def t_joint_on_diagonal(rng, width, height):
+    """45-Grad-Wand durch Zellmitten über die ganze Karte mit krummen Enden weit draußen (der
+    Fußpunkt wird dann gerundet), davor eine Wand, die 0,1 bis 0,9 px vor ihr beginnt
+    (Verbindungsstück der Sicht) und schräg weit über den Rand läuft. Richtig sind drei
+    Bereiche."""
+    off = 4 * rng.randrange(-8, 8)  # y = x + off läuft durch Zellmitten
+    x1, x2 = rng.uniform(-1000, -100), rng.uniform(width + 100, 2000)
+    diagonal = Wall("d", x1, x1 + off, x2, x2 + off, WALL)
+    t = rng.uniform(0.3, 0.7)
+    fx = 10 + t * (width - 20)
+    fy = fx + off
+    if not (10 < fy < height - 10):
+        return None
+    side = rng.choice([1, -1])
+    nx, ny = side / np.sqrt(2), -side / np.sqrt(2)  # senkrecht zur Diagonale
+    gap = rng.uniform(0.1, 0.9)
+    angle = rng.uniform(-0.6, 0.6)  # schräg, bleibt auf ihrer Seite
+    dx = nx * np.cos(angle) - ny * np.sin(angle)
+    dy = nx * np.sin(angle) + ny * np.cos(angle)
+    start = (fx + nx * gap, fy + ny * gap)
+    stem = Wall("t", *start, start[0] + dx * 2000, start[1] + dy * 2000, WALL)
+    return [diagonal, stem]
+
+
+def test_connector_foot_on_diagonal_through_centers():
+    """M1 nach 36d: Der gerundete Fußpunkt eines Verbindungsstücks lag knapp vor der
+    45-Grad-Wand, die Diagonale zwischen Zellmitten lief durch die Mikrolücke. Jetzt drei
+    Bereiche in jeder Lage."""
+    rng = random.Random(4)
+    width, height = 120, 120
+    wrong, tried = [], 0
+    while tried < 800:
+        walls = t_joint_on_diagonal(rng, width, height)
+        if walls is None:
+            continue
+        tried += 1
+        labels = label_regions(prepare(walls, width, height))
+        if len(set(labels.ravel().tolist())) != 3:
+            wrong.append(walls[1])
+    assert not wrong, wrong[:3]
+
+
+def test_cross_stroke_on_center_line_separates_corridor():
+    """N1 nach 36d, dokumentierte Grenze (E-141): Ein Gang von genau einer Zelle Höhe, Wand
+    auf der Mittellinie, T-Wand von oben mit Mikrolücke. Der Querstrich ragt über die Wand
+    und sperrt die Verbindungen genau auf der Wandlinie: Der Gang wird getrennt, obwohl er
+    offen ist. Falsche Trennung, kein Leck. Ohne Lücke bleibt er offen."""
+
+    def corridor(gap):
+        walls = [
+            Wall("top", 0, 200, 600, 200, WALL),
+            Wall("mid", 0, 202, 600, 202, WALL),  # Mittellinie der Gangzellen
+            Wall("bottom", 0, 204, 600, 204, WALL),
+            Wall("t", 300, 100, 300, 202 - gap, WALL),
+        ]
+        labels = label_regions(prepare(walls, W, H))
+        return labels[50, 10] == labels[50, 140]  # Zellen auf y = 202 links und rechts
+
+    assert corridor(0.0)
+    assert not corridor(1e-10)
 
 
 @pytest.mark.parametrize("seed", range(3))

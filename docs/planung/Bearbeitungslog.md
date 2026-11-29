@@ -3622,3 +3622,20 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite ohne Last: 2186 grün, 2 übersprungen
 - Langfassungen grün (ohne Last): mit Sicht 20000 Aktionen in 20,6 min, langsamste Aktion 1039 ms, Speicher -13 MB; ohne Sicht 2,3 min, Speicher -9 MB (Grenze 50 MB)
 - Offen: Commit 36d, Prüfung nach dem Bau
+
+## Aktueller Stand (2026-11-29, Einheit 36e: Plan freigegeben)
+- Prüfung nach dem Bau zu 36d: H1 Leck über die letzte Teilspalte oder -zeile (nachgestellt: Wand bis zum Rand, Breite 120 und 123 zwei Bereiche, 121 und 122 einer), M1 gerundete Lotfußpunkte der Verbindungsstücke der Sicht, N1 bis N6
+- Entscheidungen Emil im Chat (2026-11-29, E-141): Plan 36e ja, N1 bleibt dokumentierte Grenze, keine Prüfung des Plans
+- Plan 36e: H1 Verlängerung der Wandenden über den rechten und unteren Rand, M1 Verbindungsstücke um MICRO_REACH verlängert, N5 Strg+Z über echtes Tastenereignis, Tests für H1, M1, N1
+
+## Aktueller Stand (2026-11-29, Einheit 36e gebaut)
+### Bauabschnitt 36e
+- `vision/areas.py`: `_segments` verlängert die Verbindungsstücke der Sicht am Fußpunkt um MICRO_REACH über die Zielwand (M1). Neu `_edge_extensions`: Wandenden höchstens GAP_CLOSE vor dem rechten oder unteren Rand oder dahinter bekommen eine Strecke senkrecht bis eine Zelle hinter den Rand (H1). Nachgestellt vorher: Wand bis zum Rand, Breite 121 und 122 ein Bereich; jetzt bei Breite und Höhe 120 bis 123 und Enden 0, -0,5, +0,5 px immer zwei
+- Einzelheit: Die Verlängerung der Verbindungsstücke sperrt wie die Querstriche Verbindungen genau auf der Linie der Zielwand auf der anderen Seite (gleiche Grenze wie N1, E-141), jetzt bei allen Verbindungsstücken bis 1 px, nicht nur bei Mikrolücken. Falsche Trennung nur in Gängen von einer Zelle Höhe auf einer Mittellinie
+- Einzelheit N5: Die Menüaktion "Fog rückgängig" ruft nur das Fog-Rückgängig, deshalb wirkte sie im Test zu 36d nicht. Strg+Z geht über den Kürzel-Weg (undo_pressed). Test jetzt über ein echtes Tastenereignis in der Ansicht
+- Tests `test_unit36a.py`: Referenz baut die trennenden Strecken eigenständig nach der Definition (Verbindungsstücke verlängert, Randverlängerungen). Leck-Richtung gegen die Sicht jetzt auch bei Breite 121 und 122, mit Wänden quer über die Karte bis genau an den Rand (Teilzellen zählen in der Beschriftung, im Vergleich nicht, beliebige Wände enden nicht in den Randstreifen). Wand bis zum Rand bei jeder Breite und Höhe, Wand 2 px vor dem Rand bleibt offen. Verbindungsstück vor 45-Grad-Wand durch Zellmitten mit krummen Enden, 800 Lagen (ohne Verlängerung 2 falsch). N1 als dokumentierte Grenze (Gang einer Zelle Höhe). `test_unit36b.py`: Strg+Z über echtes Tastenereignis
+- Gegenproben 36e (3): erkannt Verlängerung über den Rand fehlt, Verbindungsstücke nicht verlängert (erst nach Test mit krummen Enden der 45-Grad-Wand), Hinweis nach Strg+Z fehlt (über echte Taste)
+- Messungen ohne Last: Beschriftung Test-Stadt 5800 x 5800 94 ms (Grenze 200), Serpentine 540 ms (berichtet)
+- Ganze Suite ohne Last: 2207 grün, 2 übersprungen
+- Langfassungen grün: mit Sicht 20000 Aktionen in 20,3 min, langsamste Aktion 969 ms, Speicher -10 MB; ohne Sicht 2,3 min, Speicher -10 MB (Grenze 50 MB)
+- Offen: Commit 36e, Prüfung nach dem Bau (auf H1 und M1 beschränkt)

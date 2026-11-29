@@ -24,8 +24,9 @@ from fractions import Fraction
 import numpy as np
 
 from dnd_tool.core.scene import MASK_SCALE
+from dnd_tool.core.walls import GAP_CLOSE
 from dnd_tool.vision.raster import mask_shape
-from dnd_tool.vision.segments import Prepared, micro_closures
+from dnd_tool.vision.segments import MICRO_REACH, Prepared, micro_closures
 
 # Versätze (Zeilen, Spalten) von der Zelle P zur Nachbarzelle Q: rechts, unten, beide
 # Diagonalen, dazu die vier Springerzüge (E-138: ohne sie blieben auf der Test-Stadt Bereiche
@@ -47,16 +48,52 @@ EXACT_BELOW = 1e-6
 
 
 def _segments(prepared: Prepared) -> tuple[np.ndarray, np.ndarray]:
-    """Alle trennenden Strecken: Wände, Türen und Verbindungsstücke der Sicht (ohne
-    Kartenrand), dazu die Mikro-Verbindungsstücke für Lücken bis EPS (E-140, M1)."""
-    keep = ~prepared.is_border
-    a, b = prepared.a[keep], prepared.b[keep]
+    """Alle trennenden Strecken (ohne Kartenrand):
+    - Wände und Türen,
+    - Verbindungsstücke der Sicht, am Fußpunkt um MICRO_REACH über die Zielwand verlängert
+      (E-141, M1 der Prüfung nach 36d: der gerundete Fußpunkt läge sonst knapp davor),
+    - Mikro-Verbindungsstücke für Lücken bis EPS (E-140),
+    - Verlängerungen über den rechten und unteren Rand (E-141, H1)."""
     border = np.flatnonzero(prepared.is_border)
     walls = int(border[0]) if len(border) else len(prepared.a)  # Wände stehen vorne
-    micro_a, micro_b = micro_closures(prepared.a[:walls], prepared.b[:walls])
-    if len(micro_a):
-        a, b = np.concatenate([a, micro_a]), np.concatenate([b, micro_b])
-    return a, b
+    wall_a, wall_b = prepared.a[:walls], prepared.b[:walls]
+    con_a, con_b = prepared.a[walls + len(border) :], prepared.b[walls + len(border) :]
+    if len(con_a):
+        d = con_b - con_a
+        length = np.hypot(d[:, 0], d[:, 1])[:, None]
+        con_b = con_b + d / np.maximum(length, 1e-300) * MICRO_REACH
+    parts_a, parts_b = [wall_a, con_a], [wall_b, con_b]
+    micro_a, micro_b = micro_closures(wall_a, wall_b)
+    parts_a.append(micro_a)
+    parts_b.append(micro_b)
+    edge_a, edge_b = _edge_extensions(wall_a, wall_b, prepared.width, prepared.height)
+    parts_a.append(edge_a)
+    parts_b.append(edge_b)
+    return np.concatenate(parts_a), np.concatenate(parts_b)
+
+
+def _edge_extensions(a, b, width: int, height: int) -> tuple[np.ndarray, np.ndarray]:
+    """Verlängerungen der Wandenden über den rechten und unteren Rand (E-141, H1).
+
+    Die letzte Spalte und Zeile der Maske ragt über den Rand, wenn die Breite oder Höhe nicht
+    durch MASK_SCALE teilbar ist. Ihre Mitten liegen dann auf oder hinter dem Rand und bilden
+    eine Gasse um ein Wandende am Rand. Jedes Wandende höchstens GAP_CLOSE vor dem Rand oder
+    dahinter bekommt deshalb eine Strecke senkrecht bis eine Zelle hinter den Rand. Die Sicht
+    schließt diese Lücke über das Verbindungsstück zum Rand ohnehin. Links und oben beginnen
+    die Zellen am Rand, dort ist nichts nötig."""
+    ends = np.concatenate([a, b]).reshape(-1, 2)
+    x, y = ends[:, 0], ends[:, 1]
+    right_x, bottom_y = float(width + MASK_SCALE), float(height + MASK_SCALE)
+    right = (x >= width - GAP_CLOSE) & (x < right_x)
+    bottom = (y >= height - GAP_CLOSE) & (y < bottom_y)
+    out_a = np.concatenate([ends[right], ends[bottom]])
+    out_b = np.concatenate(
+        [
+            np.stack([np.full(right.sum(), right_x), y[right]], axis=1),
+            np.stack([x[bottom], np.full(bottom.sum(), bottom_y)], axis=1),
+        ]
+    )
+    return out_a.reshape(-1, 2), out_b.reshape(-1, 2)
 
 
 def blocked_connections(prepared: Prepared) -> dict[tuple[int, int], np.ndarray]:
