@@ -2392,7 +2392,11 @@ class DmWindow(QMainWindow):
         if not self._on_before_leave():  # Prüfung H2: nichts unbemerkt verlieren
             event.ignore()
             return
-        if self._on_backup is not None and self.ask_backup():
-            self.run_backup()  # Fehler werden gemeldet, Schließen geht trotzdem (S1)
-        QApplication.quit()
-        super().closeEvent(event)
+        try:
+            if self._on_backup is not None and self.ask_backup():
+                self.run_backup()  # Fehler werden gemeldet, Schließen geht trotzdem (S1)
+        finally:
+            # Auch nach einem unerwarteten Fehler der Sicherung beenden (B-07, Plan 40a):
+            # sonst schlösse nur das DM-Fenster und das Programm liefe weiter
+            QApplication.quit()
+            super().closeEvent(event)

@@ -763,7 +763,7 @@ class App:
         self.dm_renderer.finish_glide()
         try:
             create_backup(self.base_dir, self.backup_target)
-        except OSError as error:
+        except (OSError, ValueError) as error:  # ValueError z. B. aus zipfile (B-07)
             return f"Sicherung fehlgeschlagen: {error}"
         return None
 
@@ -792,7 +792,7 @@ class App:
         self.apply_display(profiles)
         try:
             save_profiles(self.profile_path, profiles)
-        except OSError as error:
+        except (OSError, ValueError) as error:  # atomic_write_text meldet ValueError (B-02)
             self.dm_window.show_error("Anzeige speichern", f"Nicht gespeichert: {error}")
             return False
         return True

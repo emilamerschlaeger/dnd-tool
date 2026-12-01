@@ -35,9 +35,13 @@ KEEP = 10
 MAX_AGE = timedelta(days=7)
 LOG_NAME = "backup.log"
 
-# Lässt sich neu erzeugen, gehört nicht in die Sicherung
-EXCLUDED_DIRS = {".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist"}
+# Lässt sich neu erzeugen, gehört nicht in die Sicherung (Nachtrag S1, Plan 40a, B-26):
+# Bytecode und Paketdaten in jeder Tiefe, Umgebungen, Caches und Build-Ordner nur oben
+EXCLUDED_ANYWHERE = {"__pycache__"}
 EXCLUDED_SUFFIXES = (".egg-info",)
+EXCLUDED_TOP = {".venv", ".pytest_cache", ".ruff_cache", "build", "dist"}
+# Daten von Emil: darin wird nie etwas ausgeschlossen (eine Szene darf "build" heißen)
+NEVER_EXCLUDED_IN = {"szenen", "assets", "einstellungen", "bibliothek"}
 
 
 def default_target() -> Path | None:
@@ -48,8 +52,16 @@ def default_target() -> Path | None:
     return Path(onedrive) / TARGET_NAME
 
 
-def _excluded(name: str) -> bool:
-    return name in EXCLUDED_DIRS or name.endswith(EXCLUDED_SUFFIXES)
+def _excluded(name: str, parts: tuple[str, ...]) -> bool:
+    """Wird der Ordner ``name`` ausgelassen? ``parts``: Lage seines Elternordners relativ
+    zum Projektordner (leer für die oberste Ebene)."""
+    if parts and parts[0] in NEVER_EXCLUDED_IN:
+        return False
+    if not parts and name in NEVER_EXCLUDED_IN:
+        return False
+    if name in EXCLUDED_ANYWHERE or name.endswith(EXCLUDED_SUFFIXES):
+        return True
+    return not parts and name in EXCLUDED_TOP
 
 
 def project_files(base_dir: Path, skip: Path | None = None) -> Iterator[Path]:
@@ -59,10 +71,11 @@ def project_files(base_dir: Path, skip: Path | None = None) -> Iterator[Path]:
     skip_resolved = skip.resolve() if skip is not None else None
     for root, dirs, files in os.walk(base):
         root_path = Path(root)
+        parts = root_path.relative_to(base).parts
         dirs[:] = sorted(
             d
             for d in dirs
-            if not _excluded(d)
+            if not _excluded(d, parts)
             and (skip_resolved is None or (root_path / d).resolve() != skip_resolved)
             and not (root_path / d).is_symlink()
         )
@@ -77,11 +90,24 @@ def backup_name(now: datetime) -> str:
     return f"{PREFIX}{now.strftime(NAME_FORMAT)}.zip"
 
 
+def _backup_time(name: str) -> datetime | None:
+    """Zeit aus einem Sicherungsnamen, None bei fremdem Namen oder ungültigem Datum (B-23):
+    Eine Datei wie dnd-tool_2026-11-31_000000.zip ist keine eigene Sicherung."""
+    match = NAME_PATTERN.match(name)
+    if match is None:
+        return None
+    try:
+        return datetime.strptime(match.group(1), NAME_FORMAT)
+    except ValueError:
+        return None
+
+
 def own_backups(target_dir: Path) -> list[Path]:
-    """Eigene Sicherungen im Zielordner, älteste zuerst. Andere Dateien zählen nie."""
+    """Eigene Sicherungen im Zielordner, älteste zuerst. Andere Dateien zählen nie, auch
+    keine mit Sicherungsnamen und ungültigem Datum: Sie werden nie gelöscht (Nachtrag S1)."""
     if not target_dir.is_dir():
         return []
-    found = [p for p in target_dir.iterdir() if p.is_file() and NAME_PATTERN.match(p.name)]
+    found = [p for p in target_dir.iterdir() if p.is_file() and _backup_time(p.name) is not None]
     return sorted(found, key=lambda p: p.name)
 
 
@@ -89,9 +115,7 @@ def last_backup(target_dir: Path) -> datetime | None:
     backups = own_backups(target_dir)
     if not backups:
         return None
-    match = NAME_PATTERN.match(backups[-1].name)
-    assert match is not None
-    return datetime.strptime(match.group(1), NAME_FORMAT)
+    return _backup_time(backups[-1].name)
 
 
 def backup_hint(target_dir: Path | None, now: datetime | None = None) -> str | None:
@@ -132,7 +156,15 @@ def create_backup(base_dir: Path, target_dir: Path, now: datetime | None = None)
     final = target_dir / backup_name(now)
     tmp = final.with_name(final.name + ".tmp")
     try:
-        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        # strict_timestamps=False: Dateien von vor 1980 oder nach 2107 bekommen in der ZIP
+        # 1980 bzw. 2107, statt die ganze Sicherung abzubrechen (B-07, Nachtrag S1)
+        with zipfile.ZipFile(
+            tmp,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=6,
+            strict_timestamps=False,
+        ) as zf:
             for relative in project_files(base_dir, skip=target_dir):
                 zf.write(base_dir / relative, relative.as_posix())
         os.replace(tmp, final)
@@ -140,8 +172,13 @@ def create_backup(base_dir: Path, target_dir: Path, now: datetime | None = None)
         tmp.unlink(missing_ok=True)
         _log(target_dir, f"FEHLER {final.name}: {error}")
         raise
-    prune(target_dir)
     _log(target_dir, f"ok {final.name} {final.stat().st_size / 1e6:.1f} MB")
+    try:
+        prune(target_dir)
+    except OSError as error:
+        # Die neue Sicherung ist vollständig: Aufräumfehler nur protokollieren (B-27),
+        # z. B. wenn OneDrive eine alte Datei beim Hochladen sperrt
+        _log(target_dir, f"Aufräumen alter Sicherungen fehlgeschlagen: {error}")
     return final
 
 
