@@ -1833,8 +1833,7 @@ class DmWindow(QMainWindow):
             return  # Abbruch im Dialog: keine Abfrage
         if not self.confirm_map_file(Path(path)):
             return
-        if not self._on_before_leave():  # nur bei ungespeicherten Änderungen (Prüfung H2)
-            return
+        # Die Abfrage bei ungespeicherten Änderungen macht der Wechsel selbst (Plan 40b)
         self._on_open_map(Path(path))
 
     def confirm_map_file(self, path: Path) -> bool:
@@ -1868,7 +1867,8 @@ class DmWindow(QMainWindow):
         return UnsavedChoice.CANCEL
 
     def ask_restore(self, when: str, name: str | None) -> bool:
-        """Automatische Sicherung wiederherstellen? Standard ist "Ja"."""
+        """Automatische Sicherung wiederherstellen? Standard ist "Ja", auch Esc und das
+        Schließkreuz heißen "Ja": nur ein ausdrückliches Nein verwirft (E-153)."""
         if name is None:
             text = f"Es gibt eine ungespeicherte Szene von {when}. Wiederherstellen?"
         else:
@@ -1876,14 +1876,34 @@ class DmWindow(QMainWindow):
                 f"Für „{name}“ gibt es eine automatische Sicherung von {when}, "
                 "neuer als die Speicherung. Wiederherstellen?"
             )
-        answer = QMessageBox.question(
-            self,
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
             "Automatische Sicherung",
             text,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes,
+            self,
         )
+        box.setDefaultButton(QMessageBox.StandardButton.Yes)
+        box.setEscapeButton(QMessageBox.StandardButton.Yes)
+        answer = box.exec()
+        box.deleteLater()
         return answer == QMessageBox.StandardButton.Yes
+
+    def set_backup_warning(self, text: str | None) -> None:
+        """Festes Feld der Statuszeile (E-155): andere Meldungen überschreiben es nicht."""
+        label = getattr(self, "_backup_warning", None)
+        if label is None:
+            label = QLabel()
+            label.setStyleSheet("color: #b00020; font-weight: bold;")
+            self.statusBar().addPermanentWidget(label)
+            self._backup_warning = label
+        label.setText(text or "")
+        label.setVisible(bool(text))
+
+    @property
+    def backup_warning(self) -> str:
+        label = getattr(self, "_backup_warning", None)
+        return label.text() if label is not None and not label.isHidden() else ""
 
     def ask_template_name(self, suggestion: str) -> str | None:
         """Name der Vorlage (T4). Abbrechen: None."""

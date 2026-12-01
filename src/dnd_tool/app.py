@@ -9,6 +9,7 @@ Start: ``.venv\\Scripts\\python -m dnd_tool [Kartenpfad]``
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Callable
 from datetime import datetime
@@ -90,6 +91,8 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
 
 DM_WINDOW_FRACTION = 0.8
 AUTOSAVE_INTERVAL_MS = 30_000  # E-043
+# Festes Feld der Statuszeile, solange die ungespeicherte Sicherung geschützt ist (E-155)
+UNSAVED_BACKUP_PROTECTED = "Ungespeicherte Szene ohne automatische Sicherung: „Speichern unter“"
 
 
 def default_base_dir() -> Path:
@@ -140,10 +143,10 @@ class App:
         self.camera = PlayerCamera(self.scene.map_width, self.scene.map_height)
         self.dm_window = DmWindow(
             self.dm_renderer,
-            on_open_map=self.open_map_interactive,
+            on_open_map=self.open_map_requested,
             start_dir=self.base_dir / "assets",
             suffixes=IMAGE_SUFFIXES,
-            on_before_leave=self.confirm_leave,
+            on_before_leave=self.confirm_close,
             on_save=self.save,
             on_save_as=self.save_as,
             on_load=self.load_interactive,
@@ -183,6 +186,15 @@ class App:
         self.player_window.on_viewport_size = self.camera.set_view_size
         self.camera.subscribe(self._apply_camera)
         self._autosaved_revision = self.scene.revision
+        # Lebenszyklus der automatischen Sicherung (Plan 40b, E-155):
+        # - verworfene Sicherung eines laufenden Wechsels (erst nach Gelingen gelöscht)
+        # - Datei, aus der die aktuelle Szene geladen wurde (wird nie als verworfen gelöscht)
+        # - Schutz der ungespeicherten Sicherung nach gescheitertem Wiederherstellen beim
+        #   Start: bis Programmende kein Schreiben und kein Löschen dieser Datei
+        self._discarded: Path | None = None
+        self._switching = False
+        self._loaded_from: Path | None = None
+        self._unsaved_backup_protected = False
         self.autosave_timer = QTimer()
         self.autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
         self.autosave_timer.timeout.connect(self.autosave_tick)
@@ -257,8 +269,14 @@ class App:
         pixmap = load_pixmap(map_path)
         self._attach(self._new_scene(pixmap), pixmap, map_path, None)
 
+    def open_map_requested(self, map_path: Path) -> None:
+        """ "Karte öffnen" im DM-Fenster: Abfrage bei ungespeicherten Änderungen und Wechsel
+        als ein Vorgang (Plan 40b, E-155)."""
+        self._switch(lambda: self.open_map_interactive(map_path))
+
     def open_map_interactive(self, map_path: Path) -> None:
-        """Karte öffnen (K1). Gibt es gespeicherte Szenen dazu, werden sie angeboten (K7)."""
+        """Karte öffnen (K1), ohne Abfrage. Gibt es gespeicherte Szenen zur Karte, werden sie
+        angeboten (K7)."""
         names = scenes_for_map(self.scenes_dir, self.base_dir, map_path)
         if names:
             choice = self.dm_window.ask_scene_for_map(names)
@@ -535,17 +553,70 @@ class App:
 
     # --- Ungespeicherte Änderungen (Prüfung H2) ---
 
-    def confirm_leave(self) -> bool:
-        """True, wenn die aktuelle Szene verlassen werden darf."""
+    def _ask_leave(self) -> UnsavedChoice | None:
+        """Darf die aktuelle Szene verlassen werden? None: nein (Abbrechen oder Speichern
+        gescheitert). DISCARD: ja, Änderungen verwerfen. SAVE: ja (gespeichert oder nichts
+        Ungespeichertes)."""
         if not self.scene.has_unsaved_changes:
-            return True
+            return UnsavedChoice.SAVE
         choice = self.dm_window.ask_unsaved()
         if choice is UnsavedChoice.SAVE:
-            return self.save()
+            return choice if self.save() else None
         if choice is UnsavedChoice.DISCARD:
-            remove_file(autosave_file(self.scenes_dir, self.scene_name))  # nicht gewollt
-            return True
-        return False
+            return choice
+        return None
+
+    def _own_autosave(self) -> Path | None:
+        """Sicherung der aktuellen Szene, die verworfen werden darf. None für die geschützte
+        Sicherung einer ungespeicherten Szene (E-155)."""
+        if self.scene_name is None and self._unsaved_backup_protected:
+            return None
+        return autosave_file(self.scenes_dir, self.scene_name)
+
+    def _switch(self, action: Callable[[], None]) -> None:
+        """Ein Szenenwechsel (Karte öffnen, Laden) mit Abfrage bei Änderungen (Plan 40b,
+        E-155). Bei "Verwerfen" pausiert der Takt, damit der verworfene Stand nicht neu
+        gesichert wird. Am Ende jedes Wechsels, auch nach einer Ausnahme: Hat sich die Szene
+        geändert, wird die verworfene Sicherung gelöscht (nie die Quelle des Ladens), sonst
+        bleibt sie. Der Takt läuft danach wieder, wenn er vorher lief."""
+        if self._switching:
+            return  # kein zweiter Wechsel mitten im ersten (N2)
+        choice = self._ask_leave()
+        if choice is None:
+            return
+        old = self.scene
+        timer_was_active = self.autosave_timer.isActive()
+        self._switching = True
+        if choice is UnsavedChoice.DISCARD:
+            self._discarded = self._own_autosave()
+            self.autosave_timer.stop()
+        try:
+            action()
+        finally:
+            discarded, self._discarded = self._discarded, None
+            self._switching = False
+            if (
+                discarded is not None
+                and self.scene is not old
+                and not _same_file(discarded, self._loaded_from)
+            ):
+                remove_file(discarded)
+            if timer_was_active and not self.autosave_timer.isActive():
+                self.autosave_timer.start()
+
+    def confirm_close(self) -> bool:
+        """Schließen (K7): True, wenn das Programm enden darf. Bei "Verwerfen" endet der Takt
+        und die Sicherung wird sofort gelöscht, noch vor der Frage nach der Sicherung des
+        Projekts (M1 der Prüfung des Plans 40b): der verworfene Stand gehört nicht ins ZIP."""
+        choice = self._ask_leave()
+        if choice is None:
+            return False
+        if choice is UnsavedChoice.DISCARD:
+            self.autosave_timer.stop()
+            own = self._own_autosave()
+            if own is not None:
+                remove_file(own)
+        return True
 
     # --- Autosave (K7, E-043) ---
 
@@ -556,6 +627,8 @@ class App:
         scene = self.scene
         if not scene.has_unsaved_changes or scene.revision == self._autosaved_revision:
             return
+        if self.scene_name is None and self._unsaved_backup_protected:
+            return  # geschützte Sicherung nie überschreiben (E-155), Hinweis steht fest
         try:
             save_scene(
                 scene,
@@ -582,8 +655,8 @@ class App:
         self.scene.mark_saved()
         # Sicherungen sind jetzt überholt: die der Szene und die ohne Namen
         remove_file(autosave_file(self.scenes_dir, name))
-        if self.scene_name is None:
-            remove_file(autosave_file(self.scenes_dir, None))
+        if self.scene_name is None and not self._unsaved_backup_protected:
+            remove_file(autosave_file(self.scenes_dir, None))  # geschützte bleibt (E-155)
         self.scene_name = name
         self._update_title()
         self.dm_window.statusBar().showMessage(f"Szene „{name}“ gespeichert.", 5000)
@@ -620,12 +693,16 @@ class App:
             self.dm_window.show_error("Szene laden", "Es gibt noch keine gespeicherten Szenen.")
             return
         name = self.dm_window.choose_scene(names)
-        if name is None or not self.confirm_leave():
+        if name is None:
             return
-        try:
-            self.load(name)
-        except ValueError as error:
-            self.dm_window.show_error("Szene laden", str(error))
+
+        def load_reporting() -> None:
+            try:
+                self.load(name)
+            except ValueError as error:
+                self.dm_window.show_error("Szene laden", str(error))
+
+        self._switch(load_reporting)
 
     def load(self, name: str) -> None:
         """Lädt eine Szene. Spielerfenster bleibt gesperrt bis "Szene zeigen" (E-042).
@@ -634,6 +711,11 @@ class App:
         """
         file = scene_file(self.scenes_dir, name)
         backup = autosave_file(self.scenes_dir, name)
+        if _same_file(backup, self._discarded):
+            # Eben verworfen (H1 der Prüfung des Plans 40): nicht anbieten, gespeicherten
+            # Stand laden. Gelöscht wird sie am Ende des Wechsels
+            self._load_file(file, name, restored=False)
+            return
         if backup.is_file() and (
             not file.is_file() or backup.stat().st_mtime > file.stat().st_mtime
         ):
@@ -659,7 +741,16 @@ class App:
         try:
             self._load_file(backup, None, restored=True)
         except ValueError as error:
-            self.dm_window.show_error("Automatische Sicherung", str(error))
+            # Die Datei bleibt bis Programmende geschützt, ungespeicherte Szenen werden so
+            # lange nicht automatisch gesichert (H2 der Prüfung des Plans 40, E-155)
+            self._unsaved_backup_protected = True
+            self.dm_window.set_backup_warning(UNSAVED_BACKUP_PROTECTED)
+            self.dm_window.show_error(
+                "Automatische Sicherung",
+                f"{error}\n\nDie Sicherung bleibt erhalten und wird beim nächsten Start wieder "
+                "angeboten. „Nein“ verwirft sie dann. Bis dahin werden ungespeicherte Szenen "
+                "nicht automatisch gesichert, bitte „Speichern unter“.",
+            )
             return False
         return True
 
@@ -697,6 +788,7 @@ class App:
         if restored:
             scene.mark_unsaved()  # Sicherung ist kein gespeicherter Stand
         self._attach(scene, pixmap, map_path, name)
+        self._loaded_from = file  # Quelle des Ladens, nie als verworfen löschen (H1)
         if restored:
             # Die Sicherung bleibt gültig, bis gespeichert oder verworfen wird
             self._autosaved_revision = scene.revision
@@ -867,6 +959,13 @@ def main(argv: list[str] | None = None) -> int:
     app.show(qt_app)
     QTimer.singleShot(0, app.offer_start_choices)
     return qt_app.exec()
+
+
+def _same_file(a: Path | None, b: Path | None) -> bool:
+    """Gleicher Pfad unter Windows, ohne Groß- und Kleinschreibung (N1 der Prüfung 40b)."""
+    if a is None or b is None:
+        return False
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
 def _time_of(file: Path) -> str:

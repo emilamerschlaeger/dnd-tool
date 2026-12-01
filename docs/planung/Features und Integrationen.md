@@ -579,3 +579,11 @@ Anlass: Analyse 2026-11 (Befunde B-07, B-23, B-26, B-27), Prüfung des Plans 40,
 - Jeder Fehler der Sicherung erscheint als Meldung. Beim Schließen wird das Programm danach trotzdem beendet.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-30, mit Plan 40a)
+
+## Nachtrag (Claude, 2026-12-01): K7 automatische Sicherung, Verwerfen und Wiederherstellen (Plan 40b)
+Anlass: Analyse 2026-11 (B-08, B-21, B-24), Prüfung des Plans 40b, Entscheidungen Emil im Chat (E-153, E-155). Ergänzt K7, der freigegebene Text bleibt stehen.
+- Esc und Schließkreuz bei "Automatische Sicherung wiederherstellen?" stellen wieder her, nur ein ausdrückliches Nein löscht.
+- Verwerfen löscht die automatische Sicherung erst nach gelungenem Wechsel. Scheitert der Wechsel, bleibt sie, und die alte Szene wird weiter gesichert. Wird nach Verwerfen dieselbe Szene geladen, wird die verworfene Sicherung nicht angeboten. Beim Schließen wird sie sofort gelöscht.
+- Scheitert das Wiederherstellen einer ungespeicherten Szene beim Start, bleibt sie erhalten und wird nie überschrieben. Bis zum Programmende haben ungespeicherte Szenen dann keine automatische Sicherung, ein festes Feld der Statuszeile zeigt das. Beim nächsten Start wird sie wieder angeboten.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-12-01)

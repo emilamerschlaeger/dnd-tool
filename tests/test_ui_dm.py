@@ -1099,7 +1099,7 @@ def test_save_and_discard_remove_backup(k7, tmp_path, monkeypatch):
     k7.autosave_tick()
     assert backup.is_file()
     monkeypatch.setattr(k7.dm_window, "ask_unsaved", lambda: UnsavedChoice.DISCARD)
-    k7.open_map_interactive(write_map(tmp_path, "neu.png")) if k7.confirm_leave() else None
+    k7.open_map_requested(write_map(tmp_path, "neu.png"))
     assert not backup.exists()
 
 
