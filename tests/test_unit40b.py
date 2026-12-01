@@ -583,3 +583,139 @@ def test_h2_next_start_offers_again_and_no_deletes(protected):
     finally:
         c.player_window.close()
         c.dm_window.hide()
+
+
+# --- Nacharbeit 40c nach der Prüfung nach dem Bau ---
+
+
+def test_40c_h1_restored_scene_then_discard_new_map_removes_backup(env):
+    """H1: Quelle des Ladens war nach einem Wiederherstellen noch gesetzt und schützte die
+    verworfene Sicherung. Benannte Szene."""
+    a, _, andere, _, _ = env
+    backup = named_with_backup(a, "A")
+    save_as(a, "B")
+    os.utime(backup, (backup.stat().st_mtime + 60,) * 2)
+    a.dm_window.ask_restore = lambda when, name: True
+    a.dm_window.choose_scene = lambda names: "A"
+    a.load_interactive()  # A wiederhergestellt, Quelle ist die Sicherung
+    assert a.scene_name == "A" and backup.is_file()
+    change(a)
+    discard(a)
+    a.open_map_requested(andere)
+    assert a.scene_name is None and not backup.exists()
+
+
+def test_40c_h1_restored_unsaved_then_discard_new_map_removes_backup(env, qapp):
+    a, karte, andere, base, _ = env
+    change(a)
+    a.autosave_tick()
+    unsaved = autosave_file(a.scenes_dir, None)
+    b = App(karte, base_dir=base)
+    errors: list[str] = []
+    quiet(b, errors)
+    b.dm_window.ask_restore = lambda when, name: True
+    try:
+        assert b.offer_unsaved_restore() and not b._unsaved_backup_protected
+        change(b)
+        discard(b)
+        b.open_map_requested(andere)
+        assert not unsaved.exists()
+    finally:
+        b.player_window.close()
+        b.dm_window.hide()
+
+
+def test_40c_m1_unexpected_error_keeps_protection(env, qapp, monkeypatch):
+    a, karte, _, base, _ = env
+    change(a)
+    a.autosave_tick()
+    unsaved = autosave_file(a.scenes_dir, None)
+    content = unsaved.read_bytes()
+    b = App(karte, base_dir=base)
+    errors: list[str] = []
+    quiet(b, errors)
+    b.dm_window.ask_restore = lambda when, name: True
+
+    def broken(*_args, **_kwargs):
+        raise IndexError("unerwartet")
+
+    monkeypatch.setattr(b, "_load_file", broken)
+    try:
+        with pytest.raises(IndexError):
+            b.offer_unsaved_restore()
+        assert b._unsaved_backup_protected
+        assert b.dm_window.backup_warning == UNSAVED_BACKUP_PROTECTED
+        change(b)
+        b.autosave_tick()
+        assert unsaved.read_bytes() == content
+    finally:
+        b.player_window.close()
+        b.dm_window.hide()
+
+
+def test_40c_m2_control_tick_writes_in_dialog_without_discard(env):
+    """Kontrolllauf zu den Takt-Tests: Ohne Verwerfen schreibt der Takt während des Dialogs
+    tatsächlich (sonst wären die Tests oben leer grün)."""
+    a, karte, _, _, _ = env
+    backup = named_with_backup(a)
+    change(a)
+    before = backup.read_bytes()
+    fast_timer(a)
+    checks: list = []
+    a.dm_window.ask_scene_for_map = waiting(None, checks, lambda: backup.read_bytes() != before)
+    a.open_map_interactive(karte)  # ohne Abfrage, ohne Pause
+    assert checks == [True]
+
+
+def test_40c_n1_warning_stays_after_load_and_new_map(protected):
+    b, _, andere, _, _, _, _ = protected
+    save_as(b, "Benannt")
+    b.dm_window.choose_scene = lambda names: "Benannt"
+    b.load_interactive()
+    assert b.dm_window.backup_warning == UNSAVED_BACKUP_PROTECTED
+    b.open_map_requested(andere)
+    assert b.dm_window.backup_warning == UNSAVED_BACKUP_PROTECTED
+
+
+def test_40c_n2_menu_open_map_runs_switch(env, monkeypatch):
+    """Echter Weg über das Menü "Karte öffnen" (Dateidialog ersetzt)."""
+    from PySide6.QtWidgets import QFileDialog
+
+    a, _, andere, _, _ = env
+    backup = named_with_backup(a)
+    change(a)
+    discard(a)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kw: (str(andere), ""))
+    a.dm_window.action_open.trigger()
+    assert a.map_path == andere and not backup.exists()
+
+
+def test_40c_n5_discard_then_open_map_offering_same_scene(env):
+    a, karte, _, _, _ = env
+    save_as(a, "A")
+    stored = len(a.scene.tokens)
+    change(a)
+    a.autosave_tick()
+    backup = autosave_file(a.scenes_dir, "A")
+    change(a)
+    discard(a)
+    a.dm_window.ask_scene_for_map = lambda names: "A"
+    a.open_map_requested(karte)  # ask_restore wäre ein Fehler (quiet)
+    assert a.scene_name == "A" and len(a.scene.tokens) == stored and not backup.exists()
+
+
+def test_40c_n3_close_during_switch_is_refused(env, monkeypatch):
+    a, karte, _, _, _ = env
+    named_with_backup(a)
+    change(a)
+    discard(a)
+    quits, results = [], []
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: quits.append(1)))
+
+    def offer(names):
+        results.append(a.confirm_close())
+        return None
+
+    a.dm_window.ask_scene_for_map = offer
+    a.open_map_requested(karte)
+    assert results == [False] and quits == []

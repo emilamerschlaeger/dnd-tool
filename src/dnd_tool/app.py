@@ -92,7 +92,9 @@ def vision_provider(scene: Scene) -> Callable[[Scene], PartyVision]:
 DM_WINDOW_FRACTION = 0.8
 AUTOSAVE_INTERVAL_MS = 30_000  # E-043
 # Festes Feld der Statuszeile, solange die ungespeicherte Sicherung geschützt ist (E-155)
-UNSAVED_BACKUP_PROTECTED = "Ungespeicherte Szene ohne automatische Sicherung: „Speichern unter“"
+UNSAVED_BACKUP_PROTECTED = (
+    "Ungespeicherte Szenen werden nicht automatisch gesichert (ältere Sicherung geschützt)"
+)
 
 
 def default_base_dir() -> Path:
@@ -245,6 +247,9 @@ class App:
         self.map_path = map_path
         self.scene_name = name
         self._autosaved_revision = scene.revision
+        # Neue Szene: keine Quelle des Ladens, _load_file setzt sie danach (H1 der Prüfung
+        # nach dem Bau 40b: sonst schützte eine alte Quelle die verworfene Sicherung)
+        self._loaded_from = None
         old_player = self.player_window.renderer
         self.player_window.set_renderer(player_renderer)
         if old_player is not player_renderer:
@@ -608,6 +613,8 @@ class App:
         """Schließen (K7): True, wenn das Programm enden darf. Bei "Verwerfen" endet der Takt
         und die Sicherung wird sofort gelöscht, noch vor der Frage nach der Sicherung des
         Projekts (M1 der Prüfung des Plans 40b): der verworfene Stand gehört nicht ins ZIP."""
+        if self._switching:
+            return False  # nicht mitten in einem Wechsel schließen (N3 nach dem Bau 40b)
         choice = self._ask_leave()
         if choice is None:
             return False
@@ -735,16 +742,20 @@ class App:
         backup = autosave_file(self.scenes_dir, None)
         if not backup.is_file():
             return False
-        if not self.dm_window.ask_restore(_time_of(backup), None):
-            remove_file(backup)
-            return False
+        # Schutz vor dem Versuch, aufgehoben erst nach Erfolg oder ausdrücklichem Nein: so
+        # schützt er auch bei unerwarteten Fehlern (M1 der Prüfung nach dem Bau 40b, E-155)
+        self._unsaved_backup_protected = True
         try:
+            if not self.dm_window.ask_restore(_time_of(backup), None):
+                self._unsaved_backup_protected = False
+                remove_file(backup)
+                return False
             self._load_file(backup, None, restored=True)
+            self._unsaved_backup_protected = False
+            return True
         except ValueError as error:
             # Die Datei bleibt bis Programmende geschützt, ungespeicherte Szenen werden so
             # lange nicht automatisch gesichert (H2 der Prüfung des Plans 40, E-155)
-            self._unsaved_backup_protected = True
-            self.dm_window.set_backup_warning(UNSAVED_BACKUP_PROTECTED)
             self.dm_window.show_error(
                 "Automatische Sicherung",
                 f"{error}\n\nDie Sicherung bleibt erhalten und wird beim nächsten Start wieder "
@@ -752,7 +763,9 @@ class App:
                 "nicht automatisch gesichert, bitte „Speichern unter“.",
             )
             return False
-        return True
+        finally:
+            if self._unsaved_backup_protected:
+                self.dm_window.set_backup_warning(UNSAVED_BACKUP_PROTECTED)
 
     def _load_file(self, file: Path, name: str | None, restored: bool) -> None:
         loaded = load_scene(file, self.base_dir)

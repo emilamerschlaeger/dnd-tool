@@ -3782,3 +3782,13 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (14): 13 erkannt. Nicht erkennbar: "Quelle des Ladens nie löschen", weil H1 die einzige Lage verhindert, in der verworfene Sicherung und Quelle gleich sein könnten. Bleibt als Absicherung
 - Ganze Suite: 2291 grün, 2 übersprungen. Kein Langtest nötig (E-120)
 - Offen: Commit, Prüfung nach dem Bau (E-155)
+
+## Aktueller Stand (2026-12-01, Plan 40c: Nacharbeit nach der Prüfung zu 40b)
+- Prüfung nach dem Bau zu 40b: H1 veraltete Quelle des Ladens verhindert das Löschen nach Verwerfen (Wiederherstellen, dann andere Karte, dann Verwerfen), M1 Schutz nur bei ValueError, M2 Takt-Tests ohne Kontrolle, N1 bis N6
+- Korrektur: Die Aussage im Abschnitt "Plan 40b gebaut", "Quelle des Ladens nie löschen" sei durch H1 unerreichbar, war falsch. Die Lage ist über Wiederherstellen und anschließenden Kartenwechsel erreichbar, die Absicherung schützte dort das Falsche
+- Entscheidung Emil im Chat (2026-12-01): Plan 40c ja, keine weitere Prüfung des Plans
+- Gebaut: `_attach` setzt die Quelle des Ladens zurück, `_load_file` setzt sie danach (H1). Schutz der ungespeicherten Sicherung vor dem Versuch gesetzt, nach Erfolg oder Nein aufgehoben, festes Feld im finally (M1). Text des festen Felds eindeutiger (N1). `confirm_close` lehnt Schließen während eines Wechsels ab (N3). Hinweis N4: Statt des in E-155 genannten Kontextmanagers ist die gleichwertige Methode `_switch(callable)` gebaut. N6 gehört zu B-11 (Paket 1c)
+- Tests (8 neu in `tests/test_unit40b.py`, zusammen 43): H1 benannt und unbenannt, M1 unerwarteter Fehler, M2 Kontrolllauf (Takt schreibt im Dialog ohne Verwerfen), N1 Feld bleibt nach Laden und neuer Karte, N2 echtes Menü "Karte öffnen", N5 Angebot derselben Szene nach Verwerfen, N3 Schließen im Wechsel
+- Gegenproben (3): alle erkannt (Quelle nicht zurückgesetzt, Schutz erst im except, Schließen im Wechsel)
+- Ganze Suite: 2299 grün, 2 übersprungen
+- Offen: Commit, danach Paket 1b
