@@ -569,3 +569,13 @@ Anlass: Messung 39a und Probe 39b, Entscheidung Emil im Chat (E-146). Ändert im
 - Bekannte Grenze bis zu einem Umbau des Spielerbilds (Vorschlag E-147): Wird jede Kachel neu gemischt (z. B. Grundhelligkeit umschalten ohne Wände bei Figur mit dämmrig unbegrenzt), braucht das Spielerbild etwa 640 ms.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-11-29)
+
+## Nachtrag (Claude, 2026-11-30): S1 Sicherung, Robustheit (Plan 40a)
+Anlass: Analyse 2026-11 (Befunde B-07, B-23, B-26, B-27), Prüfung des Plans 40, Entscheidung Emil im Chat (E-154). Ergänzt S1, der freigegebene Text bleibt stehen.
+- Ausschlüsse: In szenen/, assets/, einstellungen/ und bibliothek/ wird nie etwas ausgeschlossen. __pycache__ und *.egg-info bleiben in jeder Tiefe draußen, .venv, .pytest_cache, .ruff_cache, build und dist nur auf oberster Ebene. Der Prüfbefehl nutzt dieselbe Regel.
+- Dateien mit Änderungszeit vor 1980 oder nach 2107 brechen die Sicherung nicht ab, in der ZIP-Datei steht dann 1980 bzw. 2107, der Inhalt bleibt vollständig.
+- Dateien im Zielordner mit Sicherungsnamen, aber ungültigem Datum gelten nicht als eigene Sicherung: Sie werden nie gelöscht, zählen nicht als neueste und verhindern keinen Start.
+- Scheitert nur das Löschen alter Sicherungen, gilt die Sicherung als gelungen, der Fehler steht im Protokoll.
+- Jeder Fehler der Sicherung erscheint als Meldung. Beim Schließen wird das Programm danach trotzdem beendet.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-11-30, mit Plan 40a)

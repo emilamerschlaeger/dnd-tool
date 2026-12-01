@@ -3735,3 +3735,29 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Entscheidungen Emil im Chat (2026-11-29): Ordner C:\dnd-tool-analyse ja, Instanz 2 weist Fehler nur nach und schlägt Behebung vor ja, Instanzen laufen nacheinander (keine gegenseitige Last), Quellen für 4: 5etools mit PHB, DMG, MM 2024 als Referenz und SRD 5.2, Laufzeit mehrere Stunden in Ordnung. Reihenfolge 2, 1, 4, 3, nach jeder Instanz kurze Prüfung, volle Einordnung nach allen vier, kritische Befunde sofort
 - Angelegt: C:\dnd-tool-analyse\Prompts (Prompt 1-performance, 2-fehler, 3-funktionen, 4-regeln, Gemeinsame Regeln) und leere Ergebnisordner. Repo unverändert
 - Offen: Lauf Instanz 2
+
+## Aktueller Stand (2026-11-30, Einordnung der vier Analysen)
+- Analysen fertig: 2 Fehler (B-01 bis B-18) mit Nachlauf 2b (B-19 bis B-42), 1 Performance (B1 bis B21, K1 bis K15, Pakete), 4 Regeln 2024 (R-01 bis R-13), 3 Funktionen (V-01 bis V-21). Je Instanz kurze Prüfung: Repo unverändert, Berichte mit Abdeckungstabelle. Instanz 2 war zuerst zu flach, deshalb Nachlauf 2b und Pflichtfelder in den übrigen Prompts
+- Einordnung als Prioritätenliste in [[Analyse 2026-11 Einordnung]]: Gruppe 1 Fehler vor M2 (1a Sicherung und Start, 1b Lecks und Türen, 1b+ Regel B-20, 1c Bedienung und Laden, 1d Checkliste M2), Gruppe 2 Tempo bitgleich, Gruppe 3 nach Session 1
+- Entscheidungen Emil im Chat (2026-11-30): Esc und Kreuz bei Wiederherstellen behalten die Sicherung ja (E-150), Türzustand bleibt bei Wand-Rückgängig ja (E-151), kleinste Zelle der Kalibrierung an Claude übertragen, festgelegt auf 8 px (E-152), mit Paket 1a beginnen ja
+- Offen: Freigabe Plan 40 (Paket 1a)
+
+## Aktueller Stand (2026-11-30, Plan 40 freigegeben: Paket 1a Sicherung und Start)
+- Entscheidungen Emil im Chat (2026-11-30): Plan 40 ja, Prüfung des Plans in frischer Sitzung ja
+- Plan 40: B-21 (E-150) ask_restore mit Ja, Nein und später; beim Start verschiebt später die Sicherung nach _ungespeichert/zurueckgestellt/ mit Zeitstempel und bietet sie beim nächsten Start wieder an (neueste zuerst); bei benannter Szene bricht später das Laden ab. B-23 ungültige Sicherungsnamen überspringen. B-07 strict_timestamps=False, Meldung statt stillem Fehler, beim Schließen immer quit. B-02 Fehler beim Speichern der Anzeige-Profile melden, alle Aufrufer von atomic_write_text prüfen. B-08, B-24 Autosave erst nach gelungenem Wechsel löschen, Takt sichert verworfenen Stand nicht neu. B-26 Ausschlüsse nur auf oberster Ebene. B-27 Aufräumfehler nur protokollieren
+- Tests: Analyse-Tests übernehmen, echte Esc- und Kreuz-Ereignisse, zurückgestellte Sicherung überlebt Autosave, Datei von 1970, schreibgeschütztes Profil, Verwerfen mit scheiterndem Laden, Takt im Dialog, Szene build, Aufräumfehler, Gegenproben
+- Offen: Befunde der Prüfung des Plans 40
+
+## Aktueller Stand (2026-11-30, Plan 40 nach Prüfung geteilt)
+- Prüfung des Plans 40: H1 Neuladen nach Verwerfen bietet den verworfenen Stand an, H2 gescheitertes Wiederherstellen beim Start wird vom ersten Autosave überschrieben (besteht schon heute), H3 gescheitertes Verschieben ungeplant, M1 bis M7, N1 bis N5
+- Entscheidungen Emil im Chat (2026-11-30): E-150 geändert, Esc und Kreuz heißen wiederherstellen (E-153). Plan 40 geteilt in 40a und 40b (E-154). Prüfung von 40b vor dem Bau nach Einschätzung Claude: ja, wegen Datenverlust
+- Plan 40a: B-23 ungültige Namen in own_backups überspringen (prune und Prüfbefehl geschützt), B-07 strict_timestamps=False, App.backup fängt ValueError, closeEvent mit festen Grenzen (confirm_leave außerhalb, quit im finally), B-02 save_display fängt ValueError, B-26 Ausschlüsse nach M6, B-27 Aufräumfehler nur protokollieren. Nachtrag S1 mit Haken. Commits je Befund
+
+## Aktueller Stand (2026-12-01, Plan 40a gebaut)
+- `storage/backup.py`: `_backup_time` (ungültiges Datum heißt fremde Datei), `own_backups` und `last_backup` darüber, `prune` löscht damit nie ungültige Namen (B-23). Ausschlussregel neu: `__pycache__` und `*.egg-info` in jeder Tiefe, `.venv`, `.pytest_cache`, `.ruff_cache`, `build`, `dist` nur oben, in `szenen/`, `assets/`, `einstellungen/`, `bibliothek/` nie (B-26). `ZipFile(strict_timestamps=False)` (B-07). Aufräumen alter Sicherungen nach dem ok-Protokoll, Fehler nur protokolliert (B-27)
+- `app.py`: `backup` und `save_display` fangen auch ValueError (B-07, B-02). `ui_dm/window.py`: `closeEvent` mit Sicherung im try, `QApplication.quit()` und `super().closeEvent` im finally, `confirm_leave` bleibt davor (M4 der Prüfung)
+- Tests `tests/test_unit40a.py` (17): ungültige Namen (Liste, neueste, Hinweis, prune, App-Start, Prüfbefehl), Zeitstempel 1975 und 2110 mit Inhalt und Prüfbefehl, ValueError der Sicherung gemeldet, Schließen beendet auch nach unerwartetem Fehler, Schließen mit Sicherungsfehler meldet und beendet, Abbrechen beim Schließen beendet nicht, Profil schreibgeschützt (direkt und mit echtem OK-Klick im Dialog), Ausschlussregel in allen Ordnern, Prüfbefehl meldet fehlende szenen/build, gesperrte alte Sicherung
+- Gegenproben (9): alle erkannt (Datum, Zeitstempel, ValueError Sicherung, quit im finally, ValueError Profil, Datenordner geschützt, build nur oben, __pycache__ überall, Aufräumfehler)
+- Ganze Suite: 2256 grün, 2 übersprungen. Kein Langtest nötig (E-120)
+- Offen: Commits (je Befund), danach Plan 40b
+- Commits freigegeben (Emil im Chat, 2026-12-01): zwei statt fünf, weil B-23, B-07, B-26 und B-27 in derselben Datei liegen
