@@ -106,6 +106,12 @@ class DmTokenImageItem(QGraphicsPixmapItem):
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
 
+    def shape(self) -> QPainterPath:
+        """Keine Trefferfläche: Klick- und Greiffläche ist allein der Token-Kreis (E-156).
+        Ein Klick auf den Überstand eines Ring-Bilds trifft, was darunter liegt, etwa eine
+        Tür (M2 der Prüfung nach dem Bau zu 42). Gezeichnet wird weiter das ganze Bild."""
+        return QPainterPath()
+
 
 # Tooltip zeigt höchstens so viele Zeichen der Notiz, den Rest der Dialog (Prüfbefund M3)
 NOTES_TOOLTIP_MAX = 200

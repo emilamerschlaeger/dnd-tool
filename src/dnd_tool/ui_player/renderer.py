@@ -770,7 +770,24 @@ class PlayerRenderer:
     # --- Abgleich ---
 
     def apply(self, snapshot: PlayerSnapshot) -> None:
-        """Gleicht Tokens über die IDs ab und berechnet geänderte Kacheln neu."""
+        """Gleicht Tokens über die IDs ab und berechnet geänderte Kacheln neu.
+
+        Im Zweifel zu (B-18 der Analyse, M3 der Prüfung nach dem Bau zu 41): Bricht der
+        Abgleich an irgendeiner Stelle ab, auch vor oder nach den Kacheln, zeigt das Bild
+        nichts von einem halben, vielleicht offeneren Stand. Speicher verwerfen, der
+        nächste Abgleich rechnet jede Kachel ganz neu und deckt wieder auf (29b, M2)."""
+        try:
+            self._apply(snapshot)
+        except BaseException:
+            self._clear_tile_cache()
+            self._rendered_mask = None
+            self._rendered_reduced = None
+            self._clear_fades()
+            self._was_covered = True
+            self._set_covered(True)
+            raise
+
+    def _apply(self, snapshot: PlayerSnapshot) -> None:
         self._last_snapshot = snapshot
         scale = self._display.token_scale / 100
         wanted = {t.id: t for t in snapshot.tokens}
@@ -843,58 +860,45 @@ class PlayerRenderer:
             select = _dilate(self._changed_blocks, 1)
         # Erst das Grundbild (Qt), dann das Mischen (numpy). Nacheinander im Hauptfaden: Mit
         # zwei Hilfsfäden für das Mischen gab es einen ungeklärten Absturz in 13 Testläufen,
-        # Entscheidung Emil: ohne Hilfsfäden (E-095)
-        try:
-            for key in dirty:
-                # Speicher der Kachel erst nach setPixmap wieder eintragen: Bricht der
-                # Abgleich ab, bleibt nichts Halbfertiges als Grundlage stehen (29b, M2)
-                image = self._tile_image.pop(key, None)
-                base = self._tile_base.pop(key, None)
-                pixels = None
-                if select is not None and image is not None and base is not None:
-                    pixels = self._tile_pixels(image, scale)
-                if pixels is not None:
-                    fade_pixels = self._mix_blocks(
-                        key,
-                        pixels,
-                        base,
-                        select,
-                        mask,
-                        reduced,
-                        scale,
-                        fog_argb,
-                        dim,
-                        old if fade else None,
-                    )
-                    self.partial_tiles += 1
-                else:
-                    image, pixels = self._prepare_tile(key, grid)
-                    base = pixels.copy()  # Grundbild vor dem Mischen
-                    fade_pixels = self._mix_tile(
-                        key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
-                    )
-                del pixels  # keine numpy-Ansicht über fromImage hinaus (Speicher-Regel)
-                # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung
-                self._clear_fade(key)
-                self._tiles[key].setPixmap(QPixmap.fromImage(image))
-                self.tiles_rendered += 1
-                if fade_pixels is not None:
-                    self._start_fade(key, QPixmap.fromImage(fade_pixels), now)
-                if not self._disposed and base.shape[0] % scale == 0 and base.shape[1] % scale == 0:
-                    self._tile_image[key] = image
-                    self._tile_base[key] = base
-        except BaseException:
-            # Abbruch mitten im Abgleich: Speicher verwerfen und beim nächsten Abgleich jede
-            # Kachel ganz neu rechnen, kein Block bleibt auf einem halben Stand (29b, M2)
-            self._clear_tile_cache()
-            self._rendered_mask = None
-            self._rendered_reduced = None
-            # Im Zweifel zu (B-18 der Analyse): Kacheln auf einem halben, vielleicht
-            # offeneren Stand nicht zeigen. Der nächste Abgleich rechnet alle neu und deckt auf
-            self._clear_fades()
-            self._was_covered = True
-            self._set_covered(True)
-            raise
+        # Entscheidung Emil: ohne Hilfsfäden (E-095). Abbruch: siehe apply
+        for key in dirty:
+            # Speicher der Kachel erst nach setPixmap wieder eintragen: Bricht der
+            # Abgleich ab, bleibt nichts Halbfertiges als Grundlage stehen (29b, M2)
+            image = self._tile_image.pop(key, None)
+            base = self._tile_base.pop(key, None)
+            pixels = None
+            if select is not None and image is not None and base is not None:
+                pixels = self._tile_pixels(image, scale)
+            if pixels is not None:
+                fade_pixels = self._mix_blocks(
+                    key,
+                    pixels,
+                    base,
+                    select,
+                    mask,
+                    reduced,
+                    scale,
+                    fog_argb,
+                    dim,
+                    old if fade else None,
+                )
+                self.partial_tiles += 1
+            else:
+                image, pixels = self._prepare_tile(key, grid)
+                base = pixels.copy()  # Grundbild vor dem Mischen
+                fade_pixels = self._mix_tile(
+                    key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
+                )
+            del pixels  # keine numpy-Ansicht über fromImage hinaus (Speicher-Regel)
+            # Nur Kacheln mit geänderten Stufen oder Anzeige verlieren ihre Überblendung
+            self._clear_fade(key)
+            self._tiles[key].setPixmap(QPixmap.fromImage(image))
+            self.tiles_rendered += 1
+            if fade_pixels is not None:
+                self._start_fade(key, QPixmap.fromImage(fade_pixels), now)
+            if not self._disposed and base.shape[0] % scale == 0 and base.shape[1] % scale == 0:
+                self._tile_image[key] = image
+                self._tile_base[key] = base
         if dirty or self._rendered_mask is None:
             self._rendered_mask = mask.copy()
             self._rendered_reduced = reduced

@@ -97,6 +97,19 @@ RING_MIN_RADIUS = 0.25  # Außenradius mindestens dieser Anteil an der kürzeren
 RING_SECTORS = 72
 RING_MIN_SECTORS = 68  # fast geschlossen: wenige Lücken, z. B. durch Überstand
 RING_MIN_DENSITY = 0.2  # Anteil roter Pixel an der Fläche des Rings (Ring ist schattiert)
+# Außerhalb des Rings überwiegend durchsichtig (M4 der Prüfung nach dem Bau zu 42): höchstens
+# dieser Anteil deckender Pixel. Die Beispielbilder von Emil liegen bei 0 und 5 Prozent
+RING_MAX_OPAQUE_OUTSIDE = 0.5
+# Erkennung auf einer verkleinerten Kopie (N1 der Prüfung nach dem Bau zu 42)
+RING_DETECT_MAX_SIDE = 512
+
+# Grenzen der Erkennung (N2 der Prüfung nach dem Bau zu 42). Nicht erkannt werden, dann gilt
+# der bisherige runde Zuschnitt:
+# - sehr dunkles Rot (Rotanteil unter RING_RED_MIN) oder Rot mit viel Grün oder Blau,
+# - Ringe mit Lücken über etwa 20 Grad zusammen (RING_MIN_SECTORS von RING_SECTORS),
+# - Ringe breiter als RING_MAX_BAND des Radius oder kleiner als RING_MIN_RADIUS des Bilds,
+# - Bilder ohne Durchsichtigkeit (JPG) oder mit überwiegend deckender Fläche außerhalb des
+#   Rings, etwa ein roter Ring auf weißem Grund.
 
 
 @dataclass(frozen=True)
@@ -110,7 +123,27 @@ class Ring:
 
 def find_ring(image: QImage) -> Ring | None:
     """Erkennt einen roten, fast geschlossenen, schmalen Kreisring (Monster-Bilder, E-156).
-    None, wenn es keinen gibt: dann gilt der bisherige runde Zuschnitt."""
+    None, wenn es keinen gibt: dann gilt der bisherige runde Zuschnitt. Große Bilder werden
+    für die Erkennung verkleinert, das Ergebnis gilt in Pixeln des übergebenen Bilds."""
+    if not image.hasAlphaChannel():
+        return None  # deckendes Bild: nie ein Ring-Bild (M4)
+    w, h = image.width(), image.height()
+    if max(w, h) <= RING_DETECT_MAX_SIDE:
+        return _find_ring(image)
+    small = image.scaled(
+        RING_DETECT_MAX_SIDE,
+        RING_DETECT_MAX_SIDE,
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    ring = _find_ring(small)
+    if ring is None:
+        return None
+    fx, fy = w / small.width(), h / small.height()
+    return Ring(ring.cx * fx, ring.cy * fy, ring.radius * (fx + fy) / 2)
+
+
+def _find_ring(image: QImage) -> Ring | None:
     argb = image.convertToFormat(QImage.Format.Format_ARGB32)
     w, h = argb.width(), argb.height()
     if w < 8 or h < 8:
@@ -147,6 +180,12 @@ def find_ring(image: QImage) -> Ring | None:
     angles = np.arctan2(y[keep][band] - cy, x[keep][band] - cx)
     sectors = np.unique(((angles + math.pi) / (2 * math.pi) * RING_SECTORS).astype(int))
     if len(sectors) < RING_MIN_SECTORS:
+        return None
+    # Außerhalb des Rings überwiegend durchsichtig (M4): sonst würde das ganze Rechteck zum
+    # Überstand, etwa bei einem roten Ring auf weißem Grund
+    yy, xx = np.mgrid[0:h, 0:w]
+    outside = np.hypot(xx + 0.5 - cx, yy + 0.5 - cy) > outer + 1.5
+    if outside.any() and (a[outside] >= 128).mean() > RING_MAX_OPAQUE_OUTSIDE:
         return None
     return Ring(float(cx), float(cy), float(outer) + 0.5)
 

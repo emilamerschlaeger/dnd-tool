@@ -178,12 +178,29 @@ def _mark(
     ac, ar = a[:, 0] / s - 0.5, a[:, 1] / s - 0.5
     bc, br = b[:, 0] / s - 0.5, b[:, 1] / s - 0.5
     fa, fb = dc * ar - dr * ac, dc * br - dr * bc
+    ga, gb = dc * ac + dr * ar, dc * bc + dr * br
+    n = dc * dc + dr * dr
+    # Schranke der Rundung für die Lage des Schnittpunkts entlang der Linie (in
+    # Verbindungen). Die Toleranz wächst mit der Größe der Koordinaten (M2 der Prüfung nach
+    # 36c: Wände weit außerhalb der Karte) und mit der Länge geteilt durch den Abstand der
+    # Endpunkte quer zur Richtung: Fast parallele Strecken bestimmen den Schnittpunkt nur
+    # ungenau (M1 der Prüfung nach dem Bau zu 41)
+    size = np.abs(fa) + np.abs(fb) + np.abs(ga) + np.abs(gb)
+    spread = np.abs(fb - fa)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        conditioning = np.where(spread > 0, np.abs(gb - ga) / (n * spread), np.inf)
+    error = 64 * np.finfo(float).eps * (size + 1) * (1 + conditioning)
+    tolerance = np.maximum(1e-6, error)
     # Parallel zur Richtung des Versatzes: liegt nie auf einer verschobenen Verbindung
     # derselben Richtung. In Gleitkomma gleich heißt aber nicht exakt parallel (B-19 der
-    # Analyse: gerundete Verbindungsstücke an Ecken auf Zellmitten). Solche Strecken
-    # bekommen unten eigene Kandidaten
+    # Analyse: gerundete Verbindungsstücke an Ecken auf Zellmitten), und fast parallel heißt
+    # unsicherer Schnittpunkt (M1). Beide bekommen unten eigene Kandidaten über alle
+    # Verbindungen der erreichten Linien
     parallel = fa == fb
-    nearly = _not_exactly_parallel(a, b, np.flatnonzero(parallel), dr, dc)
+    unstable = ~parallel & (tolerance >= 0.25)
+    nearly = np.union1d(
+        _not_exactly_parallel(a, b, np.flatnonzero(parallel), dr, dc), np.flatnonzero(unstable)
+    ).astype(np.int64)
     # Nur Linien, die die Strecke erreicht (ein Endpunkt genau auf der Linie zählt mit) und
     # die eine Zelle P auf der Karte enthalten (M2 der Prüfung nach 36c: sonst wachsen Zeit
     # und Speicher mit der Länge einer Wand weit außerhalb). Geklemmt wird über ganze Zahlen,
@@ -192,12 +209,12 @@ def _mark(
     line_max = max(0, dc * (rows - 1))
     lo = np.clip(np.floor(np.minimum(fa, fb)), line_min, line_max + 1).astype(np.int64)
     hi = np.clip(np.ceil(np.maximum(fa, fb)), line_min - 1, line_max).astype(np.int64)
-    counts = np.where(parallel | (hi < lo), 0, hi - lo + 1)
+    counts = np.where(parallel | unstable | (hi < lo), 0, hi - lo + 1)
     total = int(counts.sum())
-    n = dc * dc + dr * dr
     base_c, base_r = _base(dr, dc)
-    ga, gb = dc * ac + dr * ar, dc * bc + dr * br
-    extra = _nearly_parallel_candidates(nearly, lo, hi, ga, gb, dr, dc, n, base_c, base_r)
+    extra = _nearly_parallel_candidates(
+        nearly, lo, hi, ga, gb, dr, dc, n, base_c, base_r, rows, cols
+    )
     if total == 0 and len(extra[0]) == 0:
         return
     seg = np.repeat(np.arange(len(a)), counts)
@@ -209,10 +226,8 @@ def _mark(
     m = np.floor(position).astype(np.int64)
     frac = position - m
     # Die Verbindung m enthält den Schnittpunkt. Liegt er nahe an einer Mitte (Gleichstand
-    # oder Rundung), zusätzlich die Nachbarverbindung davor oder dahinter. Die Toleranz
-    # wächst mit der Größe der Koordinaten (M2: Wände weit außerhalb der Karte)
-    size = (np.abs(fa) + np.abs(fb) + np.abs(ga) + np.abs(gb))[seg]
-    tol = np.maximum(1e-6, 64 * np.finfo(float).eps * size)
+    # oder Rundung), zusätzlich die Nachbarverbindung davor oder dahinter (Toleranz oben)
+    tol = tolerance[seg]
     near_start = frac < tol
     near_end = frac > 1 - tol
     seg_all = np.concatenate([seg, seg[near_start], seg[near_end], extra[0]])
@@ -248,8 +263,13 @@ def _not_exactly_parallel(
     sind (Brüche, B-19). Exakt parallel heißt: dc·(by − ay) − dr·(bx − ax) = 0."""
     if len(candidates) == 0:
         return candidates
-    keep = []
-    for i in candidates.tolist():
+    # Ganzzahlige Koordinaten unter 2^24 (N4 der Prüfung nach dem Bau zu 41): Gleitkomma
+    # rechnet hier exakt, keine Brüche nötig. Das ist der Normalfall (Wandenden auf Rasterpunkten)
+    coords = np.stack([a[candidates, 0], a[candidates, 1], b[candidates, 0], b[candidates, 1]])
+    integral = np.all((coords == np.round(coords)) & (np.abs(coords) < 2**24), axis=0)
+    ax, ay, bx, by = coords[:, integral]
+    keep = candidates[integral][dc * (by - ay) - dr * (bx - ax) != 0].tolist()
+    for i in candidates[~integral].tolist():
         ax, ay, bx, by = (Fraction(float(v)) for v in (a[i, 0], a[i, 1], b[i, 0], b[i, 1]))
         if dc * (by - ay) - dr * (bx - ax) != 0:
             keep.append(i)
@@ -267,18 +287,25 @@ def _nearly_parallel_candidates(
     n: int,
     base_c: int,
     base_r: int,
+    rows: int,
+    cols: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Kandidaten (Strecke, Linie, Verbindung) für fast parallele Strecken: alle
     Verbindungen der erreichten Linien, die entlang der Linie neben der Strecke liegen, mit
-    einer Verbindung Rand je Seite. Selten (B-19), deshalb ohne Vektorisierung über Linien."""
+    einer Verbindung Rand je Seite. Selten (B-19), deshalb ohne Vektorisierung über Linien.
+    Nur Verbindungen, deren Zelle P auf der Karte liegt: Sonst wachsen Zeit und Speicher mit
+    der Länge einer Wand weit außerhalb (wie M2 der Prüfung nach 36c für die Linien)."""
     segs: list[int] = []
     lines: list[int] = []
     conns: list[int] = []
     for i in nearly.tolist():
         for line in range(int(lo[i]), int(hi[i]) + 1):
             offset = (dc * base_c + dr * base_r) * line
-            first = math.floor((min(ga[i], gb[i]) - offset) / n) - 1
-            last = math.floor((max(ga[i], gb[i]) - offset) / n) + 1
+            on_map = _on_map_range(base_c * line, base_r * line, dc, dr, cols, rows)
+            if on_map is None:
+                continue
+            first = max(math.floor((min(ga[i], gb[i]) - offset) / n) - 1, on_map[0])
+            last = min(math.floor((max(ga[i], gb[i]) - offset) / n) + 1, on_map[1])
             for conn in range(first, last + 1):
                 segs.append(i)
                 lines.append(line)
@@ -288,6 +315,23 @@ def _nearly_parallel_candidates(
         np.array(lines, dtype=np.int64),
         np.array(conns, dtype=np.int64),
     )
+
+
+def _on_map_range(
+    c0: int, r0: int, dc: int, dr: int, cols: int, rows: int
+) -> tuple[int, int] | None:
+    """Bereich der ganzen Zahlen m mit 0 ≤ c0 + m·dc < cols und 0 ≤ r0 + m·dr < rows, oder
+    None, wenn es keins gibt."""
+    lo, hi = -(2**62), 2**62
+    for start, step, size in ((c0, dc, cols), (r0, dr, rows)):
+        if step == 0:
+            if not 0 <= start < size:
+                return None
+            continue
+        a, b = -start / step, (size - 1 - start) / step
+        lo = max(lo, math.ceil(min(a, b)))
+        hi = min(hi, math.floor(max(a, b)))
+    return (lo, hi) if lo <= hi else None
 
 
 def _sign_with_tie(o: np.ndarray, tie: np.ndarray) -> np.ndarray:

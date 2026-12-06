@@ -426,6 +426,7 @@ class Scene:
         self._vision_provider: VisionProvider | None = None
         self._vision_key: tuple | None = None
         self.vision: object | None = None
+        self._failing_vision = False
         # Bewegung durch den DM (E-065, E-067): Startpositionen der bewegten Tokens.
         # Solange etwas bewegt wird, rechnet die Sicht mit diesen Positionen.
         self.moving: dict[str, tuple[float, float]] | None = None
@@ -683,9 +684,28 @@ class Scene:
             # der Schlüssel gilt nicht als gerechnet, die nächste Benachrichtigung rechnet neu
             self.vision = None
             self._vision_key = None
+            self._notify_failed_vision()
             raise
         self._vision_key = key
         self.vision = vision
+
+    def _notify_failed_vision(self) -> None:
+        """Gescheiterte Sichtrechnung (H1 der Prüfung nach dem Bau zu 41): Alle Listener
+        erfahren "keine Sicht", damit das Spielerfenster nicht den alten, offeneren Stand
+        behält. Kein Gedächtnis. Fehler der Listener weichen dem ursprünglichen Fehler,
+        den der Aufrufer weitergibt. Kein erneuter Eintritt, falls ein Listener wieder
+        eine Benachrichtigung auslöst."""
+        if self._failing_vision:
+            return
+        self._failing_vision = True
+        try:
+            for listener in list(self._listeners):
+                try:
+                    listener()
+                except Exception:
+                    pass  # der ursprüngliche Fehler geht vor
+        finally:
+            self._failing_vision = False
 
     def begin_move(self, token_ids: list[str]) -> None:
         """DM beginnt eine Bewegung (Ziehen, Gleiten, Pfeiltasten). Die Sicht rechnet

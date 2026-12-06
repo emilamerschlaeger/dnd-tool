@@ -119,6 +119,7 @@ SCENE_NOT_SAVED = {
     "_vision_provider",  # Sicht (E-075): vom Startpunkt gesetzt, neu berechnet
     "_vision_key",
     "vision",
+    "_failing_vision",  # Sperre während der Meldung einer gescheiterten Sicht (H1, Plan 43)
     "moving",  # laufende Bewegung des DM
     "_seen",  # Zwischenspeicher der Token-Regel (E-081)
     "_levels_key",  # Zwischenspeicher der Spielerstufen
