@@ -97,9 +97,12 @@ RING_MIN_RADIUS = 0.25  # Außenradius mindestens dieser Anteil an der kürzeren
 RING_SECTORS = 72
 RING_MIN_SECTORS = 68  # fast geschlossen: wenige Lücken, z. B. durch Überstand
 RING_MIN_DENSITY = 0.2  # Anteil roter Pixel an der Fläche des Rings (Ring ist schattiert)
-# Außerhalb des Rings überwiegend durchsichtig (M4 der Prüfung nach dem Bau zu 42): höchstens
-# dieser Anteil deckender Pixel. Die Beispielbilder von Emil liegen bei 0 und 5 Prozent
-RING_MAX_OPAQUE_OUTSIDE = 0.5
+# Kein Hintergrund außen am Ring (M4 der Prüfung nach dem Bau zu 42, neu nach der Prüfung zu
+# 43): Ein schmaler Streifen direkt außerhalb des Rings, in Winkelabschnitte geteilt. Ein
+# Hintergrund deckt ihn rundum, ein Überstand nur auf einigen Abschnitten. Kein Ring, wenn
+# mindestens dieser Anteil der Abschnitte mit Pixeln im Bild deckend ist
+RING_BAND_WIDTH = 0.08  # Breite des Streifens als Anteil am Außenradius, mindestens 3 px
+RING_MAX_OPAQUE_SECTORS = 0.9
 # Erkennung auf einer verkleinerten Kopie (N1 der Prüfung nach dem Bau zu 42)
 RING_DETECT_MAX_SIDE = 512
 
@@ -108,8 +111,9 @@ RING_DETECT_MAX_SIDE = 512
 # - sehr dunkles Rot (Rotanteil unter RING_RED_MIN) oder Rot mit viel Grün oder Blau,
 # - Ringe mit Lücken über etwa 20 Grad zusammen (RING_MIN_SECTORS von RING_SECTORS),
 # - Ringe breiter als RING_MAX_BAND des Radius oder kleiner als RING_MIN_RADIUS des Bilds,
-# - Bilder ohne Durchsichtigkeit (JPG) oder mit überwiegend deckender Fläche außerhalb des
-#   Rings, etwa ein roter Ring auf weißem Grund.
+# - Bilder ohne Durchsichtigkeit (JPG) oder mit deckendem Grund rund um den Ring, etwa ein
+#   roter Ring auf weißem Grund. Ebenso ein Bild, dessen Überstand den Ring fast rundum
+#   umschließt (etwa eine Aura): Es wird rund zugeschnitten.
 
 
 @dataclass(frozen=True)
@@ -181,13 +185,32 @@ def _find_ring(image: QImage) -> Ring | None:
     sectors = np.unique(((angles + math.pi) / (2 * math.pi) * RING_SECTORS).astype(int))
     if len(sectors) < RING_MIN_SECTORS:
         return None
-    # Außerhalb des Rings überwiegend durchsichtig (M4): sonst würde das ganze Rechteck zum
-    # Überstand, etwa bei einem roten Ring auf weißem Grund
-    yy, xx = np.mgrid[0:h, 0:w]
-    outside = np.hypot(xx + 0.5 - cx, yy + 0.5 - cy) > outer + 1.5
-    if outside.any() and (a[outside] >= 128).mean() > RING_MAX_OPAQUE_OUTSIDE:
-        return None
+    if _background_around(a, cx, cy, float(outer)):
+        return None  # sonst würde das ganze Rechteck zum Überstand (M4)
     return Ring(float(cx), float(cy), float(outer) + 0.5)
+
+
+def _background_around(alpha: np.ndarray, cx: float, cy: float, outer: float) -> bool:
+    """Deckt ein Grund den Streifen direkt außerhalb des Rings fast rundum? Abschnitte ohne
+    Pixel im Bild (Ring berührt den Bildrand) zählen nicht mit."""
+    h, w = alpha.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dx, dy = xx + 0.5 - cx, yy + 0.5 - cy
+    dist = np.hypot(dx, dy)
+    width = max(3.0, RING_BAND_WIDTH * outer)
+    band = (dist > outer + 1.5) & (dist <= outer + 1.5 + width)
+    if not band.any():
+        return False
+    sector = ((np.arctan2(dy[band], dx[band]) + math.pi) / (2 * math.pi) * RING_SECTORS).astype(
+        int
+    ) % RING_SECTORS
+    total = np.bincount(sector, minlength=RING_SECTORS)
+    opaque = np.bincount(sector, weights=alpha[band] >= 128, minlength=RING_SECTORS)
+    counted = total >= 3
+    if not counted.any():
+        return False
+    covered = (opaque[counted] >= 0.5 * total[counted]).sum()
+    return covered >= RING_MAX_OPAQUE_SECTORS * counted.sum()
 
 
 def _fit_circle(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:

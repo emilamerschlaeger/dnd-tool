@@ -219,7 +219,14 @@ class App:
         # Einziger Weg zum Spielerfenster. Gebunden an genau diese Szene und diesen
         # Renderer: Eine alte Szene erreicht nach einem Wechsel nichts mehr.
         def update_player() -> None:
-            player_renderer.apply(project(scene))
+            # Im Zweifel zu bei jedem Fehler, auch wenn schon der Snapshot scheitert, etwa
+            # bei vollem Speicher (Mittel der Prüfung nach dem Bau zu 43)
+            try:
+                snapshot = project(scene)
+            except BaseException:
+                player_renderer.cover_after_error()
+                raise
+            player_renderer.apply(snapshot)
 
         scene.subscribe(update_player)
 

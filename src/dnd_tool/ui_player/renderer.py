@@ -779,13 +779,21 @@ class PlayerRenderer:
         try:
             self._apply(snapshot)
         except BaseException:
-            self._clear_tile_cache()
-            self._rendered_mask = None
-            self._rendered_reduced = None
-            self._clear_fades()
-            self._was_covered = True
-            self._set_covered(True)
+            self.cover_after_error()
             raise
+
+    def cover_after_error(self) -> None:
+        """Im Zweifel zu nach einem Fehler, im Abgleich oder schon davor (Snapshot, Plan
+        43b): zuerst zudecken, dann aufräumen. Scheitert das Aufräumen, bleibt es zugedeckt
+        und der nächste Abgleich rechnet alles neu."""
+        self._was_covered = True
+        self._rendered_mask = None
+        self._rendered_reduced = None
+        self._set_covered(True)
+        try:
+            self._clear_fades()
+        finally:
+            self._clear_tile_cache()
 
     def _apply(self, snapshot: PlayerSnapshot) -> None:
         self._last_snapshot = snapshot
@@ -797,7 +805,12 @@ class PlayerRenderer:
             item = self.items.get(token_id)
             if item is None:
                 item = PlayerTokenItem(token, self.images, scale)
-                self.scene.addItem(item)
+                # gleich in die richtige Ebene: ein Monster nie, auch nicht kurz, ohne
+                # Zuschnitt in der Szene (Niedrig der Prüfung nach dem Bau zu 43)
+                if token.player:
+                    self.scene.addItem(item)
+                else:
+                    item.setParentItem(self.clip_layer)
                 self.items[token_id] = item
             else:
                 item.update_from(token, scale)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import traceback
 import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -703,7 +704,9 @@ class Scene:
                 try:
                     listener()
                 except Exception:
-                    pass  # der ursprüngliche Fehler geht vor
+                    # Der ursprüngliche Fehler geht vor. Ausgabe auf der Konsole, bis der
+                    # zentrale Fehlerfang (E-157) sie im DM-Fenster zeigt
+                    traceback.print_exc()
         finally:
             self._failing_vision = False
 

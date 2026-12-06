@@ -3840,3 +3840,21 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Fehler im ersten Bau: neues Feld `_failing_vision` fehlte in der Liste der nicht gespeicherten Felder (`storage/scene_file.py`), vom Vollständigkeitstest gefunden
 - Ganze Suite: 2360 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,1 min, langsamste Aktion 966 ms, Speicher +5 MB; ohne Sicht 2,3 min, -9 MB
 - Offen: Commit (ein Commit für Plan 43, N5), kurze Prüfung nach dem Bau
+
+## Aktueller Stand (2026-12-06, Plan 43b freigegeben: Nacharbeit nach der Prüfung zu 43)
+- Prüfung nach dem Bau zu 43: Mittel: Snapshot für das Spielerfenster (app.py) außerhalb des Zudeckens, im Fehlerweg zusätzlich verschluckt; M4 lehnt Monster-Bilder mit breitem Überstand ab (Anteil am Außenbereich). Niedrig: Listener-Fehler ohne Ausgabe, Reihenfolge im Fehlerweg von apply, neues Token kurz ohne Zuschnitt. Laufzeit des sicheren Wegs kein Praxisrisiko. Testlücken: kaputter Listener ohne Nachfolger, M3 nur drei Stellen und nur Fog-Fläche, kein Test mit scheiterndem Snapshot, N1 nur synthetisch
+- Entscheidung Emil im Chat (2026-12-06): Plan 43b ja, ohne Prüfung des Plans, mit kurzer Prüfung nach dem Bau
+- Plan 43b: Übergabe ans Spielerfenster deckt bei jedem Fehler zu (auch Snapshot); M4 neue Regel: schmaler Streifen außerhalb des Rings in Winkelabschnitten, kein Ring nur wenn fast alle deckend; Listener-Fehler auf die Konsole; im Fehlerweg zuerst zudecken; neues Monster-Token gleich in der Zuschnitt-Ebene; Testlücken schließen; Laufzeit des sicheren Wegs als bekannte Grenze
+- Größtes Risiko: Grenze der neuen M4-Regel. Alternative: nur Bilder ohne Durchsichtigkeit ablehnen
+
+## Aktueller Stand (2026-12-06, Plan 43b gebaut)
+- `app.py`: Übergabe ans Spielerfenster deckt bei jedem Fehler zu, auch wenn schon der Snapshot scheitert (Mittel). `ui_player/renderer.py`: `cover_after_error` (zuerst zudecken, dann Überblendungen und Speicher aufräumen), von `apply` und `app.py` genutzt. Neues Monster-Token kommt gleich in die Zuschnitt-Ebene
+- `core/scene.py`: verschluckte Listener-Fehler im Fehlerweg auf der Konsole (`traceback.print_exc`), bis E-157 umgesetzt ist
+- `ui_common/images.py`: M4 neu: Streifen direkt außerhalb des Rings (8 Prozent des Radius, mindestens 3 px) in 72 Abschnitten, kein Ring erst ab 90 Prozent deckender Abschnitte. Gemessen: Überstände der Prüfung 23 bis 75 Prozent (Ring erkannt), weißer Grund, Ring am Bildrand und Aura 100 Prozent (kein Ring), Beispielbilder von Emil 5 und 0 Prozent
+- Tests `tests/test_unit43b.py` (15): Snapshot scheitert mit und ohne Sichtfehler (zugedeckt, Kacheln aus, danach wieder normal), Listener nach dem kaputten erreicht und Fehler auf der Konsole, Abbruch in der Token-Schleife und in einer späteren Kachel mit laufender Überblendung (Fog-Fläche, Kacheln aus, Überblendungen weg), Zudecken trotz scheiterndem Aufräumen, Monster nie ohne Zuschnitt in der Szene, vier breite Überstände behalten den Ring, drei Hintergründe ohne Ring, N1 mit dem Beispielbild von Emil auf 1024 px hochskaliert (nur gelesen)
+- Nicht getestet: Abbruch nach der Kachelschleife. Dort gibt es keine eigene Stelle, an der ein Test einen Fehler auslösen kann, ohne das Zudecken selbst zu stören. Der Schutz umfasst sie trotzdem (ganzer `_apply`)
+- Gegenproben (7): alle erkannt, auch die alte M4-Regel gegen den breiten Überstand
+- Bekannte Grenze (Prüfung nach dem Bau zu 43): Der sichere Weg für fast parallele Strecken läuft als Python-Schleife. Teuer erst bei Koordinaten um 1e12 px mit einer Wand quer über die Karte, kein Praxisrisiko
+- Ganze Suite: 2375 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,0 min, langsamste Aktion 966 ms, Speicher +5 MB; ohne Sicht 2,3 min, -11 MB
+- Frage Emil im Chat (2026-12-06): Laufen Langtest und ganze Suite zu oft? Antwort Claude: Langtest nach E-120 fällig, weil 41 bis 43b Sicht oder Spielerbild ändern; ganze Suite vor jedem Commit, weil sie in Plan 43 zwei Fehler außerhalb des Bereichs fand. Entscheidung Emil im Chat: bleibt so
+- Offen: Commit, kurze Prüfung nach dem Bau
