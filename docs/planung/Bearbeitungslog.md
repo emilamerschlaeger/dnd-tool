@@ -3792,3 +3792,30 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (3): alle erkannt (Quelle nicht zurückgesetzt, Schutz erst im except, Schließen im Wechsel)
 - Ganze Suite: 2299 grün, 2 übersprungen
 - Offen: Commit, danach Paket 1b
+
+## Aktueller Stand (2026-12-01, Plan 41 freigegeben: Paket 1b Lecks und Türen)
+- Entscheidung Emil im Chat (2026-12-01): Plan 41 ja, ohne Prüfung des Plans, mit Prüfung nach dem Bau
+- Plan 41: B-01 (E-151) Wand-Rückgängig und -Wiederholen übernehmen den aktuellen Türzustand, wiederkehrende Türen geschlossen. B-19 Beschriftung überspringt nur exakt parallele Strecken (Brüche). B-18 im Zweifel zu: Sichtschlüssel erst nach Erfolg, bei Fehler keine Sicht; Spielerbild deckt bei Abbruch im Abgleich zu. B-25 gehaltener Mausdruck beim Szenenwechsel vergessen. Langtest nach E-120. Größtes Risiko: Laufzeit der Beschriftung (Grenze 200 ms, E-138). Alternative zu B-19: Verbindungsstücke immer gegen alle Kandidaten der Nachbarschaft
+
+## Aktueller Stand (2026-12-06, Plan 41 gebaut)
+- `core/scene.py`: `_with_current_doors` für Rückgängig und Wiederholen im Wand-Werkzeug (B-01, E-151). `_refresh_vision` merkt den Schlüssel erst nach Erfolg, bei Fehler keine Sicht (B-18). `ui_player/renderer.py`: Abbruch im Abgleich deckt zu und rechnet beim nächsten Abgleich alles neu (B-18). `vision/areas.py`: nur exakt parallele Strecken übersprungen (Brüche), fast parallele bekommen eigene Kandidaten über die erreichten Linien (B-19). `ui_dm/window.py`: `forget_press` beim Szenenwechsel (B-25)
+- `tests/test_player_sight.py`: Pflichttest zu Tür und Wand-Rückgängig an E-151 angepasst (Tür kommt geschlossen zurück, kein Gedächtnis)
+- Tests `tests/test_unit41.py` (10): B-01 mit echten Tasten (Rückgängig lässt geschlossene Tür zu, Rückgängig und Wiederholen ändern keinen Türzustand, zurückkehrende Tür geschlossen), B-18 Sicht und Spielerbild, B-19 Fall 2-68, Wirkung auf die Sicht, 60 Zufallsräume im Springerwinkel und unter 45 Grad gegen die vollständige Prüfung, Beschriftung der Test-Stadt unter 200 ms (113 ms unter Last), B-25 mit echten Mausereignissen
+- Gegenproben (6): alle erkannt, zwei erst nach geschärften Tests (Wiederholen, B-25)
+- Ganze Suite unter Last (Medal, CPU 56 Prozent): 2308 grün, 1 rot (Pinselstrich 51 ms, unter Last bekannt), 2 übersprungen. Langtest läuft
+
+## Aktueller Stand (2026-12-06, Plan 42 freigegeben: Token-Bilder mit rotem Ring)
+- Wunsch Emil im Chat (2026-12-06): Monster-Bilder im neuen Format (assets/tokens, zwei Beispiele, 512 x 512, roter Ring außen bei etwa 230 px), Ring auf dem Token-Rand, Überstand in Ordnung, Spielerfiguren wie bisher
+- Entscheidungen Emil im Chat (2026-12-06): Erkennung am Bild ja, Spielerfiguren bleiben alt ja, Überstand im DM- und Spielerfenster sichtbar ja, kein schwarzer Rand bei Ring-Bildern ja, Plan 42 mit Nachtrag T1 ja, ohne Prüfung des Plans, mit Prüfung nach dem Bau (E-156)
+- Größtes Risiko: Überstand im Spielerfenster hängt allein am Zuschnitt (F8). Alternative: Überstand nur im DM-Fenster
+
+## Aktueller Stand (2026-12-06, Plan 42 gebaut)
+- `ui_common/images.py`: `find_ring` (rote Pixel, Kreis nach kleinsten Quadraten mit schrittweisem Weglassen roter Bildteile neben dem Ring, Prüfung von Breite, Dichte und Abdeckung rundum), `Ring`, `TokenPixmap` mit `place`, `ring_pixmap` (ganzes Bild, Außenrand des Rings auf dem Durchmesser), `TokenImageCache.token_pixmap` mit `allow_ring`, Ringerkennung einmal je Bild. `pixmap()` bleibt für den runden Weg
+- Erkennung an den Beispielbildern von Emil (nur gelesen): Außenradius je etwa 230 px, Mitte getroffen trotz rosa Federn. Keine Erkennung auf den Karten in assets. Vorschau im Scratchpad: Ring liegt auf dem Token-Rand, Federn ragen darüber
+- `ui_dm/renderer.py` und `ui_player/renderer.py`: Token-Bild über `TokenPixmap.place`, bei Ring-Bildern kein schwarzer Rand, Ring nur für Tokens, die keine Spielerfiguren sind
+- Einzelheit (vom eigenen Lecktest gefunden): Der Zuschnitt im Spielerfenster rechnet nur in Fenstern um die Tokens (E-091). Ohne Erweiterung schnitt er den Überstand auch dort ab, wo er gesehen wird. `_token_extent` nimmt jetzt die Fläche des Bilds mit ins Fenster
+- Tests `tests/test_unit42.py` (15): Ring erkannt mit Radius auf 1,5 px, keine Erkennung ohne Ring, bei halbem Ring, roter Scheibe, zu kleinem Ring und rotem Foto, Beispielbilder von Emil (lesend), Ring auf dem Token-Rand mit Überstand, ohne allow_ring rund, DM ohne schwarzen Rand und mit Überstand, Spielerfigur rund mit Rand, Ziehen am Überstand greift das Token nicht (echte Maus), Spielerfenster: Überstand im Ungesehenen nur Fog, im Gesehenen sichtbar (Monster) bzw. kein Überstand (Spielerfigur)
+- Gegenproben (7): alle erkannt
+- Offen: Suite und Langtest nach 42, Commits 41 und 42 (getrennt), Prüfung nach dem Bau für 41 und 42
+- Langfassung nach 41 grün: mit Sicht 22,7 min, langsamste Aktion 1141 ms, Speicher -9 MB; ohne Sicht 3,2 min, -9 MB
+- Ganze Suite nach 42: 2324 grün, 2 übersprungen. Langfassung nach 42 grün: mit Sicht 21,2 min, langsamste Aktion 1110 ms, Speicher -3 MB; ohne Sicht 2,8 min, -9 MB

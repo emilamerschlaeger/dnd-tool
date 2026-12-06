@@ -587,3 +587,11 @@ Anlass: Analyse 2026-11 (B-08, B-21, B-24), Prüfung des Plans 40b, Entscheidung
 - Scheitert das Wiederherstellen einer ungespeicherten Szene beim Start, bleibt sie erhalten und wird nie überschrieben. Bis zum Programmende haben ungespeicherte Szenen dann keine automatische Sicherung, ein festes Feld der Statuszeile zeigt das. Beim nächsten Start wird sie wieder angeboten.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-12-01)
+
+## Nachtrag (Claude, 2026-12-06): T1 Token-Bilder mit rotem Ring (Plan 42)
+Anlass: Wunsch Emil im Chat mit zwei Beispielbildern, Entscheidungen Emil im Chat (E-156). Ergänzt T1 und den Nachtrag T1 vom 2026-11-16, der freigegebene Text bleibt stehen.
+- Hat ein Token-Bild einen roten Ring, wird es so skaliert, dass der Außenrand des Rings auf dem Token-Rand liegt. Bildteile darüber hinaus sind sichtbar, im Spielerfenster wie das Token auf den gesehenen Bereich zugeschnitten (F8). Der schwarze Rand entfällt.
+- Spielerfiguren und Bilder ohne Ring bleiben wie bisher (ganz im Kreis, schwarzer Rand). Klick- und Greiffläche bleibt der Token-Kreis.
+- Akzeptanz: Bei beiden Beispielbildern liegt der rote Ring im DM- und im Spielerfenster auf dem Token-Rand, die Federn des Aarakocra ragen sichtbar darüber hinaus, außerhalb des gesehenen Bereichs ist im Spielerfenster nichts davon zu sehen.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-12-06)

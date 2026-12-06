@@ -27,7 +27,7 @@ from dnd_tool.core.scene import (
     light_label,
 )
 from dnd_tool.core.walls import WallIndex, open_ends
-from dnd_tool.ui_common.images import TokenImageCache
+from dnd_tool.ui_common.images import TokenImageCache, TokenPixmap
 
 # Dauer des Gleitens ins eingerastete Feld (Nachtrag T5, Wunsch Emil)
 GLIDE_MS = 150
@@ -169,7 +169,7 @@ class DmTokenItem(QGraphicsEllipseItem):
         )
         self.update_from(token, diameter)
 
-    def update_from(self, token: Token, diameter: float, pixmap: QPixmap | None = None) -> None:
+    def update_from(self, token: Token, diameter: float, pixmap: TokenPixmap | None = None) -> None:
         r = diameter / 2
         self.setRect(-r, -r, 2 * r, 2 * r)
         if pixmap is None:
@@ -183,11 +183,12 @@ class DmTokenItem(QGraphicsEllipseItem):
         else:
             if self.image_item is None:
                 self.image_item = DmTokenImageItem(self)
-            self.image_item.setPixmap(pixmap)
-            self.image_item.setScale(diameter / max(pixmap.width(), 1))
-            self.image_item.setPos(-r, -r)
+            pixmap.place(self.image_item, diameter)
             self.setBrush(Qt.BrushStyle.NoBrush)
-            self.setPen(QPen(QColor("black"), diameter * 0.03))  # schwarzer Rand wie ohne Bild
+            if pixmap.ring:
+                self.setPen(Qt.PenStyle.NoPen)  # der rote Ring ist der Rand (E-156)
+            else:
+                self.setPen(QPen(QColor("black"), diameter * 0.03))  # wie ohne Bild
         if token.notes:
             if self.notes_mark is None:
                 self.notes_mark = DmNotesMark(self)
@@ -756,11 +757,15 @@ class DmRenderer:
         points = [path.elementAt(i) for i in range(path.elementCount())]
         return [(a.x, a.y, b.x, b.y) for a, b in zip(points[0::2], points[1::2], strict=True)]
 
-    def token_pixmap(self, token: Token, diameter: float) -> QPixmap | None:
+    def token_pixmap(self, token: Token, diameter: float) -> TokenPixmap | None:
+        """Bild des Tokens. Ring-Bilder nur für Tokens, die keine Spielerfiguren sind
+        (E-156)."""
         data = self.model.image_data(token)
         if data is None or token.image_sha256 is None:
             return None
-        return self.images.pixmap(token.image_sha256, data, diameter, token.color)
+        return self.images.token_pixmap(
+            token.image_sha256, data, diameter, token.color, allow_ring=not token.gives_vision
+        )
 
     def drag_started(self) -> None:
         # Greifen während des Gleitens: Gleiten endet an der aktuellen Stelle

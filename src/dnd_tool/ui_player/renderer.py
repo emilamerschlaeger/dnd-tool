@@ -198,7 +198,12 @@ class PlayerTokenItem(QGraphicsEllipseItem):
         self.setRect(-r, -r, 2 * r, 2 * r)
         pixmap = None
         if token.image is not None and token.image_id is not None:
-            pixmap = self._images.pixmap(token.image_id, token.image, diameter, token.color)
+            # Ring-Bilder nur für Tokens, die keine Spielerfiguren sind (E-156). Ihr
+            # Überstand liegt im Token und wird mit ihm auf den gesehenen Bereich
+            # zugeschnitten (F8)
+            pixmap = self._images.token_pixmap(
+                token.image_id, token.image, diameter, token.color, allow_ring=not token.player
+            )
         if pixmap is None:
             # Farbkreis (ohne Bild oder kaputtes Bild, Prüfung M1)
             if self.image_item is not None:
@@ -212,12 +217,13 @@ class PlayerTokenItem(QGraphicsEllipseItem):
         else:
             if self.image_item is None:
                 self.image_item = PlayerTokenImageItem(self)
-            self.image_item.setPixmap(pixmap)
             # Pixmap auf genau den Durchmesser bringen (gerundete Pixelgröße ausgleichen)
-            self.image_item.setScale(diameter / max(pixmap.width(), 1))
-            self.image_item.setPos(-r, -r)
+            pixmap.place(self.image_item, diameter)
             self.setBrush(Qt.BrushStyle.NoBrush)
-            self.setPen(QPen(QColor("black"), diameter * 0.03))  # schwarzer Rand wie ohne Bild
+            if pixmap.ring:
+                self.setPen(Qt.PenStyle.NoPen)  # der rote Ring ist der Rand (E-156)
+            else:
+                self.setPen(QPen(QColor("black"), diameter * 0.03))  # wie ohne Bild
         self.setPos(token.x, token.y)
 
 
@@ -996,7 +1002,9 @@ class PlayerRenderer:
         leer, dort liegt nichts in der Ebene (Zeit, 27c). Ohne passende Stufen: leer."""
         scale = self._display.token_scale / 100
         boxes = tuple(
-            token_box(t.x, t.y, t.diameter * scale) for t in snapshot.tokens if not t.player
+            self._token_extent(t, token_box(t.x, t.y, t.diameter * scale))
+            for t in snapshot.tokens
+            if not t.player
         )
         # Schlüssel sind die Stufen selbst, keine Objektkennung (könnte wiederverwendet werden)
         key = (reduced.key if reduced is not None else None, boxes)
@@ -1007,6 +1015,23 @@ class PlayerRenderer:
             self.clip_layer.set_region(QPainterPath())
             return
         self.clip_layer.set_region(smooth_region(reduced.e2, snapshot.fog.mask_scale, boxes))
+
+    def _token_extent(
+        self, token: PlayerToken, box: tuple[float, float, float, float]
+    ) -> tuple[float, float, float, float]:
+        """Fläche, auf die das Token zeichnet: der Kreis samt Rand, bei Ring-Bildern auch der
+        Überstand (E-156). Sonst schnitte das Fenster des Zuschnitts den Überstand ab, auch
+        wo er gesehen wird."""
+        item = self.items.get(token.id)
+        if item is None or item.image_item is None:
+            return box
+        rect = item.image_item.sceneBoundingRect()
+        return (
+            min(box[0], rect.left()),
+            min(box[1], rect.top()),
+            max(box[2], rect.right()),
+            max(box[3], rect.bottom()),
+        )
 
     def _dirty_tiles(
         self, mask: np.ndarray, reduced: Reduced, grid: PlayerGrid | None, scale: int

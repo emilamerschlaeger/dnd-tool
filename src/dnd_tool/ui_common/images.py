@@ -7,6 +7,7 @@ Eingaben sind nur Bytes, Zahlen und Bild-IDs. Kein Import aus ``dnd_tool``
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
@@ -85,28 +86,163 @@ def round_pixmap(image: QImage, diameter: int, background: str | None = None) ->
     return result
 
 
+# Roter Ring der Monster-Bilder (Nachtrag T1, E-156): Farbgrenzen, Mindestanteil roter
+# Pixel, höchste Breite des Rings und Abdeckung rundum (Winkelfächer)
+RING_RED_MIN = 110
+RING_OTHER_MAX = 90
+RING_ALPHA_MIN = 200
+RING_MIN_SHARE = 0.005
+RING_MAX_BAND = 0.15  # Breite des Rings höchstens dieser Anteil am Außenradius
+RING_MIN_RADIUS = 0.25  # Außenradius mindestens dieser Anteil an der kürzeren Bildseite
+RING_SECTORS = 72
+RING_MIN_SECTORS = 68  # fast geschlossen: wenige Lücken, z. B. durch Überstand
+RING_MIN_DENSITY = 0.2  # Anteil roter Pixel an der Fläche des Rings (Ring ist schattiert)
+
+
+@dataclass(frozen=True)
+class Ring:
+    """Roter Ring eines Token-Bilds: Mittelpunkt und Außenradius in Bildpixeln."""
+
+    cx: float
+    cy: float
+    radius: float
+
+
+def find_ring(image: QImage) -> Ring | None:
+    """Erkennt einen roten, fast geschlossenen, schmalen Kreisring (Monster-Bilder, E-156).
+    None, wenn es keinen gibt: dann gilt der bisherige runde Zuschnitt."""
+    argb = image.convertToFormat(QImage.Format.Format_ARGB32)
+    w, h = argb.width(), argb.height()
+    if w < 8 or h < 8:
+        return None
+    pixels = np.frombuffer(argb.constBits(), dtype=np.uint8).reshape(h, argb.bytesPerLine())[
+        :, : w * 4
+    ]
+    b, g, r, a = (pixels[:, i::4].astype(np.int16) for i in range(4))
+    red = (
+        (r >= RING_RED_MIN) & (g <= RING_OTHER_MAX) & (b <= RING_OTHER_MAX) & (a >= RING_ALPHA_MIN)
+    )
+    ys, xs = np.nonzero(red)
+    if len(xs) < RING_MIN_SHARE * w * h:
+        return None
+    x, y = xs + 0.5, ys + 0.5  # Pixelmitten
+    # Kreis durch die roten Pixel, rote Bildteile neben dem Ring (z. B. Federn) als
+    # Ausreißer schrittweise weglassen
+    keep = np.ones(len(x), dtype=bool)
+    cx = cy = radius = 0.0
+    for _ in range(5):
+        if keep.sum() < 3:
+            return None
+        cx, cy, radius = _fit_circle(x[keep], y[keep])
+        residual = np.abs(np.hypot(x - cx, y - cy) - radius)
+        keep = residual <= RING_MAX_BAND * radius
+    dist = np.hypot(x[keep] - cx, y[keep] - cy)
+    inner, outer = np.percentile(dist, [2, 99.5])
+    if outer < RING_MIN_RADIUS * min(w, h) or outer - inner > RING_MAX_BAND * outer:
+        return None
+    band = (dist >= inner) & (dist <= outer)
+    area = math.pi * (outer * outer - inner * inner)
+    if band.sum() < RING_MIN_DENSITY * area:
+        return None
+    angles = np.arctan2(y[keep][band] - cy, x[keep][band] - cx)
+    sectors = np.unique(((angles + math.pi) / (2 * math.pi) * RING_SECTORS).astype(int))
+    if len(sectors) < RING_MIN_SECTORS:
+        return None
+    return Ring(float(cx), float(cy), float(outer) + 0.5)
+
+
+def _fit_circle(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
+    """Kreis nach kleinsten Quadraten (Kasa): x² + y² = a·x + b·y + c."""
+    matrix = np.column_stack([x, y, np.ones_like(x)])
+    (a, b, c), *_ = np.linalg.lstsq(matrix, x * x + y * y, rcond=None)
+    cx, cy = a / 2, b / 2
+    return float(cx), float(cy), float(math.sqrt(max(c + cx * cx + cy * cy, 0.0)))
+
+
+@dataclass(frozen=True)
+class TokenPixmap:
+    """Bild eines Tokens samt Lage: ``center`` ist die Token-Mitte und ``radius`` der
+    Token-Radius, beides in Pixeln des Pixmaps. Bei Ring-Bildern ist das Pixmap größer als
+    der Token-Kreis (Überstand, E-156)."""
+
+    pixmap: QPixmap
+    center_x: float
+    center_y: float
+    radius: float
+    ring: bool
+
+    def place(self, item, diameter: float) -> None:
+        """Setzt ein QGraphicsPixmapItem (Kind des Tokens) auf Maßstab und Lage."""
+        scale = (diameter / 2) / max(self.radius, 1e-9)
+        item.setPixmap(self.pixmap)
+        item.setScale(scale)
+        item.setPos(-self.center_x * scale, -self.center_y * scale)
+
+
+def ring_pixmap(image: QImage, diameter: int, ring: Ring) -> TokenPixmap:
+    """Ganzes Bild, so skaliert, dass der Außenrand des Rings den Durchmesser hat. Kein
+    runder Zuschnitt: Bildteile über den Ring hinaus bleiben (E-156)."""
+    factor = (max(1, diameter) / 2) / ring.radius
+    w = max(1, round(image.width() * factor))
+    h = max(1, round(image.height() * factor))
+    scaled = image.scaled(
+        w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    fx, fy = w / image.width(), h / image.height()
+    return TokenPixmap(
+        QPixmap.fromImage(scaled), ring.cx * fx, ring.cy * fy, ring.radius * factor, True
+    )
+
+
 class TokenImageCache:
-    """Dekodiert jedes Bild einmal pro Bild-ID, schneidet einmal pro Größe zu (Prüfung M2)."""
+    """Dekodiert jedes Bild einmal pro Bild-ID, schneidet einmal pro Größe zu (Prüfung M2).
+    Die Ringerkennung läuft einmal je Bild (E-156)."""
 
     def __init__(self) -> None:
         self._decoded: dict[str, QImage | None] = {}
-        self._round: dict[tuple[str, int, str | None], QPixmap] = {}
+        self._rings: dict[str, Ring | None] = {}
+        self._round: dict[tuple, TokenPixmap] = {}
         self.decodes = 0  # Zähler für Tests
+
+    def _image(self, image_id: str, data: bytes) -> QImage | None:
+        if image_id not in self._decoded:
+            decoded = decode_image(data)
+            image = None if decoded is None else trim_transparent(decoded)
+            self._decoded[image_id] = image
+            self._rings[image_id] = None if image is None else find_ring(image)
+            self.decodes += 1
+        return self._decoded[image_id]
 
     def pixmap(
         self, image_id: str, data: bytes, diameter: float, background: str | None = None
     ) -> QPixmap | None:
         """Rundes Bild oder None, wenn die Daten kein Bild sind (Farbkreis, Prüfung M1)."""
-        if image_id not in self._decoded:
-            decoded = decode_image(data)
-            self._decoded[image_id] = None if decoded is None else trim_transparent(decoded)
-            self.decodes += 1
-        image = self._decoded[image_id]
+        shown = self.token_pixmap(image_id, data, diameter, background, allow_ring=False)
+        return None if shown is None else shown.pixmap
+
+    def token_pixmap(
+        self,
+        image_id: str,
+        data: bytes,
+        diameter: float,
+        background: str | None = None,
+        allow_ring: bool = True,
+    ) -> TokenPixmap | None:
+        """Bild mit Lage. Ring-Bilder (E-156) nur mit ``allow_ring`` (nie für
+        Spielerfiguren), sonst rund im Kreis wie bisher. None ohne lesbares Bild."""
+        image = self._image(image_id, data)
         if image is None:
             return None
-        key = (image_id, max(1, round(diameter)), background)
+        d = max(1, round(diameter))
+        ring = self._rings.get(image_id) if allow_ring else None
+        key = (image_id, d, None if ring is not None else background, ring is not None)
         if key not in self._round:
-            self._round[key] = round_pixmap(image, key[1], background)
+            if ring is not None:
+                self._round[key] = ring_pixmap(image, d, ring)
+            else:
+                self._round[key] = TokenPixmap(
+                    round_pixmap(image, d, background), d / 2, d / 2, d / 2, False
+                )
         return self._round[key]
 
     def drop_sizes(self) -> None:
@@ -118,6 +254,7 @@ class TokenImageCache:
         """Bilder vergessen, die gerade nicht gebraucht werden."""
         for image_id in [i for i in self._decoded if i not in image_ids]:
             del self._decoded[image_id]
+            self._rings.pop(image_id, None)
         for key in [k for k in self._round if k[0] not in image_ids]:
             del self._round[key]
 
