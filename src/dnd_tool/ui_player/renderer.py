@@ -883,6 +883,11 @@ class PlayerRenderer:
             self._clear_tile_cache()
             self._rendered_mask = None
             self._rendered_reduced = None
+            # Im Zweifel zu (B-18 der Analyse): Kacheln auf einem halben, vielleicht
+            # offeneren Stand nicht zeigen. Der nächste Abgleich rechnet alle neu und deckt auf
+            self._clear_fades()
+            self._was_covered = True
+            self._set_covered(True)
             raise
         if dirty or self._rendered_mask is None:
             self._rendered_mask = mask.copy()

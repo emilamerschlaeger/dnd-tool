@@ -19,6 +19,7 @@ Beschriftet werden alle Bereiche auf einmal, einmal je Wandform: Läufe je Zeile
 
 from __future__ import annotations
 
+import math
 from fractions import Fraction
 
 import numpy as np
@@ -177,7 +178,12 @@ def _mark(
     ac, ar = a[:, 0] / s - 0.5, a[:, 1] / s - 0.5
     bc, br = b[:, 0] / s - 0.5, b[:, 1] / s - 0.5
     fa, fb = dc * ar - dr * ac, dc * br - dr * bc
-    parallel = fa == fb  # liegt nie auf einer verschobenen Verbindung derselben Richtung
+    # Parallel zur Richtung des Versatzes: liegt nie auf einer verschobenen Verbindung
+    # derselben Richtung. In Gleitkomma gleich heißt aber nicht exakt parallel (B-19 der
+    # Analyse: gerundete Verbindungsstücke an Ecken auf Zellmitten). Solche Strecken
+    # bekommen unten eigene Kandidaten
+    parallel = fa == fb
+    nearly = _not_exactly_parallel(a, b, np.flatnonzero(parallel), dr, dc)
     # Nur Linien, die die Strecke erreicht (ein Endpunkt genau auf der Linie zählt mit) und
     # die eine Zelle P auf der Karte enthalten (M2 der Prüfung nach 36c: sonst wachsen Zeit
     # und Speicher mit der Länge einer Wand weit außerhalb). Geklemmt wird über ganze Zahlen,
@@ -188,14 +194,15 @@ def _mark(
     hi = np.clip(np.ceil(np.maximum(fa, fb)), line_min - 1, line_max).astype(np.int64)
     counts = np.where(parallel | (hi < lo), 0, hi - lo + 1)
     total = int(counts.sum())
-    if total == 0:
+    n = dc * dc + dr * dr
+    base_c, base_r = _base(dr, dc)
+    ga, gb = dc * ac + dr * ar, dc * bc + dr * br
+    extra = _nearly_parallel_candidates(nearly, lo, hi, ga, gb, dr, dc, n, base_c, base_r)
+    if total == 0 and len(extra[0]) == 0:
         return
     seg = np.repeat(np.arange(len(a)), counts)
     j = lo[seg] + np.arange(total) - np.repeat(np.cumsum(counts) - counts, counts)
-    n = dc * dc + dr * dr
-    base_c, base_r = _base(dr, dc)
     # Lage entlang der Linie ist linear im Streckenparameter t: direkt aus den Endpunkten
-    ga, gb = dc * ac + dr * ar, dc * bc + dr * br
     fa_s, ga_s = fa[seg], ga[seg]
     t = np.clip((j - fa_s) / (fb[seg] - fa_s), 0.0, 1.0)
     position = (ga_s + t * (gb[seg] - ga_s) - (dc * base_c + dr * base_r) * j) / n
@@ -208,9 +215,9 @@ def _mark(
     tol = np.maximum(1e-6, 64 * np.finfo(float).eps * size)
     near_start = frac < tol
     near_end = frac > 1 - tol
-    seg_all = np.concatenate([seg, seg[near_start], seg[near_end]])
-    m_all = np.concatenate([m, m[near_start] - 1, m[near_end] + 1])
-    j_all = np.concatenate([j, j[near_start], j[near_end]])
+    seg_all = np.concatenate([seg, seg[near_start], seg[near_end], extra[0]])
+    m_all = np.concatenate([m, m[near_start] - 1, m[near_end] + 1, extra[2]])
+    j_all = np.concatenate([j, j[near_start], j[near_end], extra[1]])
     pc = base_c * j_all + m_all * dc
     pr = base_r * j_all + m_all * dr
     inside = (pr >= 0) & (pr < rows) & (pc >= 0) & (pc < cols)
@@ -232,6 +239,55 @@ def _mark(
         b[seg3, 1],
     )
     blocked[pr[hit], pc[hit]] = True
+
+
+def _not_exactly_parallel(
+    a: np.ndarray, b: np.ndarray, candidates: np.ndarray, dr: int, dc: int
+) -> np.ndarray:
+    """Von den in Gleitkomma parallelen Strecken ``candidates`` die, die es exakt nicht
+    sind (Brüche, B-19). Exakt parallel heißt: dc·(by − ay) − dr·(bx − ax) = 0."""
+    if len(candidates) == 0:
+        return candidates
+    keep = []
+    for i in candidates.tolist():
+        ax, ay, bx, by = (Fraction(float(v)) for v in (a[i, 0], a[i, 1], b[i, 0], b[i, 1]))
+        if dc * (by - ay) - dr * (bx - ax) != 0:
+            keep.append(i)
+    return np.array(keep, dtype=np.int64)
+
+
+def _nearly_parallel_candidates(
+    nearly: np.ndarray,
+    lo: np.ndarray,
+    hi: np.ndarray,
+    ga: np.ndarray,
+    gb: np.ndarray,
+    dr: int,
+    dc: int,
+    n: int,
+    base_c: int,
+    base_r: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Kandidaten (Strecke, Linie, Verbindung) für fast parallele Strecken: alle
+    Verbindungen der erreichten Linien, die entlang der Linie neben der Strecke liegen, mit
+    einer Verbindung Rand je Seite. Selten (B-19), deshalb ohne Vektorisierung über Linien."""
+    segs: list[int] = []
+    lines: list[int] = []
+    conns: list[int] = []
+    for i in nearly.tolist():
+        for line in range(int(lo[i]), int(hi[i]) + 1):
+            offset = (dc * base_c + dr * base_r) * line
+            first = math.floor((min(ga[i], gb[i]) - offset) / n) - 1
+            last = math.floor((max(ga[i], gb[i]) - offset) / n) + 1
+            for conn in range(first, last + 1):
+                segs.append(i)
+                lines.append(line)
+                conns.append(conn)
+    return (
+        np.array(segs, dtype=np.int64),
+        np.array(lines, dtype=np.int64),
+        np.array(conns, dtype=np.int64),
+    )
 
 
 def _sign_with_tie(o: np.ndarray, tie: np.ndarray) -> np.ndarray:

@@ -676,8 +676,16 @@ class Scene:
         key = (self.walls_version, figures, light)
         if key == self._vision_key:
             return
+        try:
+            vision = self._vision_provider(self)
+        except BaseException:
+            # Im Zweifel zu (B-18 der Analyse): keine Sicht statt der alten, offeneren, und
+            # der Schlüssel gilt nicht als gerechnet, die nächste Benachrichtigung rechnet neu
+            self.vision = None
+            self._vision_key = None
+            raise
         self._vision_key = key
-        self.vision = self._vision_provider(self)
+        self.vision = vision
 
     def begin_move(self, token_ids: list[str]) -> None:
         """DM beginnt eine Bewegung (Ziehen, Gleiten, Pfeiltasten). Die Sicht rechnet
@@ -1462,15 +1470,29 @@ class Scene:
         if not self._wall_undo:
             return False
         self._wall_redo.append(self.walls)
-        self._replace_walls(self._wall_undo.pop())
+        self._replace_walls(self._with_current_doors(self._wall_undo.pop()))
         return True
 
     def redo_walls(self) -> bool:
         if not self._wall_redo:
             return False
         self._wall_undo.append(self.walls)
-        self._replace_walls(self._wall_redo.pop())
+        self._replace_walls(self._with_current_doors(self._wall_redo.pop()))
         return True
+
+    def _with_current_doors(self, state: dict[str, Wall]) -> dict[str, Wall]:
+        """Wandstand aus dem Verlauf mit dem aktuellen Türzustand (E-151, B-01): Rückgängig
+        ändert die Form, nie, ob eine Tür offen ist. Eine Tür, die es jetzt nicht als Tür
+        gibt, kommt geschlossen zurück (im Zweifel zu)."""
+        result = {}
+        for wall_id, wall in state.items():
+            if wall.is_door:
+                current = self.walls.get(wall_id)
+                is_open = current is not None and current.is_door and current.open
+                if wall.open != is_open:
+                    wall = replace(wall, open=is_open)
+            result[wall_id] = wall
+        return result
 
     # --- Fog ---
 

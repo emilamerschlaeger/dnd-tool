@@ -166,8 +166,9 @@ def test_walls_grid_and_wall_undo_write_no_memory():
     assert (scene.fog.mask_copy() == before).all()
 
 
-def test_wall_undo_that_toggles_a_door_writes_no_memory():
-    """Pflichttest: Wand-Rückgängig schaltet eine Tür mit um, aber kein Ereignis."""
+def test_wall_undo_never_opens_a_door_and_writes_no_memory():
+    """Pflichttest: Ein Stand mit offener Tür im Verlauf öffnet die Tür beim Rückgängig
+    nicht (E-151, B-01 der Analyse): Die Tür kommt geschlossen zurück, kein Gedächtnis."""
     scene = make_scene()
     scene.release_to_players()
     scene.set_auto_vision(True)
@@ -180,7 +181,7 @@ def test_wall_undo_that_toggles_a_door_writes_no_memory():
     scene._wall_undo.append(opened)  # ein Stand mit offener Tür im Verlauf
     before = scene.fog.mask_copy()
     scene.undo_walls()
-    assert scene.walls["t"].open
+    assert scene.walls["t"].is_door and not scene.walls["t"].open
     assert (scene.fog.mask_copy() == before).all()
 
 

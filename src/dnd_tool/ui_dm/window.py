@@ -299,6 +299,12 @@ class DmView(CameraView):
     def _axis_lock(event) -> bool:
         return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
 
+    def forget_press(self) -> None:
+        """Gehaltenen Mausdruck vergessen (Szenenwechsel, B-25): Das spätere Loslassen wird
+        weder Türklick noch Rahmenziehen."""
+        self._door_press = None
+        self._frame_drag = None
+
     def _starts_frame_drag(self, event: QMouseEvent) -> bool:
         if self.on_frame_move is None or self.busy:
             return False
@@ -1216,6 +1222,9 @@ class DmWindow(QMainWindow):
             self.stop_wall_tool()
         self.renderer.end_motion()
         self._cancel_pending_door()  # wartende Tür gehört zur alten Szene (E-067)
+        # Gehaltener Mausdruck gehört zur alten Szene: nie zum Türklick oder Rahmenziehen in
+        # der neuen (B-25 der Analyse)
+        self.view.forget_press()
         self.renderer = renderer
         self.view.setScene(renderer.scene)
         renderer.set_vision_preview(self.action_vision.isChecked())
