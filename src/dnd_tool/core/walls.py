@@ -509,28 +509,27 @@ def open_ends(
     walls = list(walls)
     if not walls:
         return []
-
-    def key(x: float, y: float) -> tuple[int, int]:
-        return (round(x / LENGTH_EPS), round(y / LENGTH_EPS))
-
-    count: dict[tuple[int, int], int] = {}
-    for w in walls:
-        for point in ((w.x1, w.y1), (w.x2, w.y2)):
-            count[key(*point)] = count.get(key(*point), 0) + 1
+    # Schlüssel je Endpunkt auf dem Raster LENGTH_EPS, mit numpy statt round() je Punkt
+    # (B21 der Analyse 1, Plan 47c). np.round rundet wie round() halb auf gerade,
+    # np.unique legt -0.0 und 0.0 zusammen wie die Ganzzahl von round(). Reihenfolge je
+    # Wand erst (x1, y1), dann (x2, y2)
+    ends = np.array([(w.x1, w.y1, w.x2, w.y2) for w in walls], dtype=float).reshape(-1, 2)
+    keys = np.round(ends / LENGTH_EPS)
+    _, inverse, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+    shared = counts[inverse.ravel()] > 1
     index = WallIndex(walls)
     result: list[tuple[float, float]] = []
-    for position, w in enumerate(walls):
-        for point in ((w.x1, w.y1), (w.x2, w.y2)):
-            if count[key(*point)] > 1:
-                continue
-            if width is not None and height is not None:
-                x, y = point
-                if min(x, y, width - x, height - y) <= GAP_CLOSE:
-                    continue  # am Kartenrand: die Sicht schließt den Spalt
-            dist, _ = index._distances(*point)
-            dist[position] = np.inf  # die eigene Wand zählt nicht
-            if float(dist.min()) > GAP_CLOSE:
-                result.append(point)
+    for k in np.flatnonzero(~shared):
+        w = walls[k // 2]
+        point = (w.x1, w.y1) if k % 2 == 0 else (w.x2, w.y2)
+        if width is not None and height is not None:
+            x, y = point
+            if min(x, y, width - x, height - y) <= GAP_CLOSE:
+                continue  # am Kartenrand: die Sicht schließt den Spalt
+        dist, _ = index._distances(*point)
+        dist[k // 2] = np.inf  # die eigene Wand zählt nicht
+        if float(dist.min()) > GAP_CLOSE:
+            result.append(point)
     return result
 
 

@@ -4053,3 +4053,13 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 6, alle rot
 - Ganze Suite: 2603 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
 - Nächster Schritt: Commit 47b nach Freigabe, dann 47c (gebaut, nicht committet)
+
+## Aktueller Stand (2026-12-07, Plan 47c gebaut: offene Enden mit numpy-Schlüsseln)
+- Plan 47b committet (c4fcff9)
+- B21 der Analyse 1 umgesetzt in `core/walls.py` (`open_ends`): Schlüssel der Endpunkte mit np.round und np.unique statt dreimal round() je Punkt. Einzelheiten: Werte kommen weiter aus der Wand (Ganzzahl bleibt Ganzzahl, die Vorlage der Analyse gab float). Eine Absicherung gegen -0.0 wieder entfernt, weil np.unique -0.0 und 0.0 schon zusammenlegt (meine Vermutung war falsch, ein Test hält das Verhalten fest)
+- Erkenntnis: Die Rundung entscheidet nur bei einer winzigen Wand, deren zwei Endpunkte knapp verschiedene Schlüssel haben. Sonst wertet die Abstandsprüfung (GAP_CLOSE) gleiche Schlüssel ohnehin als verbunden. Zwei Rundungs-Gegenproben blieben deshalb zuerst grün, dafür ein eigener Test
+- Tests `tests/test_unit47c.py` (38): alte Fassung als Referenz, gleiche Liste, Reihenfolge und Zahlentypen in 30 Raster-Fällen (Spalten um halbe Rasterschritte) und 2 Test-Städten, mit und ohne Kartengröße, winzige Wand über eine Rundungsgrenze (auch genau halb), -0.0, Ganzzahlen, leer und einzeln. Zeittest 1000 Wände 3,6 ms (vorher etwa 16 ms, Grenze im Test 8)
+- Gegenproben 6, alle rot
+- Ganze Suite: 2641 grün, 2 übersprungen. Kein Langtest, core/walls.py ist weder Sicht noch Renderer noch Snapshot (E-120)
+- Probe zu 47d (B11) auf dem Stand nach Plan 44: Beschriftung Test-Stadt 4800 x 4000 68 → 54 ms, 5800 x 5800 81 → 60 ms (bestes von 10, CPU 3 Prozent). Über der Schwelle von 10 ms, 47d wird gebaut
+- Nächster Schritt: Commit 47c nach Freigabe, dann 47d
