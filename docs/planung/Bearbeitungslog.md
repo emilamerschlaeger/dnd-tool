@@ -3991,3 +3991,16 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (4): Farbprüfung weg, casefold zurück, PlainText weg erkannt. "Esc-Knopf weg" blieb grün: Qt setzt den Nein-Knopf selbst als Esc-Knopf, die Zeile war überflüssig und ist gestrichen
 - Ganze Suite: 2523 grün, 2 übersprungen. Kein Langtest (E-120)
 - Offen: Commit 45c, dann Prüfung in frischer Sitzung für 45a bis 45c
+
+## Aktueller Stand (2026-12-07, Prüfung nach dem Bau zu Plan 45 eingeordnet)
+- Plan 45c committet (c12c406)
+- Prüfung in frischer Sitzung (Bericht im Chat): kein hoher Befund. Mittel M1: riesige ganze Zahl als Größe in der Token-Bibliothek wirft OverflowError, jeder Start bricht ab (Klasse B-04/B-05, nur von Hand bearbeitete Datei). Mittel M2: Karte über 20 000 px lässt sich öffnen und speichern, aber nicht mehr laden, auch der Autosave nicht (Folge von E-162, mit dem Kartenbestand nicht erreichbar). Niedrig N1 Strg-Druck auf anderes Token hält das Gleiten an, N2 Fog-Breite als Kommazahl bricht die Szene ab statt zugedeckt zu laden (vorbestehend), N3 Grid-Ursprung unbegrenzt, N4 Warnung "steile Ecken" auch bei echten schmalen Bereichen, N5 ersetzte Farbe gilt als gespeichert, N6 Reststellen ohne PlainText (ask_open_dm_version, ask_restore, Tooltips der Lichtbibliothek mit escape). Testlücken T1 bis T4. Bestätigt: Kalibrierung fängt jeden hängenden Fehlklick ab, finish_glide schließt Sicht, Gedächtnis und Klammer richtig ab, decode_fog liest alte Dateien, lower erzeugt keine Kollisionen, alle echten Szenen und die Token-Bibliothek laden
+- Richtigstellung zum Abschnitt "Plan 45c gebaut": Qt zeigt maskierten Text nicht immer wörtlich, sondern nur bei "&" ohne "<" (mightBeRichText wertet "<" als Rich Text). PlainText bleibt die richtige Wahl
+- Einordnung Claude nach E-158: M1, N1 bis N6 und T1 bis T4 in die Sammlung für den zentralen Fehlerfang (E-157). M2 als Frage an Emil, weil dort kein Fehler entsteht, sondern eine gespeicherte Szene später unerreichbar wird
+
+## Aktueller Stand (2026-12-07, Plan 45d gebaut: Kartengrenze beim Öffnen)
+- Antwort Emil im Chat (2026-12-07) zu M2 als Ausnahme von E-158: "wenn sinnvoll". Einschätzung Claude: sinnvoll, weil sonst eine gespeicherte Szene still unerreichbar wird, Abhilfe klein. Ohne eigene Prüfung nach dem Bau (wie 43d)
+- Gebaut: `load_pixmap` in app.py prüft die Bildgröße über QImageReader vor dem Einlesen der Pixel gegen MAX_MAP_SIDE (E-162), Meldung wie beim Laden. Gilt für Start, Karte öffnen und Szene laden
+- Tests `tests/test_unit45d.py` (4): 20 001 px Breite und Höhe abgelehnt, 20 000 px öffnet, Kartenwechsel auf zu große Karte lässt die alte Szene stehen. Gegenprobe (Grenze weg) erkannt
+- Ganze Suite: 2527 grün, 2 übersprungen. Kein Langtest (E-120)
+- Offen: Commit 45d. Danach Paket 1d (Checkliste M2) oder Gruppe 2

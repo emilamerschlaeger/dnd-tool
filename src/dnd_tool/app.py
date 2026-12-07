@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QGuiApplication, QPixmap
+from PySide6.QtGui import QGuiApplication, QImageReader, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.camera import PlayerCamera
@@ -45,6 +45,7 @@ from dnd_tool.storage.library import token_library_file
 from dnd_tool.storage.light_library import light_library_file
 from dnd_tool.storage.maps import IMAGE_SUFFIXES, looks_like_dm_version
 from dnd_tool.storage.scene_file import (
+    MAX_MAP_SIDE,
     autosave_file,
     list_scenes,
     load_scene,
@@ -107,6 +108,15 @@ def default_assets_dir() -> Path:
 
 
 def load_pixmap(map_path: Path) -> QPixmap:
+    # Dieselbe Grenze wie beim Laden einer Szene (E-162), vor dem Einlesen der Pixel: Sonst
+    # ließe sich die Karte öffnen und speichern, die Szene aber nie wieder laden (M2 der
+    # Prüfung zu 45)
+    size = QImageReader(str(map_path)).size()
+    if max(size.width(), size.height()) > MAX_MAP_SIDE:
+        raise ValueError(
+            f"Karte {map_path.name} hat {size.width()} × {size.height()} px, "
+            f"höchstens {MAX_MAP_SIDE} px je Seite."
+        )
     pixmap = QPixmap(str(map_path))
     if pixmap.isNull():
         raise ValueError(f"Karte konnte nicht geladen werden: {map_path}")
