@@ -72,10 +72,63 @@ def test_h1_display_change_after_error_stays_covered(app, monkeypatch):
 
 
 def test_m1_no_tokens_after_snapshot_error(app, monkeypatch):
-    fail_with_snapshot(app, monkeypatch)
+    """Mit sichtbarem Monster, damit der Zuschnitt vor dem Fehler wirklich belegt ist
+    (T1 der Prüfung nach dem Bau zu 43c)."""
+    scene = app.scene
+    state = failing_provider(scene)
+    failing_project(monkeypatch, state)
+    door, _ = door_scene(scene)
+    monster = scene.create_token(300, 75, "#d03030")
+    scene.set_visibility(monster.id, True)
     renderer = app.player_renderer
+    assert monster.id in renderer.items
+    assert not renderer.clip_layer.shape().isEmpty()
+    state["fail"] = True
+    state["project_fails"] = True
+    with pytest.raises(MemoryError):
+        scene.toggle_door(door)
     assert not renderer.items and not token_items(renderer)
     assert renderer.clip_layer.shape().isEmpty()
+
+
+def test_43d_failed_token_cleanup_leaves_no_orphans(qapp, monkeypatch):
+    """Plan 43d (M1 der Prüfung nach dem Bau zu 43c): Scheitert das Entfernen der Tokens
+    mitten im Zudecken, bleibt jedes übrige Token bekannt. Der nächste gelungene Abgleich
+    räumt es weg, kein verwaistes Token bleibt in der Szene."""
+    renderer, levels = renderer_with_fades()
+    tokens = (
+        PlayerToken("p", 100, 100, "#00ff00", 100, b"", "", True),
+        PlayerToken("m1", 300, 200, "#d03030", 100, b"", "", False),
+        PlayerToken("m2", 400, 200, "#d03030", 100, b"", "", False),
+    )
+    renderer.apply(snapshot(levels, tokens, version=2))
+    renderer.finish_fades()
+    assert len(token_items(renderer)) == 3
+    real_remove = renderer.scene.removeItem
+    calls = {"n": 0}
+
+    def remove(item):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise MemoryError("Entfernen simuliert")
+        return real_remove(item)
+
+    def failing(self, *args, **kwargs):
+        raise MemoryError("simuliert")
+
+    monkeypatch.setattr(renderer.scene, "removeItem", remove)
+    monkeypatch.setattr(PlayerRenderer, "_dirty_tiles", failing)
+    with pytest.raises(MemoryError):
+        renderer.apply(snapshot(levels, tokens, version=3))
+    assert renderer.covered
+    # Jedes Token, das noch in der Szene liegt, ist bekannt
+    known = set(map(id, renderer.items.values()))
+    assert token_items(renderer) and all(id(i) in known for i in token_items(renderer))
+    monkeypatch.undo()
+    renderer.apply(snapshot(levels, (), version=4))
+    renderer.finish_fades()
+    assert not token_items(renderer)
+    assert not renderer.covered
 
 
 def test_m1_no_tokens_after_failed_switch_to_monster(qapp, monkeypatch):

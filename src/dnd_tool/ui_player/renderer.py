@@ -803,12 +803,17 @@ class PlayerRenderer:
             self._clear_tile_cache()
 
     def _clear_tokens(self) -> None:
-        items, self.items = self.items, {}
+        """Jedes Token erst aus der Szene nehmen, dann aus dem Verzeichnis streichen, den
+        Zuschnitt zuletzt leeren (Plan 43d, M1 der Prüfung nach dem Bau zu 43c): Bricht das
+        ab, bleibt jedes übrige Token bekannt, und der nächste Abgleich räumt es weg. Nie ein
+        Token in der Szene, das kein Abgleich mehr erreicht (DM-Information)."""
         self._clip_key = None
-        self.clip_layer.set_region(QPainterPath())
-        for item in items.values():
+        for token_id in list(self.items):
+            item = self.items[token_id]
             if item.scene() is not None:
                 self.scene.removeItem(item)
+            del self.items[token_id]
+        self.clip_layer.set_region(QPainterPath())
 
     def _apply(self, snapshot: PlayerSnapshot) -> None:
         self._last_snapshot = snapshot

@@ -3872,3 +3872,13 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (6): alle erkannt, zwei erst nach geschärften Tests (Zuschnitt war ohne Monster schon leer; Verschieben zeigte die Position schon vor dem Ablegen)
 - Ganze Suite: 2381 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,8 min, langsamste Aktion 1047 ms, Speicher -5 MB; ohne Sicht 2,4 min, -10 MB
 - Offen: Commit, kurze Prüfung nach dem Bau (danach Nacharbeit nur bei hohem Befund, E-158)
+
+## Aktueller Stand (2026-12-07, Prüfung zu 43c, Plan 43d freigegeben und gebaut)
+- Prüfung nach dem Bau zu 43c (Bericht in C:\dnd-tool-analyse\pruefung-43c.md): kein hoher Befund. Mittel M1: `_clear_tokens` leerte das Verzeichnis vor dem Entfernen, ein Abbruch ließ unbekannte Tokens in der Szene (Spielerfigur über dem zugedeckten Bild, Monster erscheint wieder, auch wenn versteckt oder gelöscht), durch 43c neu entstanden. Niedrig N1 Stapelreihenfolge nach Fehler, N2 Bild-Zwischenspeicher bleibt voll, N3 doppelte Konsolenausgabe im Gedächtnis-Zweig, N4 nur Exception je Listener. Testlücken T1 Zuschnitt-Prüfung ohne Monster wirkungslos, T2 Gedächtnis und Listener scheitern zusammen, T3 Abbruch in `_clear_tokens`, T4 neue Anzeige-Werte nach dem Aufdecken. Ohne Befund: kein weiterer Weg zum Aufdecken ohne gelungenen Snapshot, nachlaufende Listener schreiben nichts, Fehlerreihenfolge stimmt
+- Entscheidungen Emil im Chat (2026-12-07): M1 als Ausnahme von E-158 sofort beheben ja (Rückschritt aus 43c, berührt DM-Information im Spielerfenster), Plan 43d mit Gegenprobe ohne eigene Prüfung nach dem Bau ja
+- Nach E-158 gesammelt für den zentralen Fehlerfang (E-157), kein Bau: N1 bis N4, T2, T4
+- Gebaut: `_clear_tokens` nimmt jedes Token erst aus der Szene, streicht es dann aus dem Verzeichnis, leert den Zuschnitt zuletzt
+- Tests in `tests/test_unit43c.py` (jetzt 7): Abbruch beim Entfernen des zweiten Tokens, jedes übrige Token bleibt bekannt, der nächste Abgleich lässt keines zurück (T3). Snapshot-Fehler mit sichtbarem Monster, Zuschnitt vorher belegt und danach leer (T1)
+- Gegenproben (2): beide erkannt (Ablauf aus 43c, Zuschnitt nicht geleert)
+- Ganze Suite: 2382 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,6 min, langsamste Aktion 1007 ms, Speicher -9 MB; ohne Sicht 2,4 min, -9 MB
+- Offen: Commit (keine eigene Prüfung nach dem Bau, Entscheidung Emil im Chat)
