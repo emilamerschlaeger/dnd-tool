@@ -3882,3 +3882,7 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (2): beide erkannt (Ablauf aus 43c, Zuschnitt nicht geleert)
 - Ganze Suite: 2382 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,6 min, langsamste Aktion 1007 ms, Speicher -9 MB; ohne Sicht 2,4 min, -9 MB
 - Offen: Commit (keine eigene Prüfung nach dem Bau, Entscheidung Emil im Chat)
+
+## Aktueller Stand (2026-12-07, Idee Geländehöhen)
+- Idee Emil im Chat: Karten bekommen Höhen, die die Sicht beeinflussen, nicht zugewiesene Bereiche gleichen aus. Einschätzung Claude mit Recherche (Foundry-Module, Viewshed-Verfahren R2, R3, Van Kreveld, 5e-Regeln zu Sichtlinie und Deckung): machbar als zusätzliche Höhensicht, Umfang etwa wie Phase 2, größte Risiken Licht, Wirkung am Beamer, Laufzeit
+- Antworten Emil im Chat (2026-12-07): Gelände statt Stockwerke, Wandhöhe und Token-Höhe später. Eintrag als Vorschlag ja (Nachtrag G1, E-159). Messprobe nur wenn jetzt sinnvoll: Claude stellt sie zurück, weil sie auf dem Stand zu Beginn der Arbeit an G1 gemessen werden muss

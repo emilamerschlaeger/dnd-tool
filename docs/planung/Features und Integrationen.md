@@ -595,3 +595,20 @@ Anlass: Wunsch Emil im Chat mit zwei Beispielbildern, Entscheidungen Emil im Cha
 - Akzeptanz: Bei beiden Beispielbildern liegt der rote Ring im DM- und im Spielerfenster auf dem Token-Rand, die Federn des Aarakocra ragen sichtbar darüber hinaus, außerhalb des gesehenen Bereichs ist im Spielerfenster nichts davon zu sehen.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-12-06)
+
+## Nachtrag (Claude, 2026-12-07): G1 Geländehöhen, Vorschlag
+Anlass: Idee Emil im Chat (2026-12-07), Einschätzung Claude mit Recherche zu bestehenden Systemen (Foundry: Terrain Height Tools, Elevated Vision, Wall Height, Levels). Noch nicht freigegeben, nur als Vorschlag erfasst (E-159).
+
+| ID | Feature | Phase | Risiko |
+|---|---|---|---|
+| G1 | Geländehöhen: Bereiche einer Karte bekommen Höhen, die die Sicht beeinflussen | Gruppe 3, nach M2 und Session 1 (Vorschlag) | hoch |
+
+- Gemeint ist Gelände in einer Karte (Hügel, Senken, Plateaus), keine Stockwerke (Antwort Emil im Chat, 2026-12-07).
+- Der DM weist Bereichen Höhen zu. Nicht zugewiesene Bereiche gleichen den Höhenunterschied zwischen angrenzenden Bereichen aus (glatter Übergang).
+- Höheres Gelände verdeckt, was dahinter tiefer liegt. Die Höhensicht wirkt zusätzlich zur Wandsicht: Sichtbar ist nur, was beide freigeben.
+- Höhen sind DM-Daten und erscheinen nur im DM-Fenster.
+- Stufen: 0 Messprobe der Laufzeit, 1 Höhen anlegen ohne Wirkung, 2 Sicht der Figuren, 3 Licht. Später zu entscheiden: Wandhöhe, Token-Höhe (Antworten Emil im Chat, 2026-12-07).
+- Offene Fragen für später: Trennen Wände den Ausgleich (Klippen)? Höhenauflösung und Bedienung des Werkzeugs. Augenhöhe der Figuren.
+- Vor dem ersten Plan: Prüfung der Architektur in frischer Sitzung.
+
+- [ ] Nachtrag stimmt
