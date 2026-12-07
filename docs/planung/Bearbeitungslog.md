@@ -4028,3 +4028,19 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Checkliste Beamer-Abnahme M2 um vier Punkte ergänzt: Abschnitt 2 Beamer-Kabel ziehen und anstecken (B-15), Abschnitt 3 Profil bei schreibgeschützter Datei speichern (B-02), Abschnitt 4 echtes Monster-Bild mit großem Überstand (N3 zu 43b), Abschnitt 9 Vorlage R-05 (dämmrig leicht abgedunkelt oder Dunkelsicht in Graustufen) bei der Entscheidung zu dämmrig
 - Kein Code, keine Tests nötig
 - Paket 1d damit fertig. Offen: Commit 46b. Danach Gruppe 2 (Tempo), Sammlung E-157, Aufräumen des Analyse-Ordners
+
+## Aktueller Stand (2026-12-07, Plan 47 freigegeben: Paket 2a Wände und Türen)
+- Plan 46b committet (7427700). Paket 1d fertig
+- Plan 47 (Paket 2a, W1, W3, F6, bitgleich): 47a B1 Vorfilter über Begrenzungsrahmen in segments.py (Verbindungsstücke, Schnittpunkte), 47b B4 Maske "nah an einer Wand" der immer sperrenden Strecken je Wandform speichern, 47c B21 offene Enden mit numpy-Schlüsseln, 47d B11 Beschriftung ohne große Kopien (erst Probe gegen den Stand nach Plan 44, unter 10 ms Gewinn entfällt 47d)
+- Je Schritt: alte Fassung als Referenz im Test, Bitgleichheit über Zufallswände und Sonderfälle (auch die 20 Leck-Lagen aus Plan 44), Gegenproben, volle Suite, Langtest im Hintergrund (E-120), eigener Commit. Danach Prüfung nach dem Bau in frischer Sitzung über 47a bis 47d (E-158)
+- Nicht im Plan: Grenze von 1000 Wandstücken (E-074), Pakete 2b bis 2d
+- Größtes Risiko: ungeprüfter Sonderfall verliert ein Verbindungsstück (Leck). Alternative: Gruppe 2 erst nach M2
+- Entscheidung Emil im Chat (2026-12-07): Plan 47 ja
+
+## Aktueller Stand (2026-12-07, Plan 47a gebaut: Vorfilter in der Wandvorbereitung)
+- B1 der Analyse 1 umgesetzt in `vision/segments.py`: `_connectors` und `_intersections` rechnen nur noch Paare, deren Begrenzungsrahmen sich berühren (Verbindungsstücke um GAP_CLOSE + BOX_PAD erweitert, Schnittpunkte um BOX_PAD = 1e-6). Formeln paarweise wie vorher, Reihenfolge der Verbindungsstücke wie vorher
+- Vorprobe: fast parallele und kollineare Strecken mit Lücken (Rundungsrauschen in der Schnittformel) liefern im Original keine Schnittpunkte außerhalb der Rahmen, 0 Treffer in 7000 Lagen [Sicher für diese Lagen]
+- Tests `tests/test_unit47a.py` (49): alte Fassung wörtlich als Referenz, `Prepared` Byte für Byte gleich in 40 Raster-Fällen (Spalten, Türen, Rand), 4 Test-Städten auf 4800 x 4000 und 5800 x 5800, 120 kollinearen und fast parallelen Lagen, den 20 Leck-Lagen aus Plan 44, Spalten an GAP_CLOSE und EPS, leer und einzeln. Zeittest: 1000 Stücke 14 ms (vorher etwa 190, Grenze im Test 80), 5000 Stücke 259 ms (vorher etwa 3,8 s, Grenze 900)
+- Gegenproben 6, alle rot. Die erste Fassung der Probe "kein Vorfilter" blieb grün, weil sie nur den Grobfilter entfernte und der genaue Rahmenfilter blieb. Ersetzt durch "alle Paare", das erkennt der Zeittest
+- Ganze Suite: 2585 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
+- Nächster Schritt: Commit 47a nach Freigabe, dann 47b

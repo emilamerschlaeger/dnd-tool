@@ -24,6 +24,9 @@ from dnd_tool.core.walls import GAP_CLOSE, LENGTH_EPS, Wall
 ALWAYS = -1
 # Toleranz für Treffer und Vorzeichen (E-073), Kartenpixel
 EPS = 1e-9
+# Rand der Begrenzungsrahmen im Vorfilter (Plan 47a), Kartenpixel. Weit über dem
+# Rundungsfehler der Lotfußpunkte (etwa 1e-12), damit kein Paar verloren geht
+BOX_PAD = 1e-6
 
 
 @dataclass(frozen=True)
@@ -79,29 +82,68 @@ def _point_segment(points: np.ndarray, a: np.ndarray, b: np.ndarray):
     return dist, foot
 
 
+def _pairs_point_box(points: np.ndarray, lo: np.ndarray, hi: np.ndarray, margin: float):
+    """Paare (Punkt i, Strecke j), deren Punkt im um ``margin`` erweiterten Rahmen der
+    Strecke liegt (B1 der Analyse 1). Sortiert nach i, dann j, wie ``np.nonzero`` auf der
+    vollen Matrix, damit die Reihenfolge der Verbindungsstücke gleich bleibt."""
+    order = np.argsort(lo[:, 0], kind="stable")
+    lo_x = lo[order, 0] - margin
+    rows, cols = [], []
+    chunk = 512
+    for start in range(0, len(points), chunk):
+        p = points[start : start + chunk]
+        x, y = p[:, 0:1], p[:, 1:2]
+        # grob: nur Strecken, deren erweiterter linker Rand höchstens beim größten x liegt
+        limit = np.searchsorted(lo_x, p[:, 0].max(), side="right")
+        cand = order[:limit]
+        inside = (
+            (x >= lo[cand, 0] - margin)
+            & (x <= hi[cand, 0] + margin)
+            & (y >= lo[cand, 1] - margin)
+            & (y <= hi[cand, 1] + margin)
+        )
+        r, c = np.nonzero(inside)
+        rows.append(r + start)
+        cols.append(cand[c])
+    if not rows:
+        return np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp)
+    rows, cols = np.concatenate(rows), np.concatenate(cols)
+    key = np.lexsort((cols, rows))
+    return rows[key], cols[key]
+
+
 def _connectors(a, b, door, width, height):
-    """Verbindungsstücke (E-072, E-073). Rückgabe: Liste (Start, Ziel, Tür Start, Tür Ziel)."""
+    """Verbindungsstücke (E-072, E-073). Rückgabe: Liste (Start, Ziel, Tür Start, Tür Ziel).
+
+    Nur Paare, deren Endpunkt im um GAP_CLOSE + BOX_PAD erweiterten Rahmen der Strecke
+    liegt: Alle anderen sind weiter als GAP_CLOSE entfernt. Formeln wie ``_point_segment``,
+    paarweise, damit das Ergebnis bitgleich bleibt (Plan 47a)."""
     count = len(a)
     if count == 0:
         return []
     ends = np.concatenate([a, b])  # Endpunkt i gehört zu Strecke i % count
     owner = np.concatenate([np.arange(count), np.arange(count)])
     result = []
-    chunk = 256
-    for start in range(0, len(ends), chunk):
-        points = ends[start : start + chunk]
-        dist, foot = _point_segment(points, a, b)
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    pi, si = _pairs_point_box(ends, lo, hi, GAP_CLOSE + BOX_PAD)
+    if len(pi):
+        p = ends[pi]
+        sa, sb = a[si], b[si]
+        d = sb - sa
+        length2 = np.einsum("ij,ij->i", d, d)
+        t = np.einsum("ij,ij->i", p - sa, d) / np.maximum(length2, 1e-300)
+        t = np.clip(np.where(length2 > 0, t, 0.0), 0.0, 1.0)
+        foot = sa + t[:, None] * d
+        dist = np.hypot(*(foot - p).T)
         # Strecken, die den Endpunkt teilen, zählen nicht
-        shares = np.all(np.abs(a[None, :, :] - points[:, None, :]) <= LENGTH_EPS, axis=2) | np.all(
-            np.abs(b[None, :, :] - points[:, None, :]) <= LENGTH_EPS, axis=2
+        shares = np.all(np.abs(sa - p) <= LENGTH_EPS, axis=1) | np.all(
+            np.abs(sb - p) <= LENGTH_EPS, axis=1
         )
         near = (dist <= GAP_CLOSE) & ~shares
-        for p_index, s_index in zip(*np.nonzero(near), strict=True):
-            if dist[p_index, s_index] <= EPS:
+        for k in np.flatnonzero(near):
+            if dist[k] <= EPS:
                 continue  # Länge null (E-073, N1)
-            p = points[p_index]
-            q = foot[p_index, s_index]
-            result.append((p, q, door[owner[start + p_index]], door[s_index]))
+            result.append((ends[pi[k]], foot[k], door[owner[pi[k]]], door[si[k]]))
     # Kartenrand als Ziel (E-073, M3)
     for p, own in zip(ends, owner, strict=True):
         x, y = float(p[0]), float(p[1])
@@ -198,24 +240,42 @@ def micro_closures(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray
 
 
 def _intersections(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Schnittpunkte aller Streckenpaare (auch an Endpunkten), als (K, 2)."""
+    """Schnittpunkte aller Streckenpaare (auch an Endpunkten), als (K, 2).
+
+    Nur Paare, deren um BOX_PAD erweiterte Rahmen sich berühren (B1 der Analyse 1).
+    Formeln wie zuvor, paarweise (Plan 47a)."""
     count = len(a)
+    if count == 0:
+        return np.zeros((0, 2))
     found = []
     chunk = 256
     d = b - a
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    order = np.argsort(lo[:, 0], kind="stable")
+    lo_x_sorted = lo[order, 0]
     for start in range(0, count, chunk):
-        a1, d1 = a[start : start + chunk, None, :], d[start : start + chunk, None, :]
-        a2, d2 = a[None, :, :], d[None, :, :]
-        denom = d1[..., 0] * d2[..., 1] - d1[..., 1] * d2[..., 0]
+        idx = np.arange(start, min(start + chunk, count))
+        limit = np.searchsorted(lo_x_sorted, hi[idx, 0].max() + BOX_PAD, side="right")
+        cand = np.sort(order[:limit])  # Spalten in ursprünglicher Reihenfolge
+        box = (
+            (lo[cand, 0][None, :] <= hi[idx, 0][:, None] + BOX_PAD)
+            & (hi[cand, 0][None, :] >= lo[idx, 0][:, None] - BOX_PAD)
+            & (lo[cand, 1][None, :] <= hi[idx, 1][:, None] + BOX_PAD)
+            & (hi[cand, 1][None, :] >= lo[idx, 1][:, None] - BOX_PAD)
+        )
+        r, c = np.nonzero(box)
+        if len(r) == 0:
+            continue
+        i, j = idx[r], cand[c]
+        a1, d1, a2, d2 = a[i], d[i], a[j], d[j]
+        denom = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
         diff = a2 - a1
         with np.errstate(divide="ignore", invalid="ignore"):
-            t = (diff[..., 0] * d2[..., 1] - diff[..., 1] * d2[..., 0]) / denom
-            u = (diff[..., 0] * d1[..., 1] - diff[..., 1] * d1[..., 0]) / denom
+            t = (diff[:, 0] * d2[:, 1] - diff[:, 1] * d2[:, 0]) / denom
+            u = (diff[:, 0] * d1[:, 1] - diff[:, 1] * d1[:, 0]) / denom
         ok = (np.abs(denom) > 1e-12) & (t >= 0) & (t <= 1) & (u >= 0) & (u <= 1)
-        rows, cols = np.nonzero(ok)
-        if len(rows):
-            points = a1[rows, 0, :] + t[rows, cols][:, None] * d1[rows, 0, :]
-            found.append(points)
+        if ok.any():
+            found.append(a1[ok] + t[ok][:, None] * d1[ok])
     if not found:
         return np.zeros((0, 2))
     return np.concatenate(found)
