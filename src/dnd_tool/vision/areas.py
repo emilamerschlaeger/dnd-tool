@@ -469,17 +469,18 @@ def label_regions(prepared: Prepared) -> np.ndarray:
         c_lo, c_hi = max(0, -dc), cols - max(0, dc)  # gültige Spalten von P: [c_lo, c_hi)
         if c_lo >= c_hi:
             continue
-        top = run[:-dr, c_lo:c_hi]
-        bottom = run[dr:, c_lo + dc : c_hi + dc]
         open_ = ~mask[:-dr, c_lo:c_hi]
         # Abschnitte gleicher Paarung: Anfang, wo einer der beiden Läufe beginnt, und am
         # Anfang jeder Zeile (sonst liefe reduceat über die Zeilengrenze, M-D)
         seg_start = starts[:-dr, c_lo:c_hi] | starts[dr:, c_lo + dc : c_hi + dc]
         seg_start[:, 0] = True
-        flat_start = np.flatnonzero(seg_start.ravel())
+        flat_start = np.flatnonzero(seg_start)  # neues, zusammenhängendes Feld
         any_open = np.logical_or.reduceat(open_.ravel(), flat_start)
-        lefts.append(top.ravel()[flat_start][any_open])
-        rights.append(bottom.ravel()[flat_start][any_open])
+        # Läufe nur an den offenen Abschnittsanfängen lesen, ohne die Teilmatrizen von
+        # ``run`` ganz zu kopieren (B11 der Analyse 1, Plan 47d)
+        r, c = np.divmod(flat_start[any_open], c_hi - c_lo)
+        lefts.append(run[r, c + c_lo])
+        rights.append(run[r + dr, c + c_lo + dc])
     if lefts:
         parent = _union(count, np.concatenate(lefts), np.concatenate(rights))
     else:

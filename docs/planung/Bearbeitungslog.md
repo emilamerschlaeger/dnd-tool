@@ -4063,3 +4063,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite: 2641 grün, 2 übersprungen. Kein Langtest, core/walls.py ist weder Sicht noch Renderer noch Snapshot (E-120)
 - Probe zu 47d (B11) auf dem Stand nach Plan 44: Beschriftung Test-Stadt 4800 x 4000 68 → 54 ms, 5800 x 5800 81 → 60 ms (bestes von 10, CPU 3 Prozent). Über der Schwelle von 10 ms, 47d wird gebaut
 - Nächster Schritt: Commit 47c nach Freigabe, dann 47d
+
+## Aktueller Stand (2026-12-07, Plan 47d gebaut: Beschriftung ohne große Kopien)
+- Plan 47c committet (8dd5696)
+- B11 der Analyse 1 umgesetzt in `vision/areas.py` (`label_regions`): Die Läufe werden nur an den offenen Abschnittsanfängen gelesen (Zeile und Spalte über divmod), statt die Teilmatrizen von `run` je Richtung ganz zu kopieren
+- Tests `tests/test_unit47d.py` (19): alte Fassung als Referenz, Nummern Byte für Byte gleich in 10 Raster-Räumen mit Türen, 2 Test-Städten (4800 x 4000, 5800 x 5800), den 20 Leck-Lagen aus Plan 44, schmalen Karten (1 x 1 bis 13 x 5) und leerer Karte. Kein Zeittest: der Gewinn (etwa 20 ms) ist für eine robuste Grenze im Sammellauf zu klein
+- Zeit nach dem Bau (alte Fassung aus dem Test gegen das Projekt, bestes von 12, CPU 3 Prozent): 4800 x 4000 76 → 56 ms, 5800 x 5800 93 → 66 ms
+- Gegenproben 5, alle rot. Eine reine Zeit-Sabotage (Kopie zurück) erkennt kein Test, bewusst
+- Ganze Suite: 2660 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
+- Paket 2a damit gebaut. Nächster Schritt: Commit 47d nach Freigabe, danach Prüfung nach dem Bau in frischer Sitzung über 47a bis 47d (Plan 47)
