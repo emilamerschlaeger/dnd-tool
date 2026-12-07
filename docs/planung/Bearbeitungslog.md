@@ -4044,3 +4044,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 6, alle rot. Die erste Fassung der Probe "kein Vorfilter" blieb grün, weil sie nur den Grobfilter entfernte und der genaue Rahmenfilter blieb. Ersetzt durch "alle Paare", das erkennt der Zeittest
 - Ganze Suite: 2585 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
 - Nächster Schritt: Commit 47a nach Freigabe, dann 47b
+
+## Aktueller Stand (2026-12-07, Plan 47b gebaut: Maske nah an einer Wand je Wandform)
+- Plan 47a committet (c47c726)
+- B4 der Analyse 1 umgesetzt in `vision/party.py` (`VisionCache._update_walls`): Der Teil der Maske "nah an einer Wand", der nicht vom Türzustand abhängt, wird einmal je Wandform gerechnet. Je Türzustand kommen nur die türabhängigen Strecken dazu (ODER, reihenfolgeunabhängig)
+- Abweichung von der Vorlage der Analyse (Einzelheit im Plan): Fest sind alle Strecken mit mindestens einer Seite ohne Tür, nicht nur die mit beiden. Ein Verbindungsstück sperrt, wenn eine Seite sperrt (E-073), Stücke zwischen Wand und Tür sperren also immer. Aufgefallen durch eine Gegenprobe, die gleichwertig war und grün blieb
+- Tests `tests/test_unit47b.py` (18): Maske Byte für Byte gleich der Maske über alle sperrenden Strecken in 12 Raster-Räumen mit Türen und Spalten und 2 Test-Städten mit 40 Türen (je 10 bis 12 Türzustände), ohne Türen und nur Türen, fester Teil nach Wandwechsel erneuert, Türklick zeichnet nur noch Tür-Strecken, Zeittest Türwechsel 1,4 ms (vorher etwa 22 ms, Grenze im Test 8)
+- Gegenproben 6, alle rot
+- Ganze Suite: 2603 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
+- Nächster Schritt: Commit 47b nach Freigabe, dann 47c (gebaut, nicht committet)

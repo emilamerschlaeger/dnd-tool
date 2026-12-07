@@ -44,7 +44,7 @@ from dnd_tool.vision.raster import (
     polygon_mask,
     polygon_mask_window,
 )
-from dnd_tool.vision.segments import Prepared, prepare, shape_key
+from dnd_tool.vision.segments import ALWAYS, Prepared, prepare, shape_key
 
 
 @dataclass(frozen=True)
@@ -215,6 +215,10 @@ class VisionCache:
         self._doors: tuple | None = None
         self._blocking: np.ndarray | None = None
         self._near: np.ndarray | None = None
+        # Teil der Maske "nah an einer Wand", der nicht vom Türzustand abhängt, einmal je
+        # Wandform (B4 der Analyse 1, Plan 47b), und welche Strecken er enthält
+        self._near_fixed: np.ndarray | None = None
+        self._fixed: np.ndarray | None = None
         self._figures: dict[tuple, tuple[FigureVision, np.ndarray, Placement]] = {}
         # Bereich der Sichtweite je Figur (Prüfbefund M5 zu Plan 31b): Schlüssel Position,
         # Durchmesser, Reichweite in Pixeln, Maskenform
@@ -269,19 +273,29 @@ class VisionCache:
         shape = shape_key(walls, self.width, self.height)
         if shape != self._shape:
             self._shape = shape
-            self._prepared = prepare(walls, self.width, self.height)
+            prepared = prepare(walls, self.width, self.height)
+            self._prepared = prepared
+            # Eine Strecke mit mindestens einer Seite ohne Tür sperrt in jedem Türzustand
+            # (Wände, Verbindungsstücke zwischen Wand und Tür, E-073)
+            fixed = (prepared.door1 == ALWAYS) | (prepared.door2 == ALWAYS)
+            fixed &= ~prepared.is_border
+            self._fixed = fixed
+            self._near_fixed = _frozen(
+                near_wall_mask(prepared.a[fixed], prepared.b[fixed], self.width, self.height)
+            )
             self._doors = None
         doors = tuple(sorted(w.id for w in walls if w.is_door and w.open))
         if doors != self._doors:
             self._doors = doors
             prepared = self._prepared
             self._blocking = prepared.blocking(doors)
-            walls_only = self._blocking & ~prepared.is_border
-            self._near = _frozen(
-                near_wall_mask(
-                    prepared.a[walls_only], prepared.b[walls_only], self.width, self.height
-                )
-            )
+            # Je Türzustand nur die türabhängigen Strecken dazu. ODER ist von der
+            # Reihenfolge unabhängig, das Ergebnis gleicht der Maske über alle Strecken
+            rest = self._blocking & ~prepared.is_border & ~self._fixed
+            near = self._near_fixed.copy()
+            if rest.any():
+                near |= near_wall_mask(prepared.a[rest], prepared.b[rest], self.width, self.height)
+            self._near = _frozen(near)
             self._figures.clear()  # andere Wände oder Türen: alle Figuren neu
             self._light_places.clear()  # und alle Lichter (H4 der Prüfung zu Plan 33)
             self._light_polygons.clear()
