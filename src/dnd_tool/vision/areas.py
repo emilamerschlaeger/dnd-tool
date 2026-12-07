@@ -8,7 +8,10 @@ Damit liegt jede Mitte eindeutig auf einer Seite jeder Strecke, auch genau auf e
 Zwei Zellen sind verbunden, wenn sie über einen der Versätze in ``OFFSETS`` benachbart sind
 und die (verschobene) Strecke zwischen ihren Mitten keine Wand und keine Tür schneidet,
 Türzustand egal (E-132). Dazu zählen die Verbindungsstücke der Sicht und für Lücken bis EPS
-eigene Mikro-Verbindungsstücke (E-140), der Kartenrand nicht.
+eigene Mikro-Verbindungsstücke (E-140), der Kartenrand nicht. Jedes Verbindungsstück
+bekommt dazu einen kurzen Querstrich durch die Mitte, damit eine Verbindung genau entlang
+eines Verbindungsstücks nicht durch die Lücke läuft (E-160, B-20). Je Versatz werden nur
+die Querstriche geprüft, die dort etwas trennen können (E-161).
 Weil keine Mitte auf einer Strecke liegt, gibt es keine Berührungen, nur echte Schnitte.
 Gerechnet über die Vorzeichen der vier Kreuzprodukte, bei Gleichstand entscheidet die
 Verschiebung. Werte nahe null werden exakt mit Brüchen nachgerechnet (Rundung).
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import math
 from fractions import Fraction
+from typing import NamedTuple
 
 import numpy as np
 
@@ -48,34 +52,87 @@ OFFSETS: tuple[tuple[int, int], ...] = (
 EXACT_BELOW = 1e-6
 
 
+class _Strokes(NamedTuple):
+    """Querstriche der Verbindungsstücke (E-160, E-161): je Verbindungsstück die Mitte, der
+    halbe Querstrich (senkrecht, Länge ``reach``), die Einheitsrichtung und die Länge."""
+
+    mid: np.ndarray
+    half: np.ndarray
+    unit: np.ndarray
+    length: np.ndarray
+    reach: float
+
+
 def _segments(prepared: Prepared) -> tuple[np.ndarray, np.ndarray]:
-    """Alle trennenden Strecken (ohne Kartenrand):
+    """Alle trennenden Strecken außer den Querstrichen (ohne Kartenrand):
     - Wände und Türen,
     - Verbindungsstücke der Sicht, am Fußpunkt um mindestens MICRO_REACH über die Zielwand
       verlängert (E-141, E-142, M1 der Prüfung nach 36d: der gerundete Fußpunkt läge sonst
       knapp davor),
     - Mikro-Verbindungsstücke für Lücken bis EPS (E-140),
-    - Verlängerungen über den rechten und unteren Rand (E-141, H1)."""
+    - Verlängerungen über den rechten und unteren Rand (E-141, H1).
+    Die Querstriche (E-160) kommen je Versatz dazu, siehe ``_parts`` und ``_strokes_for``."""
+    a, b, _ = _parts(prepared)
+    return a, b
+
+
+def _parts(prepared: Prepared) -> tuple[np.ndarray, np.ndarray, _Strokes]:
+    """Strecken wie ``_segments`` und die Querstriche aller Verbindungsstücke (Sicht und
+    alle Strecken aus ``micro_closures``)."""
     border = np.flatnonzero(prepared.is_border)
     walls = int(border[0]) if len(border) else len(prepared.a)  # Wände stehen vorne
     wall_a, wall_b = prepared.a[:walls], prepared.b[:walls]
     con_a, con_b = prepared.a[walls + len(border) :], prepared.b[walls + len(border) :]
+    # Die Rundung des Fußpunkts wächst mit den Koordinaten der Zielwand: Reichweite wie die
+    # Toleranz in _mark, über die größte Wandkoordinate (N-b der Prüfung nach 36e). Gilt für
+    # die Verlängerung und für die Querstriche, auch ohne Verbindungsstücke der Sicht
+    size = 2 * float(max(np.abs(wall_a).max(initial=0.0), np.abs(wall_b).max(initial=0.0)))
+    reach = max(MICRO_REACH, 64 * np.finfo(float).eps * size)
     if len(con_a):
         d = con_b - con_a
         length = np.hypot(d[:, 0], d[:, 1])[:, None]
-        # Die Rundung des Fußpunkts wächst mit den Koordinaten der Zielwand: Reichweite wie
-        # die Toleranz in _mark, über die größte Wandkoordinate (N-b der Prüfung nach 36e)
-        size = 2 * float(max(np.abs(wall_a).max(initial=0.0), np.abs(wall_b).max(initial=0.0)))
-        reach = max(MICRO_REACH, 64 * np.finfo(float).eps * size)
         con_b = con_b + d / np.maximum(length, 1e-300) * reach
-    parts_a, parts_b = [wall_a, con_a], [wall_b, con_b]
     micro_a, micro_b = micro_closures(wall_a, wall_b)
-    parts_a.append(micro_a)
-    parts_b.append(micro_b)
     edge_a, edge_b = _edge_extensions(wall_a, wall_b, prepared.width, prepared.height)
-    parts_a.append(edge_a)
-    parts_b.append(edge_b)
-    return np.concatenate(parts_a), np.concatenate(parts_b)
+    a = np.concatenate([wall_a, con_a, micro_a, edge_a])
+    b = np.concatenate([wall_b, con_b, micro_b, edge_b])
+    stroke_a = np.concatenate([con_a, micro_a])
+    stroke_b = np.concatenate([con_b, micro_b])
+    return a, b, _cross_strokes(stroke_a, stroke_b, reach)
+
+
+def _cross_strokes(a: np.ndarray, b: np.ndarray, reach: float) -> _Strokes:
+    """Querstrich durch die Mitte jedes Verbindungsstücks, senkrecht dazu, nach beiden Seiten
+    ``reach`` lang (E-160, B-20 der Analyse 2b).
+
+    Läuft eine Verbindung genau entlang eines Verbindungsstücks, schneidet sie es nie (nach
+    E-137 liegt sie unendlich wenig daneben). Liegt eine Zellmitte auf einer Ecke mit Lücke
+    unter 1 px oder in der Lücke selbst, verband sie so innen und außen. Der Querstrich
+    trennt sie. Bei Lücken unter ``reach`` liegt die Mitte des verlängerten Stücks hinter
+    der Ecke, dicht bleibt es über das gegenläufige Verbindungsstück derselben Ecke."""
+    d = b - a
+    length = np.hypot(d[:, 0], d[:, 1])
+    ok = length > 0
+    a, b, d, length = a[ok], b[ok], d[ok], length[ok]
+    unit = d / length[:, None]
+    normal = np.stack([-unit[:, 1], unit[:, 0]], axis=1)
+    return _Strokes((a + b) / 2, normal * reach, unit, length, reach)
+
+
+def _strokes_for(strokes: _Strokes, dr: int, dc: int) -> tuple[np.ndarray, np.ndarray]:
+    """Nur die Querstriche, die für den Versatz (dr, dc) etwas trennen können (E-161).
+
+    Trifft eine Verbindung den Querstrich im Abstand s <= reach von der Linie des
+    Verbindungsstücks, ohne das Stück selbst zu schneiden, gilt für ihren Winkel θ zum
+    Stück |sin θ| <= |tan θ| < 2·s/L <= 2·reach/L. Alle anderen Querstriche schneiden nur
+    Verbindungen, die das Verbindungsstück ohnehin schneidet, oder solche, die vor seiner
+    Linie enden (echte Verbindungen, Prüfung zu 44b N1). Faktor 2 Reserve für die Rundung.
+    Ohne Filter fielen die kurzen Querstriche fast immer in die exakte Nachrechnung (H1 der
+    Prüfung zu 44: Test-Stadt mit 0,3-px-Lücken 98 → 289 ms)."""
+    sin = np.abs(strokes.unit[:, 0] * dr - strokes.unit[:, 1] * dc) / math.hypot(dr, dc)
+    keep = sin <= 4 * strokes.reach / strokes.length
+    mid, half = strokes.mid[keep], strokes.half[keep]
+    return mid - half, mid + half
 
 
 def _edge_extensions(a, b, width: int, height: int) -> tuple[np.ndarray, np.ndarray]:
@@ -107,9 +164,10 @@ def blocked_connections(prepared: Prepared) -> dict[tuple[int, int], np.ndarray]
     Zellen, deren Nachbar außerhalb der Karte liegt, sind getrennt. Ausnahme Diagonalen
     (N4 der Prüfung nach 36c): Dort wird nur geprüft, wo beide Wege über zwei gerade Schritte
     getrennt sind. Sonst bleibt die Diagonale offen, auch wenn eine Wand sie schneidet. Für
-    die Bereiche ist das gleichwertig, als Aussage über einzelne Verbindungen nicht."""
+    die Bereiche ist das gleichwertig, als Aussage über einzelne Verbindungen nicht.
+    Je Versatz kommen die passenden Querstriche der Verbindungsstücke dazu (E-160, E-161)."""
     rows, cols = mask_shape(prepared.width, prepared.height)
-    a, b = _segments(prepared)
+    a, b, strokes = _parts(prepared)
     result = {}
     for dr, dc in OFFSETS:  # gerade Versätze zuerst, die Diagonalen brauchen sie
         blocked = np.zeros((rows, cols), dtype=bool)
@@ -123,7 +181,8 @@ def blocked_connections(prepared: Prepared) -> dict[tuple[int, int], np.ndarray]
         needed = None
         if dr == 1 and abs(dc) == 1:  # nur die Diagonalen, nie weitere Versätze
             needed = _diagonal_needed(result[(0, 1)], result[(1, 0)], dc)
-        _mark(a, b, dr, dc, blocked, needed)
+        stroke_a, stroke_b = _strokes_for(strokes, dr, dc)
+        _mark(np.concatenate([a, stroke_a]), np.concatenate([b, stroke_b]), dr, dc, blocked, needed)
         result[(dr, dc)] = blocked
     return result
 

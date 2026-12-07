@@ -264,9 +264,12 @@ def cell(x, y):
 
 def blocked_brute(prepared):
     """Dieselbe Regel ``cuts`` mit denselben Strecken, aber jede Verbindung gegen jede
-    Strecke, ohne Kandidatenauswahl und ohne Abkürzung der Diagonalen (Referenz)."""
+    Strecke, ohne Kandidatenauswahl und ohne Abkürzung der Diagonalen (Referenz). Mit allen
+    Querstrichen ungefiltert (E-160, Plan 44)."""
     rows, cols = mask_shape(prepared.width, prepared.height)
-    a, b = areas._segments(prepared)
+    a, b, strokes = areas._parts(prepared)
+    a = np.concatenate([a, strokes.mid - strokes.half])
+    b = np.concatenate([b, strokes.mid + strokes.half])
     result = {}
     for dr, dc in areas.OFFSETS:
         blocked = np.ones((rows, cols), dtype=bool)

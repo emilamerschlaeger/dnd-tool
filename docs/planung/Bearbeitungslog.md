@@ -3886,3 +3886,66 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-12-07, Idee Geländehöhen)
 - Idee Emil im Chat: Karten bekommen Höhen, die die Sicht beeinflussen, nicht zugewiesene Bereiche gleichen aus. Einschätzung Claude mit Recherche (Foundry-Module, Viewshed-Verfahren R2, R3, Van Kreveld, 5e-Regeln zu Sichtlinie und Deckung): machbar als zusätzliche Höhensicht, Umfang etwa wie Phase 2, größte Risiken Licht, Wirkung am Beamer, Laufzeit
 - Antworten Emil im Chat (2026-12-07): Gelände statt Stockwerke, Wandhöhe und Token-Höhe später. Eintrag als Vorschlag ja (Nachtrag G1, E-159). Messprobe nur wenn jetzt sinnvoll: Claude stellt sie zurück, weil sie auf dem Stand zu Beginn der Arbeit an G1 gemessen werden muss
+
+## Aktueller Stand (2026-12-07, Plan 44 Schritt 1 freigegeben: Messprobe B-20)
+- B-20 (Analyse 2b, Fall 2-231) auf aktuellem Stand nachgerechnet: weiter undicht (innen und außen gleiche Nummer)
+- Plan 44: Schritt 1 Messprobe im Scratchpad, nichts im Projekt: Varianten A (Querstrich für Verbindungsstücke auf einer Wandlinie, Vorschlag der Analyse), B (keine Verbindung über ein Wandende auf einer Zellmitte), C (Zelle mit Mitte genau auf einer Wand wird nicht verbunden) gegen Fall 2-231, Zufallstest der Analyse, vorhandene Tests der Lichtbereiche und Test-Stadt (200 ms). Gezählt: Lecks, neue falsche Trennungen, Laufzeit. Schritt 2 nach Entscheidung Emil: Entscheidungslog, Prüfung des Plans in frischer Sitzung, Bau mit Langtest
+- Entscheidung Emil im Chat (2026-12-07): Schritt 1 ja
+- Größtes Risiko: neue falsche Trennungen (sichtbare Lücken im Lichtbereich). Alternative: B-20 als Grenze dokumentieren (nicht empfohlen, Leck, V3-09 baut darauf)
+
+## Aktueller Stand (2026-12-07, Plan 44 Schritt 1 gemessen: B-20)
+- Messprobe im Scratchpad (b20_variants.py, b20_fuzz.py, b20_case.py, b20_rest.py), Projekt unverändert. Varianten im Speicher gepatcht. A: Querstrich in der Mitte jedes Verbindungsstücks (Sicht und Mikro-Ecke), senkrecht dazu, Länge wie die Reichweite der Verbindungsstücke. B: Zelle mit einem Streckenende genau auf ihrer Mitte von allen Nachbarn getrennt. C: Zelle mit Mitte genau auf einer Strecke von allen Nachbarn getrennt
+- Fall 2-231: auf dem jetzigen Stand undicht, mit A, B und C dicht
+- Zufallstest der Analyse, nur Lichtbereiche, 12 000 Lagen (Seeds 101, 202, 303, 505, 606, dazu 404 mit freien Koordinaten), 25 604 Raumprüfungen:
+  - Jetziger Stand: 21 Lecks, 42 213 falsche Trennungen (Paare), 33 nicht eingeordnet
+  - A: 1 Leck, 43 289 Paare (+2,5 %, fast alle in E-142 N-a und E-141 N1), 33 nicht eingeordnet
+  - B: 10 Lecks, 625 267 Paare
+  - C: 9 Lecks, 4 023 176 Paare, davon 2,6 Mio. nicht eingeordnet
+- Restleck 202-857 bei A (auch beim jetzigen Stand, bei B und C): kein Fehler der Beschriftung. Die linke Raumwand hat zwischen y = 34 und 39,6 eine echte Lücke von 5,6 px, der Generator meldet den Raum trotzdem als geschlossen
+- Projekttests der Lichtbereiche (9 Dateien, 426 Tests): A alle grün. B 10 rot, C 20 rot, darunter die Referenzvergleiche, aber auch inhaltliche Tests (keine Inseln an Diagonaltüren, 2-px-Lücke trennt nie, bei C Praxis-Gitter 70 px)
+- Test-Stadt 5800 x 5800, 1000 Wände, CPU frei: jetziger Stand 98 ms, A 111 ms, B 97 ms, C 96 ms (Grenze 200 ms)
+- Empfehlung Claude: Variante A. Offen: Entscheidung Emil, dann Entscheidungslog, Prüfung des Plans in frischer Sitzung, Bau mit Langtest
+
+## Aktueller Stand (2026-12-07, Plan 44 Schritt 2: Variante A entschieden, Bauplan)
+- Entscheidung Emil im Chat (2026-12-07): Variante A (E-160)
+- Ziel: B-20 dicht. Verbindungen genau entlang eines Verbindungsstücks werden getrennt (F6)
+- Modul: nur `vision/areas.py`, `_segments` hängt für jedes Verbindungsstück der Sicht (verlängert) und jede Strecke aus `micro_closures` einen Querstrich durch die Mitte an, senkrecht, nach beiden Seiten max(MICRO_REACH, 64·eps·Größe). Strecken der Länge null bekommen keinen. Randverlängerungen und Wände keinen. Sicht, `prepare()` und `segments.py` unverändert. Docstrings von Modul und `_segments` ergänzt
+- Tests (neue Datei `tests/test_unit44.py`):
+  - Fall 2-231 (Analyse) dicht
+  - Ecke auf Zellmitte, Lücke unter LENGTH_EPS (Mikro-Ecke) entlang eines Springer- und eines 45-Grad-Versatzes dicht
+  - Ecke auf Zellmitte, Lücke zwischen EPS und 1 px (Sicht-Verbindungsstück) dicht, je Versatzrichtung
+  - Zufallsräume im Springerwinkel und unter 45 Grad durch Zellmitten mit Lücken unter 1 px an Ecken: Zelle innen und außen nie gleiche Nummer, Beschriftung gleich der vollständigen Prüfung (labels_brute aus test_unit41)
+  - Ecke ohne Lücke und Verbindung, die die Ecke außen nur streift: bleibt offen wie bisher
+  - Test-Stadt unter 200 ms (vorhandener Test test_b19_town_labeling_still_under_limit)
+- Gegenproben: Querstrich weg, nur Mikro-Ecken, nur Sicht-Verbindungsstücke, Länge null, Querstrich parallel statt senkrecht. Jede muss mindestens einen Test rot machen
+- Ganze Suite, Langtest im Hintergrund (Sicht geändert, E-120)
+- Größtes Risiko: Zellmitte im Inneren eines Verbindungsstücks statt am Ende, dann liefe die Verbindung am Querstrich vorbei (in 12 000 Lagen nicht gesehen, Vermutung). Alternative: Querstriche zusätzlich an beiden Enden (sperrt eher streifende Verbindungen an Ecken)
+- Nächster Schritt: Prüfung des Plans in frischer Sitzung, dann Freigabe zum Bau
+
+## Aktueller Stand (2026-12-07, Prüfung des Plans 44 Schritt 2, Nachtrag vorgeschlagen)
+- Prüfung in frischer Sitzung (Bericht im Chat): Regel A richtig. H1 hoch: Test-Stadt mit 0,3-px-Lücken an allen Wandenden (2016 Verbindungsstücke) 98 → 289 ms, weil die kurzen Querstriche fast immer in die exakte Nachrechnung fallen; die +13 ms der Messprobe kamen aus der Probe selbst. M1 Zufallsräume treffen B-20 zu selten, feste Fälle nötig, jeder einzeln rot auf dem jetzigen Stand. M2 B-20 auch mit Zellmitte in der Lücke (Lagen 5460, 13863), A dicht. M3 Gegenproben "nur Sicht-Verbindungsstücke" und "Länge null" können nicht rot werden. N1 A trennt streifende Springerzüge an Ecken schon ab Lücke 1e-12 (Bereiche bleiben gleich). N2 "fast alle" heißt 88 Prozent. N3 Restleck 202-857 bestätigt (Generator prüft vor normalize_walls). N4 Querstriche auch für T-Stoß-Striche aus micro_closures, wie gemessen. N5 reach auch ohne Sicht-Verbindungsstücke berechnen
+- Nachgemessen (Scratchpad b20_filtered.py, b20_stress.py, b20_cases2.py; CPU frei): H1 bestätigt, A 297 ms. Variante A2: je Versatz nur Querstriche, deren Verbindungsstück fast parallel zum Versatz liegt (|sin| ≤ 4·reach/L). Begründung: Eine Verbindung, die den Querstrich trifft und das Verbindungsstück nicht schneidet, ist parallel bis auf 2·reach/L, sonst schneidet sie das Verbindungsstück selbst. A2 auf der Stadt mit Lücken 99 ms, ohne Lücken 100 ms (jetzt 96 und 94 ms), Beschriftung gleich A. Zufallstest 12 000 Lagen gleich A (1 Leck = 202-857, 43 289 Paare, 33 nicht eingeordnet). Feste Fälle 2-231, 5460, 11314, 13385, 13863: jetzt undicht, mit A und A2 dicht, auch mit ferner Wand
+- Nachtrag zu Plan 44 Schritt 2 (vorgeschlagen, Freigabe offen):
+  - Bau wie A2: Querstriche in eigener Funktion, `blocked_connections` gibt `_mark` je Versatz die Wände und Strecken aus `_segments` plus die passenden Querstriche. reach außerhalb des Zweigs (N5). Querstriche für Sicht-Verbindungsstücke und alle Strecken aus micro_closures (N4)
+  - Tests: die fünf festen Fälle einzeln, dazu einer mit ferner Wand; Gegenprobe beweist je Fall rot ohne Querstriche. Vollständige Prüfung in test_unit41 (labels_brute) bekommt alle Querstriche ungefiltert: Gleichheit belegt, dass der Filter nichts ändert. Zufallsräume mit Lücken unter 1 px, Zellmitte in der Lücke, innen und außen ohne Zellen nahe den Kanten. Stresslage Test-Stadt mit 0,3-px-Lücken unter 200 ms. N1 auf Ebene der Bereichsnummern mit Lücke 1e-12 und 5e-7
+  - Gegenproben: Querstriche weg; Filter nur exakt parallel; Filter ohne Faktor (2·reach/L); Querstrich parallel statt senkrecht. Gestrichen: "Länge null" und "nur Sicht-Verbindungsstücke" (M3); der Querstrich der Mikro-Ecke bleibt als Vorsorge, seine Gegenprobe kann nicht rot werden
+  - Entscheidungslog: E-161 als Nachtrag zu E-160 (Filter, Zellmitte in der Lücke, Grenze N1, 88 Prozent)
+  - Größtes Risiko: Filter zu eng durch Rundung bei sehr kurzen Verbindungsstücken (dann wie heute undicht). Gegenmittel Faktor 2 und Gleichheitstest gegen ungefilterte Prüfung. Alternative: ungefilterte Querstriche mit schnellerem exakten Kriterium ohne Brüche (mehr Code in cuts)
+  - Kurze zweite Prüfung, beschränkt auf Filter, Laufzeit und Tests, vor dem Bau
+
+## Aktueller Stand (2026-12-07, Nachtrag Plan 44 Schritt 2 freigegeben)
+- Entscheidung Emil im Chat (2026-12-07): Nachtrag mit Variante A2 ja, kurze zweite Prüfung vor dem Bau ja (Bericht nach C:\dnd-tool-analyse\pruefung-44b.md)
+- E-161 wird nach der zweiten Prüfung eingetragen, damit ihr Ergebnis einfließt
+
+## Aktueller Stand (2026-12-07, zweite Prüfung zu Plan 44 eingeordnet, Plan 44 gebaut)
+- Zweite Prüfung (Bericht im Chat): Filter richtig, kein zusätzliches Leck. H1 geplanter Gleichheitstest wirkungslos (Zufallsräume treffen B-20 nie). M1 Laufzeit bei Mikro-Lücken an allen Wandenden schon heute über 200 ms (430 bis 470 ms), mit A2 520 bis 550 ms. M2 Gegenprobe "ohne Faktor" kann nicht rot werden. M3 ferne Wand nur bei 11314 und 2-231 undicht. N1 Herleitung: A2 sperrt höchstens, was A sperrt (Verbindungen, die vor der Linie des Verbindungsstücks enden, sind echt). N2 N1-Test der Probe wirkungslos. N3 reach der Probe anders als im Projekt. N4 "exakt parallel" als Gleitkomma-Kreuzprodukt 0
+- Einordnung Claude (Einzelheiten im freigegebenen Plan): Leck-Lagen als Testdaten mit Selbstprüfung, Fall mit ferner Wand aus 11314, Gegenprobe "ohne Faktor" ersetzt, streifende Verbindung nur dokumentiert, Zufallsräume mit Mitte in der Lücke entfallen (treffen zu selten, 26 feste Lagen ersetzen sie). M1 als Frage an Emil
+- Gebaut (`vision/areas.py`): `_parts` liefert Strecken und Querstriche (`_Strokes`) in einem Durchgang, `_segments` unverändert nach außen. Gemeinsame Reichweite für Verlängerung und Querstrich, auch ohne Verbindungsstücke der Sicht. `_cross_strokes` für Sicht-Verbindungsstücke und alle Strecken aus micro_closures. `_strokes_for` filtert je Versatz (|sin| ≤ 4·reach/L). `blocked_connections` gibt `_mark` je Versatz Strecken plus passende Querstriche
+- Tests `tests/test_unit44.py` (60): fünf feste Fälle, 11314 mit ferner Wand und 20 Leck-Lagen des Zufallstests (`tests/data/b20_lagen.json`) je dicht mit und undicht ohne Querstriche; Gleichheit mit vollständiger Prüfung mit allen Querstrichen auf allen 26 Lagen, ohne Querstriche jede Lage abweichend; Reichweite bei ferner Wand und ohne Sicht-Verbindungsstücke; Filter nur fast parallel, Schranke bei 3 und 5·reach/L, kurze Stücke in jedem Versatz; Test-Stadt mit 0,3-px-Lücken unter 200 ms. `tests/test_unit41.py`: vollständige Prüfung mit allen Querstrichen
+- Gegenproben (5): Querstriche weg, Filter nur exakt parallel, Filter um Faktor 1000 zu eng (erst nach Schranken-Test erkannt), Querstrich parallel statt senkrecht, Mikro-Querstriche weg (nur über den Reichweite-Test, kein Leckfall nur mit Mikro-Ecke bekannt). Alle erkannt
+- Ganze Suite: 2442 grün, 2 übersprungen. Langfassung grün: mit Sicht 19,9 min, langsamste Aktion 943 ms, Speicher -6 MB; ohne Sicht 2,3 min, -12 MB
+- Offen: Antwort Emil zu M1 (Grenze dokumentieren), danach E-161, Commit
+
+## Aktueller Stand (2026-12-07, Plan 44 abgeschlossen bis auf Commit)
+- Antwort Emil im Chat (2026-12-07): Laufzeit bei massenhaft Mikro-Lücken als bekannte Grenze dokumentieren, keine Abhilfe jetzt (E-161)
+- E-161 eingetragen. Offen: Commit
