@@ -59,6 +59,8 @@ def read_library_json(file: Path) -> tuple[Any, str | None]:
         data = json.loads(raw.decode(ENCODING))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Bibliothek nicht lesbar: {error}") from error
+    except RecursionError as error:  # zu tief verschachtelt: sperren statt abstürzen (B-04)
+        raise ValueError("Bibliothek nicht lesbar: zu tief verschachtelt.") from error
     return data, hashlib.sha256(raw).hexdigest()
 
 

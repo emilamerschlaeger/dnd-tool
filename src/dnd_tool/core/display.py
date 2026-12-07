@@ -40,6 +40,15 @@ OPTIONAL_FIELDS = frozenset({"explored_dim", "fade_ms"})
 PROFILE_NAMES = ("Monitor", "Beamer")  # feste Profile (E-053)
 
 
+def _finite(value: float) -> bool:
+    """Endlich und als float darstellbar: Eine sehr große ganze Zahl wirft sonst
+    OverflowError beim Start (B-05 der Analyse)."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _clamp(value: float, bounds: tuple[float, float]) -> float:
     return min(max(value, bounds[0]), bounds[1])
 
@@ -119,7 +128,7 @@ class DisplaySettings:
                 ok = (
                     isinstance(value, (int, float))
                     and not isinstance(value, bool)
-                    and math.isfinite(value)
+                    and _finite(value)
                 )
             if not ok:
                 problems.append(f"{f.name} ungültig")

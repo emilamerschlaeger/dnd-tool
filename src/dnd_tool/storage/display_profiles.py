@@ -42,7 +42,7 @@ def load_profiles(file: Path) -> tuple[DisplayProfiles, str | None]:
         return defaults, "Noch keine Anzeige-Profile gespeichert, Standardwerte aktiv."
     try:
         data = json.loads(file.read_text(encoding=ENCODING))
-    except OSError, UnicodeDecodeError, ValueError:
+    except OSError, UnicodeDecodeError, ValueError, RecursionError:  # B-04
         return defaults, "Anzeige-Profile nicht lesbar, Standardwerte aktiv (Datei unverändert)."
     if not isinstance(data, dict) or data.get("format") != FORMAT_VERSION:
         return defaults, "Anzeige-Profile in unbekanntem Format, Standardwerte aktiv."

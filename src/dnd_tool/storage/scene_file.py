@@ -33,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from dnd_tool.core.grid import Grid
+from dnd_tool.core.grid import MIN_CELL_PX, Grid
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
     LIGHT_AREA_LEVELS,
@@ -65,6 +65,9 @@ READABLE_VERSIONS = {1, 2, 3, 4}
 FOG_ENCODING = "bits+zlib+base64"
 LIGHT_AREAS_ENCODING = "bytes+zlib+base64"  # ein Byte je Maskenpunkt, Werte 0 bis 3
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
+# Größte Kartenseite beim Laden (E-162, B-13 der Analyse): Die Maße belegen Speicher für
+# Fog und Lichtbereiche, bevor das Kartenbild verglichen wird
+MAX_MAP_SIDE = 20_000
 
 # Vollständigkeit (Prüfung M1): Jedes Feld ist entweder gespeichert oder bewusst nicht.
 TOKEN_SAVED = {
@@ -180,12 +183,17 @@ def decode_fog(fog_data: Any, scene: Scene) -> np.ndarray:
     data = fog_data.get("data")
     if not isinstance(data, str):
         raise ValueError("Fog-Maske: Daten fehlen.")
+    count = width * height
+    expected = (count + 7) // 8
     try:
-        raw = zlib.decompress(base64.b64decode(data, validate=True))
+        # Mit Obergrenze wie die Lichtbereiche (B-06 der Analyse): Eine beschädigte Datei darf
+        # nicht beliebig anwachsen
+        unpacker = zlib.decompressobj()
+        raw = unpacker.decompress(base64.b64decode(data, validate=True), expected + 1)
+        rest = unpacker.unconsumed_tail or not unpacker.eof or unpacker.unused_data
     except (binascii.Error, zlib.error) as error:
         raise ValueError(f"Fog-Maske ist beschädigt: {error}") from error
-    count = width * height
-    if len(raw) != (count + 7) // 8:  # Länge vor dem Entpacken prüfen (Risiko Bitverschiebung)
+    if len(raw) != expected or rest:  # Länge prüfen (Risiko Bitverschiebung)
         raise ValueError("Fog-Maske hat die falsche Länge.")
     bits = np.unpackbits(np.frombuffer(raw, dtype=np.uint8), count=count)
     return bits.reshape(height, width).astype(bool)
@@ -454,7 +462,17 @@ def _require(data: dict[str, Any], key: str, kind: type | tuple[type, ...], wher
         raise ValueError(f"Falscher Typ: {where}{key}")
     if not isinstance(value, kind):
         raise ValueError(f"Falscher Typ: {where}{key}")
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not _finite(value):
+        # NaN, Unendlich und ganze Zahlen jenseits von float (B-03 der Analyse, E-162)
+        raise ValueError(f"Keine endliche Zahl: {where}{key}")
     return value
+
+
+def _finite(value: float) -> bool:
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # ganze Zahl zu groß für float
+        return False
 
 
 NUMBER = (int, float)
@@ -477,17 +495,27 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         raise ValueError("Falscher Typ: map.file_size")
     if width <= 0 or height <= 0:
         raise ValueError("Kartengröße muss positiv sein.")
+    if max(width, height) > MAX_MAP_SIDE:
+        raise ValueError(
+            f"Kartengröße {width} × {height} px, höchstens {MAX_MAP_SIDE} px je Seite."
+        )
     scene = Scene(width, height)
 
     grid_data = data.get("grid")
     if grid_data is not None:
         if not isinstance(grid_data, dict):
             raise ValueError("Falscher Typ: grid")
+        cell_size = float(_require(grid_data, "cell_size", NUMBER, "grid."))
+        if not MIN_CELL_PX <= cell_size <= max(width, height):
+            # E-162: wie die Kalibrierung (E-152), höchstens eine Zelle über die ganze Karte
+            raise ValueError(
+                f"Zellgröße {cell_size:g} px, erlaubt {MIN_CELL_PX:g} bis {max(width, height)} px."
+            )
         scene.set_grid(
             Grid(
                 origin_x=float(_require(grid_data, "origin_x", NUMBER, "grid.")),
                 origin_y=float(_require(grid_data, "origin_y", NUMBER, "grid.")),
-                cell_size=float(_require(grid_data, "cell_size", NUMBER, "grid.")),
+                cell_size=cell_size,
             )
         )
     scene.set_player_grid_visible(_require(data, "player_grid_visible", bool, ""))
@@ -766,7 +794,11 @@ def load_scene(file: Path, base_dir: Path) -> LoadedScene:
         if isinstance(error, json.JSONDecodeError):
             raise ValueError(f"Szenendatei ist beschädigt ({file.name}): {error}") from error
         raise
-    except (OSError, TypeError, KeyError, AttributeError) as error:
+    except RecursionError as error:  # zu tief verschachtelt (B-04 der Analyse)
+        raise ValueError(
+            f"Szenendatei ist beschädigt ({file.name}): zu tief verschachtelt."
+        ) from error
+    except (OSError, TypeError, KeyError, AttributeError, OverflowError) as error:
         raise ValueError(f"Szene konnte nicht geladen werden ({file.name}): {error}") from error
 
 
@@ -850,6 +882,6 @@ def scenes_for_map(scenes_dir: Path, base_dir: Path, map_path: Path) -> list[str
             same_file = Path(reference).name == map_path.name and map_data.get("file_size") == size
             if same_path or same_file:
                 found.append((file.stat().st_mtime, name))
-        except OSError, ValueError, KeyError, TypeError:
+        except OSError, ValueError, KeyError, TypeError, RecursionError:  # B-04
             continue
     return [name for _, name in sorted(found, reverse=True)]

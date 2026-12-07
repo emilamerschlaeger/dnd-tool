@@ -3968,3 +3968,16 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Abweichung vom Plan: Die Spielerfigur-Prüfung "Sicht vom Ziel" entfällt als eigener Test, die exakte Endposition vor dem nächsten Greifen deckt sie ab
 - Ganze Suite: 2461 grün, 2 übersprungen. Kein Langtest (E-120)
 - Offen: Commit 45a, dann 45b
+
+## Aktueller Stand (2026-12-07, Plan 45b gebaut: manipulierte Dateien)
+- Plan 45a committet (717cda2)
+- B-03 (E-162): `_require` lehnt NaN, Unendlich und ganze Zahlen jenseits von float ab ("Keine endliche Zahl"). Zellgröße aus der Datei zwischen 8 px und der größeren Kartenseite
+- B-13 (E-162): Kartenmaße über MAX_MAP_SIDE = 20 000 px je Seite abgelehnt, bevor die Szene angelegt wird
+- B-04: RecursionError als ValueError bei Szene, Szenenliste (Datei übersprungen), Bibliotheken (gesperrt) und Anzeige-Profil (Standardwerte mit Hinweis). OverflowError beim Szenenladen ebenfalls als ValueError
+- B-05: Anzeige-Profil wertet eine zu große ganze Zahl als ungültig (Standardwert mit Hinweis)
+- B-06: Fog-Maske mit Obergrenze entpackt wie die Lichtbereiche, Bytes hinter dem Ende abgelehnt
+- Tests `tests/test_unit45b.py` (43): NaN, Unendlich, riesige Zahl je Grid-Feld und Token-Koordinate, Kartenmaße, Zellgrenzen 7,9 / 8 / 400 / 400,5 px und 1e308, normale Szene lädt; tiefes JSON für Szene, Bibliothek, Szenenliste, Profil; riesige Zahl im Profil; Fog-Bombe unter 2 MB Spitze, falsche Länge, Bytes dahinter, Rundweg; Karte 20 001 und 200 000 px abgelehnt unter 5 MB Spitze, 20 000 px lädt
+- Gegenproben (12): alle erkannt, "Überlauf als endlich" erst nach geschärftem Test (Meldung verlangt)
+- Alle sieben Szenen im Ordner szenen/ laden weiter (nur gelesen; Zellen etwa 100 px, Karten bis 3200 px)
+- Ganze Suite: 2504 grün, 2 übersprungen. Kein Langtest (E-120)
+- Offen: Commit 45b, dann 45c
