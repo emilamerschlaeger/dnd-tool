@@ -11,12 +11,14 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+import weakref
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QGuiApplication, QImageReader, QPixmap
+from PySide6.QtGui import QGuiApplication, QImageReader, QPixmap, QScreen
 from PySide6.QtWidgets import QApplication
 
 from dnd_tool.core.camera import PlayerCamera
@@ -96,6 +98,7 @@ AUTOSAVE_INTERVAL_MS = 30_000  # E-043
 UNSAVED_BACKUP_PROTECTED = (
     "Ungespeicherte Szenen werden nicht automatisch gesichert (ältere Sicherung geschützt)"
 )
+PLAYER_SCREEN_LOST = "Beamer getrennt: Spielerfenster als normales Fenster"
 
 
 def default_base_dir() -> Path:
@@ -211,6 +214,7 @@ class App:
         self.autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
         self.autosave_timer.timeout.connect(self.autosave_tick)
         self._update_title()
+        self._watch_screens()
 
     # --- Aufbau ---
 
@@ -928,6 +932,44 @@ class App:
         self.dm_renderer.set_player_frame(region)
         if region is not None:
             self.player_window.show_region(*region)
+
+    def _watch_screens(self) -> None:
+        """Beamer abgezogen oder angesteckt (B-15 der Analyse 2). Über eine schwache
+        Referenz: Die Signale gehören der QApplication und überleben diese App."""
+        app = QGuiApplication.instance()
+        if app is None:
+            return
+        me = weakref.ref(self)
+
+        def removed(screen: QScreen) -> None:
+            target = me()
+            if target is not None and shiboken6.isValid(target.player_window):
+                target.on_screen_removed(screen)
+
+        def added(_screen: QScreen) -> None:
+            target = me()
+            if target is not None and shiboken6.isValid(target.dm_window):
+                target.dm_window.refresh_actions()
+
+        app.screenRemoved.connect(removed)
+        app.screenAdded.connect(added)
+
+    def on_screen_removed(self, screen: QScreen) -> None:
+        """Verschwindet der Bildschirm des Spielerfensters im Vollbild oder bleibt kein
+        zweiter, wird es ein normales Fenster auf dem Hauptbildschirm. Sonst läge das
+        Spielerbild im Vollbild über dem DM-Fenster. Zurück ins Vollbild nur per Knopf."""
+        window = self.player_window
+        app = QGuiApplication.instance()
+        if window.isFullScreen() and app is not None:
+            remaining = choose_player_screen(app)
+            if window.screen() is screen or remaining is None or remaining is screen:
+                window.leave_fullscreen()
+                primary = app.primaryScreen()
+                if window.windowHandle() is not None and primary is not None:
+                    window.windowHandle().setScreen(primary)
+                    window.move(primary.availableGeometry().topLeft())
+                self.dm_window.statusBar().showMessage(PLAYER_SCREEN_LOST, 15000)
+        self.dm_window.refresh_actions()
 
     def can_player_fullscreen(self) -> bool:
         app = QGuiApplication.instance()

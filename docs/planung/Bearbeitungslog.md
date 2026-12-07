@@ -4004,3 +4004,21 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Tests `tests/test_unit45d.py` (4): 20 001 px Breite und Höhe abgelehnt, 20 000 px öffnet, Kartenwechsel auf zu große Karte lässt die alte Szene stehen. Gegenprobe (Grenze weg) erkannt
 - Ganze Suite: 2527 grün, 2 übersprungen. Kein Langtest (E-120)
 - Offen: Commit 45d. Danach Paket 1d (Checkliste M2) oder Gruppe 2
+
+## Aktueller Stand (2026-12-07, Plan 46 freigegeben: Paket 1d)
+- Plan 45d committet (3b7556a)
+- B-02 ist schon behoben (save_display fängt ValueError und meldet), nur der Eintrag in die Checkliste fehlt
+- Plan 46: 46a App hört auf screenRemoved und screenAdded. Abziehen: Spielerfenster verlässt das Vollbild, wenn kein zweiter Bildschirm bleibt, normales Fenster auf dem Laptop, Knöpfe neu, Meldung. Anstecken: nur Knöpfe neu, kein Vollbild von selbst. Tests über direkten Aufruf der Behandlung (offscreen ein Bildschirm), Gegenprobe. 46b Checkliste M2: Kabel ziehen (B-15), Profil schreibgeschützt (B-02), Monster-Bild mit großem Überstand (N3 zu 43b), Vorlage R-05 bei der Entscheidung dämmrig
+- Größtes Risiko: Windows verschiebt das Fenster vor dem Signal, Nachweis erst am Beamer. Alternative: nur Checkliste
+- Entscheidung Emil im Chat (2026-12-07): Plan 46 ja
+
+## Aktueller Stand (2026-12-07, Plan 46a gebaut: Beamer abgezogen oder angesteckt)
+
+- B-15 umgesetzt in `app.py`: Die App hört auf `screenRemoved` und `screenAdded` der QApplication (über eine schwache Referenz, weil die Signale die App überleben).
+- Abziehen: Ist das Spielerfenster im Vollbild und verschwindet sein Bildschirm oder bleibt kein zweiter übrig, verlässt es das Vollbild, wandert auf den Hauptbildschirm, und die Statuszeile meldet "Beamer getrennt: Spielerfenster als normales Fenster". Die Knöpfe werden neu geprüft.
+- Anstecken: nur die Knöpfe neu prüfen, kein automatisches Vollbild.
+- Tests: `tests/test_unit46a.py` mit 9 Tests (echtes Signal der QApplication, eigener und fremder Bildschirm, kein zweiter übrig, Knopf an und aus, echtes Verlassen des Vollbilds, gelöschte App am Signal).
+- Gegenproben: 6 Sabotagen, alle rot. Die Probe "kein zweiter Bildschirm ignoriert" blieb zuerst grün, dafür kam ein eigener Test dazu.
+- Volle Suite grün: 2536 bestanden, 2 übersprungen. Kein Langtest, weil weder Sicht noch Renderer noch Snapshot geändert wurden (E-120).
+- Grenze [Wahrscheinlich]: Offscreen kennt nur einen Bildschirm, das echte Abziehen prüft erst der Praxis-Check am Beamer (Checkliste, 46b).
+- Nächster Schritt: Commit 46a nach Freigabe, danach 46b (Checkliste ergänzen).
