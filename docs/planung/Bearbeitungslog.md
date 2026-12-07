@@ -4072,3 +4072,14 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 5, alle rot. Eine reine Zeit-Sabotage (Kopie zurück) erkennt kein Test, bewusst
 - Ganze Suite: 2660 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min
 - Paket 2a damit gebaut. Nächster Schritt: Commit 47d nach Freigabe, danach Prüfung nach dem Bau in frischer Sitzung über 47a bis 47d (Plan 47)
+
+## Aktueller Stand (2026-12-07, Prüfung nach dem Bau zu Plan 47 eingeordnet)
+- Plan 47d committet (893f0ed). Paket 2a damit im Repo (47a bis 47d)
+- Prüfung nach dem Bau in frischer Sitzung, Bericht im Chat (keine Datei pruefung-47.md). Kein hoher Befund, nach E-158 keine Pflicht-Nacharbeit
+- M1: 47a ist bei kollinearen Strecken mit Lücke nicht bitgleich in den Strahlzielen. Die alte Schnittformel fand dort Scheinschnittpunkte aus Rundungsrauschen (Nenner knapp über 1e-12), der Vorfilter verwirft das Paar. Nachrechnung Claude am Beispiel des Berichts: Strecken gleich, Ziele 9 → 8, das fehlende liegt auf der Wand, Sichtmaske an 60 Blickpunkten gleich. Kein Leck: alle Wandendpunkte und echten Schnittpunkte bleiben Ziele [Sicher für Teilmenge, Wahrscheinlich für "nie ein Leck"]
+- Korrektur zu "Plan 47a gebaut": Der Satz "0 Treffer in 7000 Lagen" gilt nur für die gerundeten und seitlich versetzten Lagen der Vorprobe, nicht für kollineare Strecken mit krummen Gleitkommazahlen
+- Korrektur zu "Plan 47c gebaut": Der Satz "ein Test hält das Verhalten fest" (-0.0) stimmt nicht. Der Test schlägt bei getrennten Schlüsseln nicht an, nur eine Wand der Länge null von (-0.0, 50) nach (0.0, 50) zeigte den Unterschied (N1)
+- N2 Grobfilter in 47a sortiert kaum aus (Blöcke in Streckenreihenfolge, nicht nach x). Ergebnis richtig, Rahmenprüfung bleibt quadratisch. Merkposten vor W5
+- Für E-157 gesammelt: M1-Test (kollinear mit krummen Gleitkommazahlen, Teilmenge der Ziele prüfen), N1 (Wand der Länge null mit -0.0), N3 einsum-Schreibweise (numpy fest auf 2.5.4, Tests würden rot), N4 sehr große Koordinaten (BOX_PAD bis etwa 1e9 px, check_wall prüft keine Größe), N5 Fehlerweg in `_update_walls` (Felder halb erneuert, Muster älter als 47b), N6 schmale Karten in 47d kaum mit Wänden
+- Entscheidung Emil im Chat (2026-12-07): Abweichung von Plan 47 angenommen, Strahlziele Teilmenge statt bitgleich (E-165)
+- Nächster Schritt: Commit der Einordnung nach Freigabe, danach Plan für Paket 2b

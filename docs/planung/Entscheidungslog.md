@@ -173,6 +173,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-162 | 2026-12-07 | K7, Laden (Plan 45b, B-03, B-13 der Analyse): Zahlen in Szenendateien müssen endlich sein. Die Zellgröße aus der Datei muss zwischen 8 px (wie E-152) und der größeren Kartenseite liegen, Kartenmaße höchstens 20 000 px je Seite. Sonst bricht das Laden mit Meldung ab | Analyse 2, Plan 45 Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-163 | 2026-12-07 | T4, Token-Bibliothek (Plan 45c, B-28 der Analyse 2b): Eine Token-Farbe, die nicht die Form #RRGGBB hat, wird beim Laden der Szene durch die Standardfarbe ersetzt, mit Hinweis. Die Szene lädt weiter, die Bibliothek bleibt benutzbar | Analyse 2b, Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-164 | 2026-12-07 | T4, Bibliotheken (Plan 45c, B-29 der Analyse 2b): Vorlagennamen werden nur ohne Groß- und Kleinschreibung verglichen (lower statt casefold). "Maße" und "Masse" sind verschiedene Namen | Analyse 2b, Vorschlag Claude, Entscheidung Emil im Chat | gültig |
+| E-165 | 2026-12-07 | F2, Wandvorbereitung (Plan 47a, B1 der Analyse 1, M1 der Prüfung nach dem Bau): Mit dem Vorfilter über Begrenzungsrahmen sind Strecken, Verbindungsstücke und Türen in `Prepared` bitgleich, die Strahlziele eine Teilmenge der alten. Es fehlen nur Scheinschnittpunkte aus Rundungsrauschen bei kollinearen Strecken mit Lücke (Rahmen weiter als BOX_PAD getrennt). Sie liegen auf einer Wand, die Sichtmaske bleibt gleich. Abweichung von der Zusage "bitgleich" in Plan 47 angenommen | Prüfung nach dem Bau zu Plan 47, Nachrechnung Claude (Beispiel aus dem Bericht, 60 Blickpunkte gleich), Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -434,3 +435,5 @@ Umgesetzt (Claude, 2026-12-07): E-160 (B-20, Querstrich in Verbindungsstücken) 
 Umgesetzt (Claude, 2026-12-07): E-161 (Nachtrag zu E-160: Filter der Querstriche, Grenzen) neu.
 
 Umgesetzt (Claude, 2026-12-07): E-162 (Ladegrenzen), E-163 (fremde Token-Farbe) und E-164 (Vorlagennamen mit lower) neu.
+
+Umgesetzt (Claude, 2026-12-07): E-165 (Strahlziele nach Plan 47a als Teilmenge) neu.
