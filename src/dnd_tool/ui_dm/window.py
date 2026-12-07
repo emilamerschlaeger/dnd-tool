@@ -147,6 +147,9 @@ RECALIBRATED_WITH_WALLS = (
 # Grundlage der Akzeptanz von K3 (Entscheidung Emil, Variante A).
 PRECISE_ZOOM = 4.0
 ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
+STEEP_CORNERS = (
+    "Achtung: Die zweite Ecke liegt fast senkrecht unter der ersten. Ecken und Feldzahl prüfen."
+)
 
 # Fog-Pinsel (F1, E-044): Durchmesser in Feldern
 BRUSH_SIZES: dict[float, str] = {0.5: "½ Feld", 1.0: "1 Feld", 2.0: "2 Felder", 4.0: "4 Felder"}
@@ -1811,6 +1814,8 @@ class DmWindow(QMainWindow):
             f"Grid gesetzt: {calibration.grid.cell_size:.1f} px pro Feld, "
             f"{calibration.cells_x} × {calibration.cells_y} Felder zwischen den Ecken."
         )
+        if calibration.steep:
+            text += f" {STEEP_CORNERS}"
         if calibration.is_suspicious:
             text += (
                 f" Achtung: waagerecht und senkrecht weichen um "

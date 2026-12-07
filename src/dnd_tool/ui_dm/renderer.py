@@ -774,8 +774,13 @@ class DmRenderer:
         )
 
     def drag_started(self) -> None:
-        # Greifen während des Gleitens: Gleiten endet an der aktuellen Stelle
-        self.stop_glide()
+        # Greifen während des Gleitens: dasselbe Token hält an der aktuellen Stelle an, ein
+        # anderes beendet das Gleiten exakt im Zielfeld (T5, B-14 der Analyse 2)
+        gliding = {token_id for token_id, _, _ in self._glide_targets}
+        if gliding & set(self.selected_ids()):
+            self.stop_glide()
+        else:
+            self.finish_glide()
         self.dragging = True
         self._begin_motion(self.selected_ids())
 

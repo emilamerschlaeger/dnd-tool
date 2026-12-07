@@ -3949,3 +3949,22 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-12-07, Plan 44 abgeschlossen bis auf Commit)
 - Antwort Emil im Chat (2026-12-07): Laufzeit bei massenhaft Mikro-Lücken als bekannte Grenze dokumentieren, keine Abhilfe jetzt (E-161)
 - E-161 eingetragen. Offen: Commit
+
+## Aktueller Stand (2026-12-07, Plan 45 freigegeben: Paket 1c)
+- Plan 44 committet (fb63c82)
+- Plan 45 (Paket 1c der Einordnung), drei Einheiten mit je eigenem Commit:
+  - 45a Bedienung: B-22 nach E-152 (Zellen unter 8 px abgelehnt mit Meldung, Warnung bei fast senkrechten Ecken, Grid nur mit endlichen Werten). B-14 (anderes Token gegriffen: Gleiten beenden, exakt ins Ziel; dasselbe Token: anhalten)
+  - 45b Manipulierte Dateien: B-03 (endliche Zahlen, Zellgröße 8 px bis größere Kartenseite), B-04 (RecursionError wie ValueError an vier Ladestellen), B-05 (OverflowError im Anzeige-Profil ungültig), B-06 (Fog-Maske mit Obergrenze entpacken), B-13 (Kartenmaße höchstens 20 000 px je Seite vor dem Anlegen der Szene)
+  - 45c Bibliotheken: B-28 (E-163), B-29 (E-164), B-30 (Namen in Rückfragen maskieren)
+  - Tests je Befund mit Gegenprobe, aus den Analyse-Tests übernommen, Bedienung über echte Ereignisse. Ganze Suite je Einheit, kein Langtest (Sicht, Spieler-Renderer, Snapshot unberührt, E-120). Eine Prüfung in frischer Sitzung nach 45c für alle drei
+  - Größtes Risiko: neue Ladegrenzen lehnen echte alte Szenen ab (Bestand 100 px je Feld, größte Karte 5800 px). Alternative: nur endliche Werte prüfen
+- Entscheidungen Emil im Chat (2026-12-07): Plan 45 ja, B-28 Standardfarbe mit Hinweis ja (E-163), B-29 lower ja (E-164), B-11 nach M2 ja. Ladegrenzen als E-162
+
+## Aktueller Stand (2026-12-07, Plan 45a gebaut: Kalibrierung und Gleiten)
+- B-22 (E-152): `grid_from_corners` lehnt Zellen unter MIN_CELL_PX = 8 px ab (geprüft auf der gemittelten Zelle, damit auch knapp darunter), Meldung in der Statuszeile wie bisher bei Fehlern. `Calibration.steep`, wenn der waagerechte Abstand unter einem Fünftel des senkrechten liegt (STEEP_RATIO), Warnung STEEP_CORNERS beim Setzen. `Grid` verlangt endliche Werte
+- B-14 (T5): `drag_started` hält das Gleiten nur an, wenn ein gleitendes Token gegriffen wird. Sonst `finish_glide`: alle gleitenden Tokens exakt ins Zielfeld, Ablegen wie am Ende des Gleitens
+- Tests `tests/test_unit45a.py` (19): Grenze 8 / 7,9 px, gemittelte Zelle, Grid mit NaN und Unendlich je Feld, steil ja/nein; Fehlklick mit echten Klicks bei 400 % für 10, 100, 1000 Felder abgelehnt unter 1 s; steile Ecken mit Warnung; normale Kalibrierung ohne Warnung; anderes Token beendet das Gleiten exakt im Ziel, dasselbe Token hält an (echte Mausereignisse)
+- Gegenproben (5): Mindestzelle weg, Endlich-Prüfung weg, Warnung weg, immer anhalten, immer beenden. Alle erkannt
+- Abweichung vom Plan: Die Spielerfigur-Prüfung "Sicht vom Ziel" entfällt als eigener Test, die exakte Endposition vor dem nächsten Greifen deckt sie ab
+- Ganze Suite: 2461 grün, 2 übersprungen. Kein Langtest (E-120)
+- Offen: Commit 45a, dann 45b
