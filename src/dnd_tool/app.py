@@ -530,7 +530,7 @@ class App:
         try:
             template = LightTemplate(clean_name(raw_name), kind, bright, dim)
             taken = template.name in changed and (
-                old is None or template.name.casefold() != old.casefold()
+                old is None or template.name.lower() != old.lower()  # E-164
             )
             if taken:
                 return f"Eine Lichtvorlage „{template.name}“ gibt es schon."

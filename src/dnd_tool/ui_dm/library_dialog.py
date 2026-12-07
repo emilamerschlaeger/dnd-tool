@@ -13,10 +13,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QListWidget,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
 )
+
+from dnd_tool.ui_dm.messages import ask_yes_no, show_message
 
 
 class LibraryDialog(QDialog):
@@ -74,17 +75,14 @@ class LibraryDialog(QDialog):
         return name if ok else None
 
     def confirm_delete(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return ask_yes_no(
             self,
             "Vorlage löschen",
             f"Vorlage „{name}“ aus der Bibliothek löschen? Tokens in Szenen bleiben.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
         )
-        return answer == QMessageBox.StandardButton.Yes
 
     def show_problem(self, message: str) -> None:
-        QMessageBox.warning(self, "Token-Bibliothek", message)
+        show_message(self, "Token-Bibliothek", message)
 
     def rename_selected(self) -> None:
         old = self.selected()

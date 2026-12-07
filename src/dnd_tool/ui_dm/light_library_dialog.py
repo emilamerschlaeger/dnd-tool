@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -36,6 +35,7 @@ from dnd_tool.core.scene import (
     LIGHT_RANGE_STEP,
     valid_light_values,
 )
+from dnd_tool.ui_dm.messages import ask_yes_no, show_message
 
 # Eingaben im Dialog: Name (roh, die App bereinigt), Art, hell, dämmrig
 TemplateInput = tuple[str, str, int, int]
@@ -197,7 +197,7 @@ class LightLibraryDialog(QDialog):
             item = QListWidgetItem(f"{t.name} ({kind}, {t.bright} / {t.dim} Fuß)")
             item.setData(Qt.ItemDataRole.UserRole, t.name)
             self.list.addItem(item)
-            if select is not None and t.name.casefold() == select.casefold():
+            if select is not None and t.name.lower() == select.lower():  # E-164
                 row = index
         if templates:
             self.list.setCurrentRow(row)
@@ -225,17 +225,14 @@ class LightLibraryDialog(QDialog):
         return result
 
     def confirm_delete(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return ask_yes_no(
             self,
             "Lichtvorlage löschen",
             f"Vorlage „{name}“ aus der Lichtbibliothek löschen? Gesetzte Lichter bleiben.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
         )
-        return answer == QMessageBox.StandardButton.Yes
 
     def show_problem(self, message: str) -> None:
-        QMessageBox.warning(self, "Lichtbibliothek", message)
+        show_message(self, "Lichtbibliothek", message)
 
     def add_template(self) -> None:
         self._edit(None)

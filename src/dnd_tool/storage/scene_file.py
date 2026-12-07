@@ -25,6 +25,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 import zlib
 from dataclasses import dataclass, field
@@ -43,6 +44,7 @@ from dnd_tool.core.scene import (
     LIGHT_LEVELS,
     MASK_SCALE,
     NOTES_MAX,
+    TOKEN_COLORS,
     TOKEN_SIZES,
     LightSource,
     Scene,
@@ -68,6 +70,10 @@ ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 # Größte Kartenseite beim Laden (E-162, B-13 der Analyse): Die Maße belegen Speicher für
 # Fog und Lichtbereiche, bevor das Kartenbild verglichen wird
 MAX_MAP_SIDE = 20_000
+# Token-Farben in Dateien und Bibliothek (Prüfbefund N6 nach 30)
+COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
+# Ersatz für eine fremde Token-Farbe beim Laden (E-163)
+DEFAULT_TOKEN_COLOR = TOKEN_COLORS["Rot"]
 
 # Vollständigkeit (Prüfung M1): Jedes Feld ist entweder gespeichert oder bewusst nicht.
 TOKEN_SAVED = {
@@ -558,12 +564,20 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
         if not isinstance(gives_vision, bool):
             raise ValueError(f"Falscher Typ: {where}gives_vision")
         sight_dim, sight_dark = _sight_from(token_data, where)
+        color = _require(token_data, "color", str, where)
+        if not COLOR_PATTERN.fullmatch(color):
+            # Fremde Farbe (z. B. "red" aus einer von Hand bearbeiteten Datei): Standardfarbe,
+            # sonst sperrte sie als Vorlage die ganze Token-Bibliothek (E-163, B-28)
+            warnings.append(
+                f"Token {token_id} hatte die unbekannte Farbe {color[:20]!r}, jetzt Rot."
+            )
+            color = DEFAULT_TOKEN_COLOR
         scene.add_token(
             Token(
                 id=token_id,
                 x=float(_require(token_data, "x", NUMBER, where)),
                 y=float(_require(token_data, "y", NUMBER, where)),
-                color=_require(token_data, "color", str, where),
+                color=color,
                 visible_to_players=_require(token_data, "visible_to_players", bool, where),
                 size_cells=size,
                 notes=notes,

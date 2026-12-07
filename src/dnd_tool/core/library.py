@@ -59,7 +59,8 @@ def template_from_token(name: str, token: Token) -> TokenTemplate:
 
 class NamedLibrary[T: _Named]:
     """Vorlagen nach Namen. Gleiche Namen ohne Rücksicht auf Groß- und Kleinschreibung
-    gelten als derselbe Name. Vorlagen sind eingefrorene Dataclasses mit Feld ``name``."""
+    (``lower``, E-164) gelten als derselbe Name. Vorlagen sind eingefrorene Dataclasses
+    mit Feld ``name``."""
 
     def __init__(self, templates: list[T] | None = None) -> None:
         self._templates: dict[str, T] = {}
@@ -68,7 +69,8 @@ class NamedLibrary[T: _Named]:
 
     @staticmethod
     def _key(name: str) -> str:
-        return clean_name(name).casefold()
+        # lower statt casefold: "Maße" und "Masse" bleiben verschieden (E-164, B-29)
+        return clean_name(name).lower()
 
     def _check(self, template: T) -> None:
         """Prüfung je Bibliothek, ValueError bei ungültiger Vorlage."""

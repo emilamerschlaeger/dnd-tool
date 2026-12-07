@@ -16,18 +16,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from dnd_tool.core.library import TokenLibrary, TokenTemplate, clean_name
-from dnd_tool.storage.scene_file import ENCODING, atomic_write_text, map_reference, resolve_map
+from dnd_tool.storage.scene_file import (
+    COLOR_PATTERN,
+    ENCODING,
+    atomic_write_text,
+    map_reference,
+    resolve_map,
+)
 
 LIBRARY_DIR = "bibliothek"
 LIBRARY_FILE = "vorlagen.json"
 LIBRARY_FORMAT = 1
-COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 # --- Gemeinsamer Teil für jede Bibliotheksdatei ---

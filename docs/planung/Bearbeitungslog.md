@@ -3981,3 +3981,13 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Alle sieben Szenen im Ordner szenen/ laden weiter (nur gelesen; Zellen etwa 100 px, Karten bis 3200 px)
 - Ganze Suite: 2504 grün, 2 übersprungen. Kein Langtest (E-120)
 - Offen: Commit 45b, dann 45c
+
+## Aktueller Stand (2026-12-07, Plan 45c gebaut: Bibliotheken)
+- Plan 45b committet (0d5ca6b)
+- B-28 (E-163): Token-Farbe, die nicht #RRGGBB ist, wird beim Laden der Szene Rot (DEFAULT_TOKEN_COLOR), mit Hinweis. COLOR_PATTERN liegt jetzt in storage/scene_file.py, die Bibliothek nutzt dasselbe Muster
+- B-29 (E-164): Vorlagennamen über `lower()` verglichen (NamedLibrary, Umbenennen von Lichtvorlagen in app.py, Auswahl im Lichtdialog). Sortierung bleibt bei casefold
+- B-30: neues Modul `ui_dm/messages.py` (`ask_yes_no`, `show_message`) mit PlainText. Benutzt für Löschen in beiden Bibliotheksdialogen, deren Meldungen, Ersetzen von Token- und Lichtvorlagen, Szene überschreiben, show_error, show_warning und die Startmeldung. Abweichung vom Plan: Text als reiner Text statt `escape`, weil Qt maskierten Text ohne Tags sonst wörtlich mit "&lt;" zeigt
+- Tests `tests/test_unit45c.py` (17): fünf fremde Farben ersetzt mit Hinweis, zwei gültige bleiben; Vorlage aus geladenem Token sperrt die Bibliothek beim nächsten Start nicht; Maße und Masse verschieden, Groß- und Kleinschreibung weiter gleich; Frage und Meldung als reiner Text; die fünf echten Rückfragen mit Namen als reiner Text, echtes Esc heißt Nein
+- Gegenproben (4): Farbprüfung weg, casefold zurück, PlainText weg erkannt. "Esc-Knopf weg" blieb grün: Qt setzt den Nein-Knopf selbst als Esc-Knopf, die Zeile war überflüssig und ist gestrichen
+- Ganze Suite: 2523 grün, 2 übersprungen. Kein Langtest (E-120)
+- Offen: Commit 45c, dann Prüfung in frischer Sitzung für 45a bis 45c

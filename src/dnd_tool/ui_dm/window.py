@@ -63,6 +63,7 @@ from dnd_tool.ui_dm.light_library_dialog import (
     LightValuesDialog,
     TemplateInput,
 )
+from dnd_tool.ui_dm.messages import ask_yes_no, show_message
 from dnd_tool.ui_dm.renderer import DmLightItem, DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.scene_settings_dialog import (
     LOAD_TEXT,
@@ -520,7 +521,7 @@ def ask_start_map(start_dir: Path, suffixes: Iterable[str]) -> Path | None:
 
 
 def show_start_error(message: str) -> None:
-    QMessageBox.warning(None, "Karte öffnen", message)
+    show_message(None, "Karte öffnen", message)
 
 
 class NotesDialog(QDialog):
@@ -1927,14 +1928,11 @@ class DmWindow(QMainWindow):
         return name if ok else None
 
     def confirm_replace_template(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return ask_yes_no(
             self,
             "In Token-Bibliothek speichern",
             f"Eine Vorlage „{name}“ gibt es schon. Ersetzen?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
         )
-        return answer == QMessageBox.StandardButton.Yes
 
     def ask_light_template_name(self, suggestion: str) -> str | None:
         """Name einer Lichtvorlage (F6, E-123). Abbrechen: None."""
@@ -1944,14 +1942,11 @@ class DmWindow(QMainWindow):
         return name if ok else None
 
     def confirm_replace_light_template(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return ask_yes_no(
             self,
             "In Lichtbibliothek speichern",
             f"Eine Lichtvorlage „{name}“ gibt es schon. Ersetzen?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
         )
-        return answer == QMessageBox.StandardButton.Yes
 
     def manage_light_library(
         self,
@@ -1980,14 +1975,11 @@ class DmWindow(QMainWindow):
         return name if ok else None
 
     def confirm_overwrite(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return ask_yes_no(
             self,
             "Speichern unter",
             f"Eine Szene „{name}“ gibt es schon. Überschreiben?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
         )
-        return answer == QMessageBox.StandardButton.Yes
 
     def ask_scene_for_map(self, names: list[str]) -> str | None:
         """Szene zur Karte laden oder neu beginnen (Nachtrag K7).
@@ -2026,10 +2018,10 @@ class DmWindow(QMainWindow):
         return Path(path) if path else None
 
     def show_error(self, title: str, message: str) -> None:
-        QMessageBox.warning(self, title, message)
+        show_message(self, title, message)
 
     def show_warning(self, title: str, message: str) -> None:
-        QMessageBox.information(self, title, message)
+        show_message(self, title, message, warning=False)
 
     # --- Tokens (T3, T2) ---
 
