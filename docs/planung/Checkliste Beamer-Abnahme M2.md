@@ -25,11 +25,13 @@ So läuft der Termin: Claude stellt die Abschnitte nacheinander im Chat vor, mit
 - DM-Fenster und alle Dialoge (Token-Notiz, Lichtbibliothek, Anzeige-Profil, Rückfragen) erscheinen auf dem Laptop, der Beamer zeigt nur das Spielerfenster.
 - Vollbild-Knopf im DM-Fenster schaltet das Vollbild des Spielerfensters aus und wieder ein (F11).
 - Esc im Spielerfenster verlässt das Vollbild.
+- Beamer-Kabel bei Spielerfenster im Vollbild ziehen: Spielerfenster wird ein normales Fenster auf dem Laptop, Statuszeile meldet "Beamer getrennt", Vollbild-Knopf aus. Kabel wieder anstecken: Knopf wieder an, kein Vollbild von selbst, erst F11 bringt es zurück (B-15, Plan 46a).
 
 ## 3. Anzeige-Profil "Beamer" (B3, E-019)
 - Profil "Beamer" anlegen oder wählen. Helligkeit, Kontrast, Fog-Farbe (Schwarz, Dunkelgrau, Dunkelblau), Grid-Stärke und -Farbe, Token-Größe und Standard-Zoom am Beamer einstellen.
 - Profilwechsel ändert die Darstellung sofort, Werte überleben einen Neustart.
 - Zugedeckte Stellen zeigen bei jeder Einstellung nur die Fog-Farbe.
+- Profil speichern, während die Profildatei schreibgeschützt ist (Eigenschaften, "Schreibgeschützt"): Meldung statt Absturz, danach Schreibschutz wieder entfernen (B-02).
 
 ## 4. Lesbarkeit aus 3 bis 4 Metern (Phase 2 Teil B, E-099; F6, E-127)
 - Fog-Kante glatt und klar erkennbar.
@@ -37,6 +39,7 @@ So läuft der Termin: Claude stellt die Abschnitte nacheinander im Chat vor, mit
 - Überblendung beim Aufdecken und von sichtbar zu erkundet ruckelfrei im Vollbild.
 - Lichtstufen hell, dämmrig und dunkel im Spielerbild unterscheidbar (Grundhelligkeit umschalten, Fackel setzen, Lichtbereich dunkel).
 - Tokens und Spielerfiguren lesbar, Grid sichtbar, aber nicht störend.
+- Echtes Monster-Bild mit großem Überstand über sein Feld hinaus: wirkt der Überstand im Spielerbild richtig, ohne Teile unter dem Fog zu zeigen (N3 zur Prüfung von 43b).
 
 ## 5. Tempo im Vollbild (Phase 2 Teil B, E-095, E-128, E-146)
 - Ablegen einer Spielerfigur bis fertiges Spielerbild unter 200 ms (Abnahmemessung durch Claude, 1000 Wandstücke). Am Beamer neu messen, ob der Testspielraum von 210 ms nötig bleibt (E-095).
@@ -58,6 +61,7 @@ So läuft der Termin: Claude stellt die Abschnitte nacheinander im Chat vor, mit
 
 ## 9. Entscheidungen am Beamer (nach den Prüfpunkten)
 - Darstellung von dämmrig im Spielerbild (E-116, E-127).
+  Vorlage R-05 der Analyse 2 für diese Entscheidung: (a) dämmrig leicht abgedunkelt, (b) Dunkelsicht in Graustufen. Beides wäre eine neue Ebene im Spielerbild mit großem Aufwand und hängt am Umbau E-147/E-148.
 - Fog-Kante mit 2 px statt 4 px Verlust, Varianten B und C (E-090, E-108).
 - Merkposten 28b und E-094 (Token-Zuschnitt folgt der radialen Überblendung), beide bis nach dem Beamer-Test zurückgestellt (E-107).
 - Umbau des Spielerbilds (E-147, Variante B, E-148): Ist die heutige Kantenform am Beamer gut? Danach Probe S0 ja oder nein.

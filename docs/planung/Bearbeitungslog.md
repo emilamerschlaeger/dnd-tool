@@ -4022,3 +4022,9 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Volle Suite grün: 2536 bestanden, 2 übersprungen. Kein Langtest, weil weder Sicht noch Renderer noch Snapshot geändert wurden (E-120).
 - Grenze [Wahrscheinlich]: Offscreen kennt nur einen Bildschirm, das echte Abziehen prüft erst der Praxis-Check am Beamer (Checkliste, 46b).
 - Nächster Schritt: Commit 46a nach Freigabe, danach 46b (Checkliste ergänzen).
+
+## Aktueller Stand (2026-12-07, Plan 46b gebaut: Checkliste M2 ergänzt)
+- Plan 46a committet (95765db)
+- Checkliste Beamer-Abnahme M2 um vier Punkte ergänzt: Abschnitt 2 Beamer-Kabel ziehen und anstecken (B-15), Abschnitt 3 Profil bei schreibgeschützter Datei speichern (B-02), Abschnitt 4 echtes Monster-Bild mit großem Überstand (N3 zu 43b), Abschnitt 9 Vorlage R-05 (dämmrig leicht abgedunkelt oder Dunkelsicht in Graustufen) bei der Entscheidung zu dämmrig
+- Kein Code, keine Tests nötig
+- Paket 1d damit fertig. Offen: Commit 46b. Danach Gruppe 2 (Tempo), Sammlung E-157, Aufräumen des Analyse-Ordners
