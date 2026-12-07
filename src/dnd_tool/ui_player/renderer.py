@@ -715,6 +715,8 @@ class PlayerRenderer:
         self._tile_cache_state: tuple | None = None  # (Grid, Anzeige-Stand) der Speicher
         self._changed_blocks: np.ndarray | None = None  # geänderte Blöcke des Abgleichs
         self.partial_updates = True  # Schalter nur für Tests: False rechnet ganze Kacheln
+        # Schalter nur für Tests: False rechnet im Vollweg das Grundbild immer neu (Plan 48a)
+        self.reuse_base = True
         self.partial_tiles = 0  # Zähler der Teil-Updates (Tests)
         # Überblendung (25c): laufende Überblendungen pro Kachel mit Startzeit und Dauer.
         # Ein Taktgeber für alle (M7), Uhr für Tests austauschbar.
@@ -917,8 +919,13 @@ class PlayerRenderer:
                 )
                 self.partial_tiles += 1
             else:
-                image, pixels = self._prepare_tile(key, grid)
-                base = pixels.copy()  # Grundbild vor dem Mischen
+                # Grundbild aus dem Speicher, wenn vorhanden (B2 der Analyse 1, Plan 48a): Es
+                # gilt für die heutige Anzeige und das heutige Grid, bei jedem Wechsel ist
+                # der Speicher oben geleert worden
+                stored = base if self.reuse_base else None
+                image, pixels, reused = self._prepare_tile(key, grid, stored)
+                if not reused:
+                    base = pixels.copy()  # Grundbild vor dem Mischen
                 fade_pixels = self._mix_tile(
                     key, pixels, mask, reduced, scale, fog_argb, dim, old if fade else None
                 )
@@ -1119,16 +1126,27 @@ class PlayerRenderer:
         return sorted(zip(txs.tolist(), tys.tolist(), strict=True))
 
     def _prepare_tile(
-        self, key: tuple[int, int], grid: PlayerGrid | None
-    ) -> tuple[QImage, np.ndarray]:
+        self, key: tuple[int, int], grid: PlayerGrid | None, stored: np.ndarray | None = None
+    ) -> tuple[QImage, np.ndarray, bool]:
         """Grundbild einer Kachel: Karte, Helligkeit und Kontrast, Grid. Nur im Hauptfaden
-        (alle Qt-Aufrufe hier, getrennt vom Mischen in ``_mix_tile``). Rückgabe: Bild
-        und eine numpy-Ansicht seiner Pixel, die das Bild am Leben braucht."""
+        (alle Qt-Aufrufe hier, getrennt vom Mischen in ``_mix_tile``). Rückgabe: Bild,
+        eine numpy-Ansicht seiner Pixel, die das Bild am Leben braucht, und ob ``stored``
+        übernommen wurde.
+
+        ``stored``: gespeichertes Grundbild derselben Kachel (Plan 48a). Dann nur dessen
+        Pixel in eine Kopie des Kartenausschnitts (gleiches Format, gleiche Eigenschaften),
+        ohne Helligkeit, Kontrast und Grid neu zu rechnen."""
         tx, ty = key
         x0, y0 = tx * TILE_SIZE, ty * TILE_SIZE
         w = min(TILE_SIZE + TILE_OVERLAP, self._width - x0)
         h = min(TILE_SIZE + TILE_OVERLAP, self._height - y0)
         image = self._source.copy(x0, y0, w, h)
+        if stored is not None and stored.shape == (h, w):
+            pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(
+                h, image.bytesPerLine() // 4
+            )[:, :w]
+            pixels[:, :] = stored
+            return image, pixels, True
         display = self._display
         if display.adjusts_map:
             # Helligkeit und Kontrast nur auf das Kartenbild, vor Grid und Schwärzung (B3).
@@ -1149,7 +1167,7 @@ class PlayerRenderer:
                 painter.drawLine(round(x1), round(y1), round(x2), round(y2))
             painter.end()
         pixels = np.frombuffer(image.bits(), dtype=np.uint32).reshape(h, image.bytesPerLine() // 4)
-        return image, pixels[:, :w]
+        return image, pixels[:, :w], False
 
     def _mix_tile(
         self,

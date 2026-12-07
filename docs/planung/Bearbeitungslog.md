@@ -4083,3 +4083,19 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Für E-157 gesammelt: M1-Test (kollinear mit krummen Gleitkommazahlen, Teilmenge der Ziele prüfen), N1 (Wand der Länge null mit -0.0), N3 einsum-Schreibweise (numpy fest auf 2.5.4, Tests würden rot), N4 sehr große Koordinaten (BOX_PAD bis etwa 1e9 px, check_wall prüft keine Größe), N5 Fehlerweg in `_update_walls` (Felder halb erneuert, Muster älter als 47b), N6 schmale Karten in 47d kaum mit Wänden
 - Entscheidung Emil im Chat (2026-12-07): Abweichung von Plan 47 angenommen, Strahlziele Teilmenge statt bitgleich (E-165)
 - Nächster Schritt: Commit der Einordnung nach Freigabe, danach Plan für Paket 2b
+
+## Aktueller Stand (2026-12-07, Plan 48 freigegeben: Paket 2b Spielerbild und DM-Bild)
+- Einordnung der Prüfung zu Plan 47 committet (ca20e05)
+- Plan 48 (Paket 2b, bitgleich): Probe vorab im Scratchpad gegen den heutigen Stand (ui_player/renderer.py seit der Analyse durch Plan 41 bis 45a geändert). Ein Schritt nur, wenn bitgleich und mindestens 2 ms je betroffener Aktion. 48a B2 Vollweg nimmt das Grundbild aus `_tile_base`, 48b B5 `edge_blocks` getrennt nach Zeilen und Spalten, `block_cover` mit 16-bit-Code und Tabelle, 48c B6 DM-Masken als Indexed8, 48d B7 `polygon_mask` nur im Rahmen des Polygons, 48e B9 bincount (voraussichtlich unter der Schwelle)
+- Je Schritt: Referenz alte Fassung oder frischer Renderer, Gegenproben, volle Suite mit Whitelist-Tests, Langtest für 48a, 48b, 48d (E-120), eigener Commit. Danach Prüfung nach dem Bau in frischer Sitzung (E-158)
+- Nicht im Plan: B3 numba, K7 Mischregel, `edge_memo`
+- Größtes Risiko: veraltetes Grundbild in B2 (alte Helligkeit oder altes Grid am Beamer). Alternative: nur 48a, Rest nach M2
+- Entscheidung Emil im Chat (2026-12-07): Plan 48 ja
+
+## Aktueller Stand (2026-12-07, Plan 48a gebaut: Vollweg aus dem gespeicherten Grundbild)
+- Probe vorab (Scratchpad, Varianten der Analyse gegen den heutigen Stand, CPU 4 bis 11 Prozent), alle bitgleich: B2 alle Kacheln mit Beamer-Profil (Helligkeit 10, Kontrast 120, Grid) 378 → 292 ms, neutral ohne Gewinn. B5 beide Varianten zusammen je Ablegen mit 4 Kreisen 32,3 → 27,6 ms. B6 je DM-Maske 2,9 → 1,5 ms (Fog und Sicht je Ablegen). B7 je Sichtpolygon 4,0 → 0,4 ms. B9 3,7 → 2,2 ms, unter der Schwelle von 2 ms: 48e entfällt (Regel aus Plan 48)
+- B2 umgesetzt in `ui_player/renderer.py`: Im Vollweg übernimmt `_prepare_tile` das gespeicherte Grundbild der Kachel, wenn vorhanden (Pixel in eine Kopie des Kartenausschnitts, damit Format und Bildeigenschaften gleich bleiben), statt Helligkeit, Kontrast und Grid neu zu rechnen. Der Speicher wird wie bisher bei Anzeige- und Grid-Wechsel und nach Fehlern geleert. Neuer Test-Schalter `reuse_base` wie `partial_updates`
+- Tests `tests/test_unit48a.py` (15): Folgen mit Vollweg, Teil-Update, Zudecken, Anzeige- und Grid-Wechsel gegen einen Renderer, der das Grundbild immer neu rechnet, jede Kachel und Überblendung gleich (4 Anzeigen, je 3 Seeds, 24 Schritte). Alle Kacheln mit Beamer-Profil ohne neue Tonwertrechnung, Anzeige-Wechsel rechnet jedes Grundbild neu, Grid-Wechsel gleich einem frischen Renderer
+- Gegenproben 4, alle rot (Grundbild nie aus dem Speicher, Speicher nach Wechsel nicht geleert, Pixel nicht übernommen, Speicher nach Fehler behalten)
+- Ganze Suite: 2675 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min. Zeit nach dem Bau (reuse_base an gegen aus, alle Kacheln mit Beamer-Profil und Grid, CPU 2 Prozent): 4800 x 4000 364 → 278 ms, 5800 x 5800 626 → 490 ms
+- Nächster Schritt: Commit 48a nach Freigabe, dann 48b
