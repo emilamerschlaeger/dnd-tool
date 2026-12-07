@@ -114,6 +114,13 @@ RING_DETECT_MAX_SIDE = 512
 # - Bilder ohne Durchsichtigkeit (JPG) oder mit deckendem Grund rund um den Ring, etwa ein
 #   roter Ring auf weißem Grund. Ebenso ein Bild, dessen Überstand den Ring fast rundum
 #   umschließt (etwa eine Aura): Es wird rund zugeschnitten.
+# Bekannte Grenzen der Streifenregel (N2 der Prüfung nach dem Bau zu 43b, Entscheidung Emil:
+# nur dokumentieren). Alle sind Darstellungsfehler, kein Leck, denn auch der Überstand wird im
+# Spielerfenster auf den gesehenen Bereich zugeschnitten:
+# - halbdurchsichtiger Grund (Alpha unter 128) gilt als Ring-Bild, das Rechteck als Überstand,
+# - deckender Grund mit durchsichtigem Abstand zum Ring, breiter als der Streifen, ebenso,
+# - Ring am Bildrand mit Überstand nur in den Ecken wird rund zugeschnitten,
+# - deckende Außenlinie oder Glühen rundum, breiter als etwa der halbe Streifen, ebenso.
 
 
 @dataclass(frozen=True)

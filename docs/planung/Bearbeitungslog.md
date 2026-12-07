@@ -3858,3 +3858,17 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite: 2375 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,0 min, langsamste Aktion 966 ms, Speicher +5 MB; ohne Sicht 2,3 min, -11 MB
 - Frage Emil im Chat (2026-12-06): Laufen Langtest und ganze Suite zu oft? Antwort Claude: Langtest nach E-120 fällig, weil 41 bis 43b Sicht oder Spielerbild ändern; ganze Suite vor jedem Commit, weil sie in Plan 43 zwei Fehler außerhalb des Bereichs fand. Entscheidung Emil im Chat: bleibt so
 - Offen: Commit, kurze Prüfung nach dem Bau
+
+## Aktueller Stand (2026-12-07, Plan 43c freigegeben und gebaut: Nacharbeit nach der Prüfung zu 43b)
+- Prüfung nach dem Bau zu 43b: Hoch H1 neue Anzeige-Werte zeichnen nach einem Fehler den alten Snapshot wieder (offene Tür sichtbar). Mittel M1 Spielerfiguren (Z 150) bleiben über der Fog-Fläche, Token nach gescheitertem Wechsel ungeschnitten. Mittel M2 Fehler eines früheren Listeners (DM-Renderer) oder des Gedächtnisses überspringt das Spielerfenster (älter als 43). Niedrig N1 Randstreifen des Zuschnitts, N2 vier Lücken der Streifenregel, N3 Grenzwerte nur synthetisch mit Überstand belegt. Testlücken T1 bis T5
+- Hinweis: Der Bericht kam erst im vierten Anlauf an. Dreimal hing der Chat denselben alten Bericht zu 43 an
+- Entscheidungen Emil im Chat (2026-12-07): Plan 43c ja, ohne Prüfung des Plans, mit kurzer Prüfung nach dem Bau. N2 nur als bekannte Grenze dokumentieren ja. Regel "weitere Nacharbeit nur bei hohem Befund" an Claude übertragen, Claude entscheidet ja (E-158)
+- Größtes Risiko: M2 ändert den zentralen Benachrichtigungsweg. Alternative: Spielerfenster als ersten Listener anmelden (deckt Gedächtnis nicht ab)
+- `ui_player/renderer.py`: `cover_after_error` vergisst den letzten Snapshot (H1), entfernt alle Tokens und leert den Zuschnitt (M1, N1, `_clear_tokens`)
+- `core/scene.py`: `_notify` ruft über `_call_listeners` jeden Listener, auch nach einem Fehler eines früheren oder des Gedächtnisses, und gibt den ersten Fehler weiter, weitere auf der Konsole (M2). `_notify_failed_vision` nutzt denselben Weg
+- `ui_common/images.py`: vier Grenzen der Streifenregel als Kommentar (N2)
+- N3: Ein echtes Monster-Bild mit großem Überstand gehört in die Beamer-Probe (Hinweis für die Checkliste M2)
+- Tests `tests/test_unit43c.py` (6): Anzeige-Werte über das echte Spielerfenster nach Fehler bleiben zu, danach wieder offen mit neuem Stand; keine Tokens und leerer Zuschnitt nach Snapshot-Fehler; gescheiterter Wechsel Spielerfigur zu Monster; Abbruch in der Token-Schleife mit laufenden Überblendungen (T2); früherer Listener scheitert, Spielerfenster bekommt Tür zu, zweiter Fehler auf der Konsole; Gedächtnis scheitert beim Ablegen, neue Sicht kommt an. `tests/test_unit43b.py`: Fehler der Sicht gewinnt (`match`, T3)
+- Gegenproben (6): alle erkannt, zwei erst nach geschärften Tests (Zuschnitt war ohne Monster schon leer; Verschieben zeigte die Position schon vor dem Ablegen)
+- Ganze Suite: 2381 grün, 2 übersprungen. Langfassung grün: mit Sicht 20,8 min, langsamste Aktion 1047 ms, Speicher -5 MB; ohne Sicht 2,4 min, -10 MB
+- Offen: Commit, kurze Prüfung nach dem Bau (danach Nacharbeit nur bei hohem Befund, E-158)

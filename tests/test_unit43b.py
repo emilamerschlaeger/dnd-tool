@@ -59,7 +59,7 @@ def test_snapshot_fails_in_failure_path_covers(app, monkeypatch):
     assert not app.player_renderer.covered
     state["fail"] = True
     state["project_fails"] = True
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match="^simuliert$"):  # der Fehler der Sicht gewinnt
         scene.toggle_door(door)
     assert app.player_renderer.covered
     assert not any(t.isVisible() for t in app.player_renderer._tiles.values())

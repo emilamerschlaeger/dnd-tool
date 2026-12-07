@@ -785,15 +785,30 @@ class PlayerRenderer:
     def cover_after_error(self) -> None:
         """Im Zweifel zu nach einem Fehler, im Abgleich oder schon davor (Snapshot, Plan
         43b): zuerst zudecken, dann aufräumen. Scheitert das Aufräumen, bleibt es zugedeckt
-        und der nächste Abgleich rechnet alles neu."""
+        und der nächste Abgleich rechnet alles neu.
+
+        Plan 43c: Auch alle Tokens weg (Spielerfiguren liegen über der Fog-Fläche, M1) und
+        der Zuschnitt leer (Randstreifen neben der Karte, N1). Der letzte Snapshot wird
+        vergessen: Neue Anzeige-Werte zeichnen dann nicht den alten Stand wieder (H1), das
+        Bild bleibt zu bis zum nächsten gelungenen Abgleich."""
         self._was_covered = True
         self._rendered_mask = None
         self._rendered_reduced = None
+        self._last_snapshot = None
         self._set_covered(True)
         try:
+            self._clear_tokens()
             self._clear_fades()
         finally:
             self._clear_tile_cache()
+
+    def _clear_tokens(self) -> None:
+        items, self.items = self.items, {}
+        self._clip_key = None
+        self.clip_layer.set_region(QPainterPath())
+        for item in items.values():
+            if item.scene() is not None:
+                self.scene.removeItem(item)
 
     def _apply(self, snapshot: PlayerSnapshot) -> None:
         self._last_snapshot = snapshot

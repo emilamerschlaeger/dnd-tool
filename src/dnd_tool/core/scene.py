@@ -216,6 +216,12 @@ def normalize_notes(text: str) -> str:
     return text.rstrip()
 
 
+def _print_error(error: BaseException | None) -> None:
+    """Fehler eines Listeners, der hinter einem anderen zurücksteht, auf die Konsole."""
+    if error is not None:
+        traceback.print_exception(error)
+
+
 def _sign(value: int) -> int:
     return (value > 0) - (value < 0)
 
@@ -461,12 +467,36 @@ class Scene:
 
     def _notify(self, event: str | None = None) -> None:
         """Einziger Weg zu den Listenern (Prüfbefund H3 zu 25a). Reihenfolge: Sicht neu,
-        dann bei einem gemeldeten Ereignis Gedächtnis schreiben, dann Listener (E-065)."""
+        dann bei einem gemeldeten Ereignis Gedächtnis schreiben, dann Listener (E-065).
+
+        Im Zweifel zu (M2 der Prüfung nach dem Bau zu 43b): Jeder Listener wird erreicht,
+        auch wenn ein früherer oder das Gedächtnis scheitert. Sonst bliebe das
+        Spielerfenster auf einem älteren, offeneren Stand. Danach geht der erste Fehler
+        weiter. Scheitert die Sicht, meldet ``_refresh_vision`` selbst (H1 zu 41)."""
         self._refresh_vision()
-        if event is not None:
-            self._remember(event)
+        try:
+            if event is not None:
+                self._remember(event)
+        except BaseException:
+            _print_error(self._call_listeners())  # der Fehler des Gedächtnisses geht vor
+            raise
+        error = self._call_listeners()
+        if error is not None:
+            raise error
+
+    def _call_listeners(self) -> Exception | None:
+        """Ruft alle Listener auf, auch nach einem Fehler. Gibt den ersten Fehler zurück,
+        weitere stehen auf der Konsole, bis der zentrale Fehlerfang (E-157) sie zeigt."""
+        first: Exception | None = None
         for listener in list(self._listeners):
-            listener()
+            try:
+                listener()
+            except Exception as error:
+                if first is None:
+                    first = error
+                else:
+                    _print_error(error)
+        return first
 
     # --- Automatische Sicht und Gedächtnis (F3, E-062 bis E-067, 25a) ---
 
@@ -700,13 +730,9 @@ class Scene:
             return
         self._failing_vision = True
         try:
-            for listener in list(self._listeners):
-                try:
-                    listener()
-                except Exception:
-                    # Der ursprüngliche Fehler geht vor. Ausgabe auf der Konsole, bis der
-                    # zentrale Fehlerfang (E-157) sie im DM-Fenster zeigt
-                    traceback.print_exc()
+            # Der ursprüngliche Fehler geht vor. Fehler der Listener auf der Konsole, bis der
+            # zentrale Fehlerfang (E-157) sie im DM-Fenster zeigt
+            _print_error(self._call_listeners())
         finally:
             self._failing_vision = False
 
