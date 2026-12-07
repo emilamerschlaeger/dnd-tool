@@ -332,36 +332,52 @@ def _cover_table(scale: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def edge_blocks(pad: np.ndarray, r0: int, c0: int, rows: int, cols: int) -> np.ndarray:
     """Blöcke, deren 3 x 3-Umgebung nicht einheitlich ist (nur dort ist die Kante nicht
-    ganz 0 oder ganz 1). ``pad`` hat einen Block Rand."""
+    ganz 0 oder ganz 1). ``pad`` hat einen Block Rand.
+
+    Getrennt nach Spalten und Zeilen: erst 3 x 1, dann 1 x 3 (B5 der Analyse 1, Plan 48b)."""
     block = pad[r0 : r0 + rows + 2, c0 : c0 + cols + 2]
-    low = np.ones((rows, cols), dtype=bool)
-    high = np.zeros((rows, cols), dtype=bool)
-    for dy in (0, 1, 2):
-        for dx in (0, 1, 2):
-            n = block[dy : dy + rows, dx : dx + cols]
-            low &= n
-            high |= n
+    lo = block[:, 0:cols] & block[:, 1 : cols + 1]
+    lo &= block[:, 2 : cols + 2]
+    hi = block[:, 0:cols] | block[:, 1 : cols + 1]
+    hi |= block[:, 2 : cols + 2]
+    low = lo[0:rows] & lo[1 : rows + 1]
+    low &= lo[2 : rows + 2]
+    high = hi[0:rows] | hi[1 : rows + 1]
+    high |= hi[2 : rows + 2]
     return high & ~low
 
 
-def block_cover(pad: np.ndarray, by: np.ndarray, bx: np.ndarray, scale: int) -> np.ndarray:
-    """Deckungsgrad (0 bis 255) aller Pixel der Blöcke (by, bx), Form (n, scale, scale)."""
+@lru_cache(maxsize=4)
+def _cover_lut16(scale: int) -> np.ndarray:
+    """Deckungsgrad je 16-bit-Code und Pixelposition, (65536, scale * scale) uint8 (etwa
+    1 MB bei Maßstab 4). Der Code fasst die Fälle der vier Zellen zu je 4 Bit zusammen:
+    oben links, oben rechts, unten links, unten rechts (Plan 48b)."""
     table, off_y, off_x = _cover_table(scale)
-    lut = np.rint(table * 255).astype(np.uint8)
-    # 3 x 3-Umgebung je Block einmal holen, daraus der Fall jeder der vier Zellen
-    n = [[pad[by + dy, bx + dx].astype(np.int64) for dx in range(3)] for dy in range(3)]
-    quad = np.stack(
-        [
-            n[oy][ox] + 2 * n[oy][ox + 1] + 4 * n[oy + 1][ox] + 8 * n[oy + 1][ox + 1]
-            for oy in (0, 1)
-            for ox in (0, 1)
-        ],
-        axis=1,
-    )  # (n, 4): Zellen oben links, oben rechts, unten links, unten rechts
-    which = (off_y + 1) * 2 + (off_x + 1)  # Zelle je Pixelposition
-    code = quad[:, which]  # (n, scale*scale)
-    out = lut[np.arange(scale * scale)[None, :], code]
-    return out.reshape(len(by), scale, scale)
+    lut = np.rint(table * 255).astype(np.uint8)  # (Positionen, 16)
+    which = (off_y + 1) * 2 + (off_x + 1)  # Zelle je Pixelposition 0 bis 3
+    codes = np.arange(65536)
+    case = (codes[:, None] >> (4 * which[None, :])) & 15  # (65536, Positionen)
+    return np.ascontiguousarray(lut[np.arange(scale * scale)[None, :], case])
+
+
+def block_cover(pad: np.ndarray, by: np.ndarray, bx: np.ndarray, scale: int) -> np.ndarray:
+    """Deckungsgrad (0 bis 255) aller Pixel der Blöcke (by, bx), Form (n, scale, scale).
+
+    Ein 16-bit-Code je Block aus seiner 3 x 3-Umgebung, dann eine Tabellenzeile je Block
+    (B5 der Analyse 1, Plan 48b)."""
+    w = pad.shape[1]
+    flat = np.ascontiguousarray(pad, dtype=bool).reshape(-1).view(np.uint8)
+    base = by * w + bx
+    n = [[flat[base + (dy * w + dx)].astype(np.uint16) for dx in range(3)] for dy in range(3)]
+    code = np.zeros(len(by), dtype=np.uint16)
+    shift = 0
+    for oy in (0, 1):
+        for ox in (0, 1):
+            # Fall der Zelle: Bits oben links 1, oben rechts 2, unten links 4, unten rechts 8
+            q = n[oy][ox] | (n[oy][ox + 1] << 1) | (n[oy + 1][ox] << 2) | (n[oy + 1][ox + 1] << 3)
+            code |= q << shift
+            shift += 4
+    return _cover_lut16(scale)[code].reshape(len(by), scale, scale)
 
 
 def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:

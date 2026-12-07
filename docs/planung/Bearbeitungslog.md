@@ -4099,3 +4099,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 4, alle rot (Grundbild nie aus dem Speicher, Speicher nach Wechsel nicht geleert, Pixel nicht übernommen, Speicher nach Fehler behalten)
 - Ganze Suite: 2675 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 22 min. Zeit nach dem Bau (reuse_base an gegen aus, alle Kacheln mit Beamer-Profil und Grid, CPU 2 Prozent): 4800 x 4000 364 → 278 ms, 5800 x 5800 626 → 490 ms
 - Nächster Schritt: Commit 48a nach Freigabe, dann 48b
+
+## Aktueller Stand (2026-12-07, Plan 48b gebaut: Kantenblöcke und Deckungsgrade)
+- Plan 48a committet (741380c)
+- B5 der Analyse 1 umgesetzt in `ui_player/renderer.py`: `edge_blocks` getrennt nach Spalten und Zeilen (8 statt 18 Bool-Operationen), `block_cover` mit einem 16-bit-Code je Block und einer Tabelle (65536 x Pixel je Block, etwa 1 MB bei Maßstab 4, einmal je Maßstab). Die Maske wird als zusammenhängendes Bool-Feld gelesen, auch bei uint8 oder Ausschnitten
+- Tests `tests/test_unit48b.py` (75): alte Fassungen wörtlich als Referenz, `edge_blocks` mit Versatz wie im Teil-Update, `block_cover` für Maßstab 1 bis 8, alle 512 Umgebungen 3 x 3, uint8-Maske und Ausschnitt, leere Auswahl. Dazu die bestehenden Kanten- und Teil-Update-Tests (28a, 29b, Überblendung)
+- Zeit nach dem Bau (alte gegen neue Funktionen im Renderer, Ablegen mit 4 Kreisen auf 4800 x 4000, abwechselnd, CPU 3 Prozent): best 34,2 → 30,4 ms, median 41,3 → 35,5 ms
+- Gegenproben 6, alle rot
+- Ganze Suite: 2750 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 21 min
+- Nächster Schritt: Commit 48b nach Freigabe, dann 48c
