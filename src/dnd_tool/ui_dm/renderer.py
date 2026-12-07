@@ -548,9 +548,17 @@ class DmRenderer:
         return item
 
     @staticmethod
-    def _mask_pixmap(argb: np.ndarray) -> QPixmap:
-        h, w = argb.shape
-        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
+    def _mask_pixmap(index: np.ndarray, colors: tuple[int, ...]) -> QPixmap:
+        """Maske als Bild mit einem Byte je Punkt und Farbtabelle (ARGB, nicht
+        vormultipliziert), statt vier Bytes je Punkt (B6 der Analyse 1, Plan 48c). Das
+        Pixmap ist Byte für Byte gleich dem aus einem ARGB32-Bild."""
+        if index.dtype != np.bool_ and index.size and int(index.max()) >= len(colors):
+            raise IndexError("Maskenwert ohne Farbe")
+        h, w = index.shape
+        data = np.ascontiguousarray(index, dtype=np.uint8)
+        image = QImage(data.data, w, h, w, QImage.Format.Format_Indexed8)
+        image.setColorTable([int(c) for c in colors])
+        # fromImage wandelt um und kopiert, danach braucht das Pixmap ``data`` nicht mehr
         return QPixmap.fromImage(image)
 
     def _draw_light_areas(self) -> None:
@@ -559,13 +567,11 @@ class DmRenderer:
         if not areas.any():
             self._areas_item.setPixmap(QPixmap())
             return
-        tints = np.array(LIGHT_AREA_TINTS, dtype=np.uint32)
-        self._areas_item.setPixmap(self._mask_pixmap(tints[areas]))
+        self._areas_item.setPixmap(self._mask_pixmap(areas, LIGHT_AREA_TINTS))
 
     def show_area_preview(self, region: np.ndarray) -> None:
         """Vorschau der Füllung über dem DM-Fog (M-g)."""
-        argb = np.where(region, np.uint32(AREA_PREVIEW_ARGB), np.uint32(0)).astype(np.uint32)
-        self._area_preview.setPixmap(self._mask_pixmap(argb))
+        self._area_preview.setPixmap(self._mask_pixmap(region, (0, AREA_PREVIEW_ARGB)))
         self._area_preview.setVisible(True)
 
     def hide_area_preview(self) -> None:
@@ -616,11 +622,8 @@ class DmRenderer:
             self._vision_item.setPixmap(QPixmap())
             return
         r, g, b, a = VISION_RGBA
-        color = np.uint32((a << 24) | (r << 16) | (g << 8) | b)
-        argb = np.where(mask, color, np.uint32(0)).astype(np.uint32)
-        h, w = argb.shape
-        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
-        self._vision_item.setPixmap(QPixmap.fromImage(image))
+        color = (a << 24) | (r << 16) | (g << 8) | b
+        self._vision_item.setPixmap(self._mask_pixmap(mask, (0, color)))
 
     def set_vision_preview(self, visible: bool) -> None:
         self.vision_preview = visible
@@ -871,10 +874,7 @@ class DmRenderer:
         Mit Stufen (Sicht an): dunkel ist, was die Spieler nicht sehen (Stufe 0)."""
         fog = self.model.fog
         covered = ~fog.mask_copy() if levels is None else levels == 0
-        argb = np.where(covered, np.uint32(DM_FOG_ALPHA) << 24, np.uint32(0)).astype(np.uint32)
-        h, w = argb.shape
-        image = QImage(argb.tobytes(), w, h, w * 4, QImage.Format.Format_ARGB32).copy()
-        self._fog.setPixmap(QPixmap.fromImage(image))
+        self._fog.setPixmap(self._mask_pixmap(covered, (0, DM_FOG_ALPHA << 24)))
 
     def covered_at(self, x: float, y: float) -> bool:
         """Für Tests: ist die DM-Fog-Ebene an dieser Kartenstelle dunkel?"""

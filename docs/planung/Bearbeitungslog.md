@@ -4108,3 +4108,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 6, alle rot
 - Ganze Suite: 2750 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): 10 grün in 21 min
 - Nächster Schritt: Commit 48b nach Freigabe, dann 48c
+
+## Aktueller Stand (2026-12-08, Plan 48c gebaut: DM-Masken als Indexed8)
+- Plan 48b committet (be5ee97)
+- B6 der Analyse 1 umgesetzt in `ui_dm/renderer.py`: Fog, Sicht, Lichtbereiche und Vorschau gehen über einen gemeinsamen `_mask_pixmap(index, colors)`, ein Byte je Punkt mit Farbtabelle statt vier Bytes ARGB32. Nebenbei entfallen die zwei von Hand gebauten Wege in `_draw_fog` und `_draw_vision` (K12 teilweise, ohne eigenes Ziel). Ein Bereichscode ohne Farbe bricht wie vorher mit IndexError ab
+- Tests `tests/test_unit48c.py` (7): jede Ebene am echten DmRenderer Byte für Byte gleich dem Pixmap aus dem alten ARGB32-Weg (Rauschen, Block, leer, voll, Ausschnitt einer größeren Maske), unbekannter Bereichscode, `covered_at` unverändert
+- Zeit nach dem Bau (Fog-Ebene 4800 x 4000, abwechselnd, CPU 3 Prozent): 3,6 → 1,5 ms je Ebene. Je Ablegen zeichnet das DM-Bild Fog und Sicht neu
+- Gegenproben 6, alle rot
+- Ganze Suite: 2757 grün, 2 übersprungen. Kein Langtest, ui_dm ist weder Sicht noch Spieler-Renderer noch Snapshot (E-120)
+- Nächster Schritt: Commit 48c nach Freigabe, dann 48d
