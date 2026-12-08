@@ -4275,3 +4275,26 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (`sabotage53c.py`): scene_file ohne `% cell_size` bei origin_x → 3 rot; alter Warntext → 1 rot; `ask_open_dm_version` ohne PlainText → 3 rot; `ask_restore` ohne PlainText → 4 rot; `text_tooltip` nur maskiert → 3 rot
 - Ganze Suite mit 53b: 3052 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer)
 - Plan 53 damit fertig. Nächster Schritt: Plan 52c (Nacharbeit zur Prüfung zu 52a mit Testschalter)
+
+## Aktueller Stand (2026-12-08, Plan 52c gebaut: Nacharbeit zur Prüfung zu 52a)
+- Plan 53c committet (d769bf4)
+- Einordnung der Prüfung zu 52a (Bericht neu, mit dem zu 49 verglichen): kein hoher Befund. Nacharbeit als Ausnahme von E-158 nach Freigabe Emil im Chat (2026-12-08): M1, M3 (mit N6), N1, N3, N4, N5. M2 widersprochen: Das Präfix "Error calling Python override of ..." steht in PySide6 6.12 im Ausnahmetext, wenn das Ereignis über die Ereignisschleife kommt. Belegt durch den ersten Lauf des Klick-Tests zu 52a und erneut durch die Probe zu 52c. Die Gegenprobe zu 52a saß in error_report.`notice_text` (Abschneiden entfernt), rot wurde `test_click_error_gives_notice_count_and_log`. N2 (str() scheitert, selten) und N7 (gestapelte Hinweise) hinnehmbar. N8 bis N10 zur Kenntnis
+- Plan 52c freigegeben (Emil im Chat, 2026-12-08)
+- Umgesetzt (Claude, 2026-12-08):
+  - M1: Hinweis erst, wenn keine Maustaste gedrückt ist, sonst neuer Versuch alle 100 ms (`NOTICE_RETRY_MS`). Scheitert die Abfrage, gilt "keine Taste". Hinweis mit `WA_ShowWithoutActivating` und reinem Text. Abfrage austauschbar (`buttons_down`)
+  - M3 und N6: volle Ausgabe auf Konsole und in fehler.log nur beim ersten Auftreten einer Fehlerart, danach Kurzzeile "--- Zeit Wiederholung n: Art: Text (Datei:Zeile)". `seen` zählt jetzt je Fehlerart
+  - N1: Konsole, Protokoll und Zähler je einzeln geschützt, der Hinweis kommt auch bei kaputtem Zähler
+  - N3: Scheitert der Umlauf nach fehler.log.1, wird trotzdem angehängt
+  - N4: Kommentar in core/scene.py `_notify_failed_vision` nennt error_sink
+  - N5: zweiter Einbau tut nichts, im Reporter und in `App.install_error_report`
+  - Nebenfund der Probe: Beim Ziehen steht das Präfix mehrfach (viewportEvent um mouseMoveEvent). Die Regex schneidet jetzt alle wiederholten Präfixe ab
+  - Testschalter `tests/manuell/fehler_beim_ziehen.py`: startet das Tool normal, in DmView scheitert je Ziehen mit linker Taste der erste Zug nach seiner Ausführung (Token, Pinsel, Rahmen). Produktcode unverändert, pytest sammelt die Datei nicht. Probe ohne Bildschirm: je Ziehen genau ein Fehler, Token landet im Ziel, Bewegungsklammer zu
+- Probe: gepostete Mausereignisse setzen `QApplication.mouseButtons()` nicht, QTest über `windowHandle()` schon. Test 2 des Plans läuft deshalb mit QTest über das Fenster statt postEvent, die Ausnahme beim Ziehen geht dort an `reporter.report`
+- Tests `tests/test_unit52c.py` (10): Warten bei gedrückter Taste, kaputte Abfrage, echtes Ziehen mit Fehler (Hinweis erst nach dem Loslassen, Bewegung beendet), echter Hinweis ohne Aktivierung und mit reinem Text, 50 gleiche Fehler mit 1 voller Ausgabe und 49 Kurzzeilen in Protokoll und Konsole, zweite Fehlerart wieder voll, Kurzzeile ohne Präfixe und Zeilenumbruch, kaputter Zähler, gesperrter Umlauf, doppelter Einbau in App und Reporter. Testliste des Plans vollständig
+- Gegenproben (`sabotage52c.py`, je test_unit52c und test_unit52a): `_notice_safely` ohne Tastenprüfung → 2 rot; `_notice_safely` Abfragefehler ohne Ausweichweg → 1 rot; `_show_notice` ohne WA_ShowWithoutActivating → 1 rot; `_show_notice` ohne PlainText → 1 rot (dazu je 1 Folgefehler in test_unit52a durch das offene Fenster); `_write_log` immer voll → 2 rot; `_echo` immer voll → 1 rot; `_PYSIDE_PREFIX` ohne Wiederholung → 1 rot; `hook` Zähler ungeschützt → 1 rot; `_write_log` Abbruch nach gesperrtem Umlauf → 1 rot; `install` ohne Schutz → 1 rot; `App.install_error_report` ohne Schutz → 1 rot
+- Ganze Suite 3062 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer)
+- Offen: Praxischeck durch Emil im Fenstermodus mit dem Testschalter, dann Commit
+
+## Aktueller Stand (2026-12-08, Praxischeck 52c)
+- Praxischeck Emil im Chat (2026-12-08), Fenstermodus mit `tests/manuell/fehler_beim_ziehen.py`: beim Ziehen mit gedrückter Taste kein Hinweis ja; Token nach dem Loslassen im Zielfeld, Hinweis erst danach ja; Taste B wirkt ohne Klick in den Hinweis ja; Pinsel malt normal ja
+- M1 der Prüfung zu 52a damit auch unter Windows bestätigt. Nächster Schritt: Commit 52c

@@ -735,8 +735,8 @@ class Scene:
             return
         self._failing_vision = True
         try:
-            # Der ursprüngliche Fehler geht vor. Fehler der Listener auf der Konsole, bis der
-            # zentrale Fehlerfang (E-157) sie im DM-Fenster zeigt
+            # Der ursprüngliche Fehler geht vor. Fehler der Listener gehen an error_sink, im
+            # Betrieb an den zentralen Fehlerfang (E-157), sonst auf die Konsole
             _print_error(self._call_listeners())
         finally:
             self._failing_vision = False

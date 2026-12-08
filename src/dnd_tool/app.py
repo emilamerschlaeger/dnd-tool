@@ -880,7 +880,11 @@ class App:
 
     def install_error_report(self) -> ErrorReporter:
         """Fehler aus Klicks, Tasten, Takten und Listenern erscheinen im DM-Fenster und in
-        protokoll/fehler.log. Rückbau mit ``uninstall_error_report``."""
+        protokoll/fehler.log. Rückbau mit ``uninstall_error_report``. Ein zweiter Aufruf
+        gibt den eingebauten Fehlerfang zurück (N5 der Prüfung zu 52a)."""
+        reporter = getattr(self, "error_reporter", None)
+        if reporter is not None:
+            return reporter
         reporter = ErrorReporter(
             self.dm_window, self.base_dir / LOG_DIR_NAME, self.dm_window.set_error_count
         )
