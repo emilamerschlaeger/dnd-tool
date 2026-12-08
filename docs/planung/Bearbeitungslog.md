@@ -4173,3 +4173,11 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - N6, Nachtrag zu "Plan 49b gebaut": Die Gegenproben "alles packen" und "alles ablegen" saßen in `create_backup` (Argument `compress_type` fest auf ZIP_DEFLATED bzw. ZIP_STORED), "Git-Regel vergessen" in `STORED_PREFIX`, "Endung nur klein" in `compression_for` (ohne `.lower()`). Künftig steht der Ort jeder Sabotage im Log
 - Bestätigt durch die Prüfung: alte Szenen mit Stufe 9 laden unverändert (auch tests/data/scene_format2.json), Obergrenze beim Entpacken unberührt, Test hält Stufe 6 über den zlib-Kopf fest, gemischte Packarten mit testzip und verify_backup, ZIP64 je Datei, Messung 2,7 → 0,9 s plausibel (Deflate über die abgelegten 86,7 MB kostete 1,69 s)
 - Nächster Schritt: Commit nach Freigabe, danach Plan für Paket 2d (toter Code K1 bis K6)
+
+## Aktueller Stand (2026-12-08, Plan 50 gebaut: toter Code K1 bis K6)
+- Plan 50 (Paket 2d) freigegeben (Emil im Chat, 2026-12-08)
+- Umgesetzt (Claude, 2026-12-08): entfernt K1 `upsample_levels` (ui_player/renderer.py), K2 `Fog.mask_bytes` mit `_bytes` und `_bytes_version` (core/scene.py), K3 `Wall.blocks_sight` (core/walls.py), K4 `can_redo_walls` (core/scene.py), K5 Attribut `vision_preview`, nur geschrieben (ui_dm/renderer.py, `set_vision_preview` bleibt), K6 `last_calibration` und Import `Calibration` (ui_dm/window.py). 31 Zeilen weg, eine geändert
+- Vorher im heutigen Code nachgeprüft: `mask_bytes` in player_snapshot.py ist eine lokale Variable, `"vision_preview"` in shortcuts.py der Name eines Kürzels. Beides bleibt
+- Nachweis: Grep in src und tests nach allen Namen ohne Treffer im Quelltext, ruff sauber, ganze Suite 2853 grün, 2 übersprungen (gleich wie vorher). Keine neuen Tests, es ändert sich nichts Prüfbares
+- Langtest (E-120, K1 berührt ui_player/renderer.py, CPU 1 Prozent): 10 grün in 21 min
+- Nächster Schritt: Commit nach Freigabe. Danach Gruppe 2 der Analyse abgeschlossen bis auf die Prüfung nach dem Bau zu Plan 50, falls gewünscht

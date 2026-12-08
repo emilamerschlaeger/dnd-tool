@@ -47,11 +47,6 @@ class Wall:
         return self.kind == DOOR
 
     @property
-    def blocks_sight(self) -> bool:
-        """Sperrt die Sicht: jede Wand und jede geschlossene Tür."""
-        return not (self.is_door and self.open)
-
-    @property
     def length(self) -> float:
         return math.hypot(self.x2 - self.x1, self.y2 - self.y1)
 

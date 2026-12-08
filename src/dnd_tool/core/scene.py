@@ -275,8 +275,6 @@ class Fog:
         self._revealed = np.zeros((self.mask_height, self.mask_width), dtype=bool)
         self.version = 0
         self._count = 0  # Zahl der aufgedeckten Maskenpunkte
-        self._bytes_version = -1
-        self._bytes = b""
 
     @property
     def size(self) -> int:
@@ -296,13 +294,6 @@ class Fog:
         if not (0 <= mx < self.mask_width and 0 <= my < self.mask_height):
             return True
         return not bool(self._revealed[my, mx])
-
-    def mask_bytes(self) -> bytes:
-        """Maske als unveränderliche Bytes (1 = aufgedeckt), zwischengespeichert pro Version."""
-        if self._bytes_version != self.version:
-            self._bytes = self._revealed.astype(np.uint8).tobytes()
-            self._bytes_version = self.version
-        return self._bytes
 
     def mask_copy(self) -> np.ndarray:
         return self._revealed.copy()
@@ -1509,10 +1500,6 @@ class Scene:
     @property
     def can_undo_walls(self) -> bool:
         return bool(self._wall_undo)
-
-    @property
-    def can_redo_walls(self) -> bool:
-        return bool(self._wall_redo)
 
     def undo_walls(self) -> bool:
         """Letzte Wandänderung zurück (nur im Wand-Werkzeug, E-064)."""

@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
-from dnd_tool.core.grid import Calibration, grid_from_corners
+from dnd_tool.core.grid import grid_from_corners
 from dnd_tool.core.light_library import LightTemplate, menu_templates
 from dnd_tool.core.scene import (
     DEFAULT_FEET_PER_CELL,
@@ -899,7 +899,6 @@ class DmWindow(QMainWindow):
         self._install_shortcuts()
         self._corners: list[tuple[float, float]] = []
         self._imprecise = False
-        self.last_calibration: Calibration | None = None
         self._watch_model()
         self.refresh_actions()
 
@@ -1806,7 +1805,6 @@ class DmWindow(QMainWindow):
         except ValueError as error:
             self.statusBar().showMessage(f"Grid nicht gesetzt: {error}", 8000)
             return
-        self.last_calibration = calibration
         self.renderer.model.set_grid(calibration.grid)
         # Nach dem Kalibrieren nur das DM-Grid einschalten, zur Kontrolle
         self.renderer.set_grid_visible(True)

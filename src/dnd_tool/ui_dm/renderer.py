@@ -334,7 +334,6 @@ class DmRenderer:
         self._vision_item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.scene.addItem(self._vision_item)
         self._drawn_vision: object | None = None
-        self.vision_preview = True
         # Lichtbereiche: Tönung (mit "Lichter zeigen" ausblendbar) und Vorschau der Füllung
         self._areas_item = self._mask_item(Z_LIGHT_AREAS, model.fog.scale)
         self._areas_version: int | None = None
@@ -626,7 +625,6 @@ class DmRenderer:
         self._vision_item.setPixmap(self._mask_pixmap(mask, (0, color)))
 
     def set_vision_preview(self, visible: bool) -> None:
-        self.vision_preview = visible
         self._vision_item.setVisible(visible)
 
     def vision_shown_at(self, x: float, y: float) -> bool:

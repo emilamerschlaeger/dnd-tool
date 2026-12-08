@@ -159,14 +159,6 @@ def blend_levels(
     return out
 
 
-def upsample_levels(sub: np.ndarray, scale: int, h: int, w: int) -> np.ndarray:
-    """Stufen eines Maskenausschnitts auf Kartenpixel hochrechnen, blockweise ohne Glättung.
-    Eine Rechnung für neue und alte Stufen (Prüfbefund H3 zu 25c)."""
-    hs, ws = sub.shape
-    big = np.broadcast_to(sub[:, None, :, None], (hs, scale, ws, scale))
-    return big.reshape(hs * scale, ws * scale)[:h, :w]
-
-
 class PlayerTokenImageItem(QGraphicsPixmapItem):
     """Rundes Token-Bild (T1). Kind des Tokens, liegt unter dessen Rand."""
 
