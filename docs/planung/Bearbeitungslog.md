@@ -4264,3 +4264,14 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
   - `tests/test_unit53b_45.py` (5): T1 zwei Spielerfiguren gleiten per Pfeiltaste, ein drittes Token wird gegriffen, beide enden exakt im Zielfeld, Bewegungsklammer zu, Gedächtnis genau ein Ablegen. T3 "Maße" und "Masse" als Lichtvorlagen nebeneinander, "MASSE" vergeben, Umbenennen in die eigene Schreibweise geht, Auswahl im Dialog trifft die richtige Vorlage
 - Gegenproben (`sabotage53b.py`): scene.`_notify` Gedächtnis-Zweig ohne `_print_error` → 1 rot; PlayerRenderer.`set_display` übernimmt nur mit Snapshot → 1 rot; DmRenderer.`drag_started` hält bei anderem Token an statt zu beenden → 1 rot; app.`put_light_template` mit casefold → 1 rot; LightLibraryDialog.`refresh` mit casefold → 1 rot (erst nach korrigiertem Suchmuster, im ersten Lauf übersprungen)
 - Ganze Suite mit 53c: 3052 grün, 2 übersprungen. Kein Langtest (nur Tests)
+
+## Aktueller Stand (2026-12-08, Plan 53c gebaut: Kosmetik aus der Prüfung zu 45)
+- Plan 53b committet
+- Umgesetzt (Claude, 2026-12-08):
+  - N3: Laden führt den Grid-Ursprung auf eine Zelle zurück (`% cell_size`, scene_file.py). Alle sieben echten Szenen haben den Ursprung schon innerhalb einer Zelle (lesend geprüft), für sie bleibt er bitgleich
+  - N4: Warnung "steile Ecken" nennt "über oder unter" (window.py `STEEP_CORNERS`, Kommentare in core/grid.py)
+  - N6: `ask_open_dm_version` und `ask_restore` mit PlainText. Neu `text_tooltip` in ui_dm/messages.py: maskiert und in `<p>` gefasst, damit Qt den Tooltip immer als Rich Text nimmt und "&" und "<" wörtlich zeigt. Genutzt für beide Tooltips der gesperrten Lichtbibliothek
+- Tests `tests/test_unit53c.py` (18): Ursprünge 1e6, negativ, 1e15 zurückgeführt, echte Werte bitgleich; Warntext; beide Rückfragen PlainText mit "&", "&lt;" und Tags; Tooltip-Text über QTextDocument wörtlich
+- Gegenproben (`sabotage53c.py`): scene_file ohne `% cell_size` bei origin_x → 3 rot; alter Warntext → 1 rot; `ask_open_dm_version` ohne PlainText → 3 rot; `ask_restore` ohne PlainText → 4 rot; `text_tooltip` nur maskiert → 3 rot
+- Ganze Suite mit 53b: 3052 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer)
+- Plan 53 damit fertig. Nächster Schritt: Plan 52c (Nacharbeit zur Prüfung zu 52a mit Testschalter)

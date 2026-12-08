@@ -525,10 +525,12 @@ def scene_from_dict(data: Any, base_dir: Path) -> LoadedScene:
             raise ValueError(
                 f"Zellgröße {cell_size:g} px, erlaubt {MIN_CELL_PX:g} bis {max(width, height)} px."
             )
+        # Ursprung auf eine Zelle zurückführen wie beim Speichern (N3 der Prüfung zu 45,
+        # Plan 53c): Ein riesiger Ursprung aus einer bearbeiteten Datei raste sonst ungenau
         scene.set_grid(
             Grid(
-                origin_x=float(_require(grid_data, "origin_x", NUMBER, "grid.")),
-                origin_y=float(_require(grid_data, "origin_y", NUMBER, "grid.")),
+                origin_x=float(_require(grid_data, "origin_x", NUMBER, "grid.")) % cell_size,
+                origin_y=float(_require(grid_data, "origin_y", NUMBER, "grid.")) % cell_size,
                 cell_size=cell_size,
             )
         )

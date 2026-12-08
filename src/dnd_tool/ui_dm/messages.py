@@ -6,6 +6,8 @@ maskierter Text ohne Tags erschiene sonst wörtlich mit "&lt;"."""
 
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QWidget
 
@@ -26,6 +28,14 @@ def message_box(
     if default != Button.NoButton:
         box.setDefaultButton(default)
     return box
+
+
+def text_tooltip(text: str) -> str:
+    """Tooltip, der beliebigen Text wörtlich zeigt. Tooltips haben kein PlainText: Qt rät
+    das Format. Maskiert und in <p> gefasst ist es immer Rich Text, "&" und "<" erscheinen
+    dann richtig (N6 der Prüfung zu 45, Plan 53c). Nur maskiert erschiene "&" ohne "<" als
+    "&amp;"."""
+    return f"<p>{escape(text)}</p>"
 
 
 def ask_yes_no(parent: QWidget | None, title: str, text: str, default_yes: bool = False) -> bool:

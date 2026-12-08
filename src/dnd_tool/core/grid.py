@@ -16,7 +16,7 @@ DEVIATION_WARNING = 0.01
 # darunter hätte eine Zelle weniger als 2 x 2 Punkte
 MIN_CELL_PX = 8.0
 # Waagerechter Abstand der Ecken unter diesem Anteil des senkrechten: Warnung, die zweite
-# Ecke liegt fast senkrecht unter der ersten (E-152, B-22 der Analyse 2b)
+# Ecke liegt fast senkrecht über oder unter der ersten (E-152, B-22 der Analyse 2b)
 STEEP_RATIO = 0.2
 
 
@@ -83,7 +83,7 @@ class Calibration:
     cells_x: int
     cells_y: int
     deviation: float  # relative Abweichung waagerecht/senkrecht, 0.0 = exakt quadratisch
-    steep: bool = False  # zweite Ecke fast senkrecht unter der ersten (E-152)
+    steep: bool = False  # zweite Ecke fast senkrecht über oder unter der ersten (E-152)
 
     @property
     def is_suspicious(self) -> bool:

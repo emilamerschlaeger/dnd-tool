@@ -63,7 +63,7 @@ from dnd_tool.ui_dm.light_library_dialog import (
     LightValuesDialog,
     TemplateInput,
 )
-from dnd_tool.ui_dm.messages import ask_yes_no, show_message
+from dnd_tool.ui_dm.messages import ask_yes_no, show_message, text_tooltip
 from dnd_tool.ui_dm.renderer import DmLightItem, DmRenderer, DmTokenItem
 from dnd_tool.ui_dm.scene_settings_dialog import (
     LOAD_TEXT,
@@ -149,7 +149,8 @@ RECALIBRATED_WITH_WALLS = (
 PRECISE_ZOOM = 4.0
 ZOOM_HINT = "Hinweis: Für genaue Ecken auf mindestens 400 % zoomen."
 STEEP_CORNERS = (
-    "Achtung: Die zweite Ecke liegt fast senkrecht unter der ersten. Ecken und Feldzahl prüfen."
+    "Achtung: Die zweite Ecke liegt fast senkrecht über oder unter der ersten. "
+    "Ecken und Feldzahl prüfen."
 )
 
 # Fog-Pinsel (F1, E-044): Durchmesser in Feldern
@@ -501,6 +502,7 @@ def ask_open_dm_version(parent, name: str) -> bool:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle("Mögliche DM-Fassung")
+    box.setTextFormat(Qt.TextFormat.PlainText)  # Dateiname als Text (N6 der Prüfung zu 45)
     box.setText(
         f"„{name}“ sieht nach einer DM-Fassung aus. Spieler sehen nach dem Aufdecken ihren Inhalt."
     )
@@ -1896,6 +1898,7 @@ class DmWindow(QMainWindow):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             self,
         )
+        box.setTextFormat(Qt.TextFormat.PlainText)  # Szenenname als Text (N6 der Prüfung zu 45)
         box.setDefaultButton(QMessageBox.StandardButton.Yes)
         box.setEscapeButton(QMessageBox.StandardButton.Yes)
         answer = box.exec()
@@ -2096,7 +2099,7 @@ class DmWindow(QMainWindow):
         save = self._on_save_light_template
         to_library.setEnabled(save is not None and problem is None)
         if problem is not None:
-            to_library.setToolTip(escape(problem))  # Grund als Text (N2 nach 34)
+            to_library.setToolTip(text_tooltip(problem))  # Grund als Text (N2 nach 34, N6 zu 45)
             menu.setToolTipsVisible(True)
         if save is not None:
             to_library.triggered.connect(lambda: save(light_id))
@@ -2112,7 +2115,7 @@ class DmWindow(QMainWindow):
         if problem is not None:
             locked = menu.addAction("Lichtbibliothek gesperrt")
             locked.setEnabled(False)
-            locked.setToolTip(escape(problem))
+            locked.setToolTip(text_tooltip(problem))
             menu.setToolTipsVisible(True)
 
     def _add_light_section(self, menu: QMenu, token_id: str, x, y) -> None:
