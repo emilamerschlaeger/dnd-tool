@@ -43,8 +43,10 @@ EXCLUDED_TOP = {".venv", ".pytest_cache", ".ruff_cache", "build", "dist"}
 # Daten von Emil: darin wird nie etwas ausgeschlossen (eine Szene darf "build" heißen)
 NEVER_EXCLUDED_IN = {"szenen", "assets", "einstellungen", "bibliothek"}
 
-# Schon komprimiert: nur ablegen statt ein zweites Mal packen (B8, Plan 49b). Bilder nach
-# Endung (Groß- und Kleinschreibung egal), Git-Objekte nach Lage
+# Fast alles schon komprimiert: nur ablegen statt ein zweites Mal packen (B8, Plan 49b).
+# Bilder nach Endung (Groß- und Kleinschreibung egal), Git-Objekte nach Lage. Unter
+# .git/objects liegen auch wenige ungepackte Dateien (info/, .idx), dort kostet das Ablegen
+# nur etwas Platz (N4 der Prüfung zu 49)
 STORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 STORED_PREFIX = (".git", "objects")
 

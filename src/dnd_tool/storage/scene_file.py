@@ -166,8 +166,9 @@ def encode_fog(scene: Scene) -> dict[str, Any]:
         "width": scene.fog.mask_width,
         "height": scene.fog.mask_height,
         "encoding": FOG_ENCODING,
-        # Stufe 6 wie die Lichtbereiche (B10, Plan 49a): zwei- bis viermal schneller als Stufe 9,
-        # Datei kaum größer. Ältere Dateien mit Stufe 9 lesen sich gleich
+        # Stufe 6 wie die Lichtbereiche (B10, Plan 49a): je nach Maske deutlich schneller als
+        # Stufe 9 (bei fast voller Maske mit Rauschen bis etwa zwölfmal, bei großen Flächen
+        # beides unter 1 ms), Datei kaum größer. Ältere Dateien mit Stufe 9 lesen sich gleich
         "data": base64.b64encode(zlib.compress(packed.tobytes(), FOG_LEVEL)).decode("ascii"),
     }
 

@@ -4209,3 +4209,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
   - `not self._disposed` beim Speichern weg → 6 rot
 - Ganze Suite 2995 grün, 2 übersprungen. Langtest (E-120, renderer.py berührt, CPU 7 Prozent): 10 grün in 21 min
 - Nächster Schritt: Commit nach Freigabe, danach 51c
+
+## Aktueller Stand (2026-12-08, Plan 51c gebaut: Testlücken und Kommentare aus der Prüfung zu Plan 49)
+- Plan 51b committet
+- Umgesetzt (Claude, 2026-12-08), 49 N1: Kommentar in `encode_fog` "je nach Maske deutlich schneller" mit den Zahlen der Prüfung. 49 N4: Kommentar über `STORED_SUFFIXES` "fast alles schon komprimiert", nennt die wenigen ungepackten Dateien unter `.git/objects`
+- Tests `tests/test_unit51c.py` (4): 49 N2 ein Byte in einem abgelegten JPG, WebP und Git-Objekt gekippt → `verify_backup` meldet genau "Datei in der Sicherung beschädigt: <Name>". 49 N3 jeder gepackte Eintrag so groß wie roher Deflate-Strom mit Stufe 6. Dabei gefunden: Der Vergleich muss die Eingabe wie zipfile in 8-KiB-Stücke teilen, mit einem Aufruf packt zlib-ng anders (166 gegen 161 Bytes)
+- Gegenproben (`sabotage51c.py`, storage/backup.py): `create_backup` mit `compresslevel=1` → 1 rot, mit `compresslevel=9` → 1 rot, `verify_backup` mit `broken = None` statt `testzip()` → 3 rot (Fehler kommt dann erst beim Entpacken als "nicht lesbar")
+- Ganze Suite 2999 grün, 2 übersprungen. Kein Langtest (nur storage)
+- Plan 51 damit fertig. Offen aus der E-157-Sammlung nur Teil A (zentraler Fehlerfang mit 47 N5 und dem Fehleranteil von 48 N2) und die Merkposten 47 N4, 48 N6
+- Nächster Schritt: Commit nach Freigabe
