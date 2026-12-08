@@ -1913,6 +1913,18 @@ class DmWindow(QMainWindow):
         label.setText(text or "")
         label.setVisible(bool(text))
 
+    def set_error_count(self, count: int) -> None:
+        """Festes rotes Feld der Statuszeile für den Fehlerfang (B4): "Fehler: n"."""
+        label = getattr(self, "_error_count", None)
+        if label is None:
+            label = QLabel()
+            label.setStyleSheet("color: #b00020; font-weight: bold;")
+            label.setToolTip("Details in protokoll/fehler.log")
+            self.statusBar().addPermanentWidget(label)
+            self._error_count = label
+        label.setText(f"Fehler: {count}" if count else "")
+        label.setVisible(count > 0)
+
     @property
     def backup_warning(self) -> str:
         label = getattr(self, "_backup_warning", None)

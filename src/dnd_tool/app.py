@@ -21,6 +21,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication, QImageReader, QPixmap, QScreen
 from PySide6.QtWidgets import QApplication
 
+from dnd_tool.core import scene as scene_module
 from dnd_tool.core.camera import PlayerCamera
 from dnd_tool.core.display import DisplayProfiles
 from dnd_tool.core.library import TokenLibrary, template_from_token
@@ -57,6 +58,7 @@ from dnd_tool.storage.scene_file import (
     scenes_for_map,
 )
 from dnd_tool.ui_common.images import decode_image
+from dnd_tool.ui_dm.error_report import LOG_DIR_NAME, ErrorReporter
 from dnd_tool.ui_dm.renderer import DmRenderer
 from dnd_tool.ui_dm.window import (
     NEW_SCENE,
@@ -874,6 +876,28 @@ class App:
         self.autosave_timer.start()
         return fullscreen
 
+    # --- Zentraler Fehlerfang (B4, E-157, E-166) ---
+
+    def install_error_report(self) -> ErrorReporter:
+        """Fehler aus Klicks, Tasten, Takten und Listenern erscheinen im DM-Fenster und in
+        protokoll/fehler.log. Rückbau mit ``uninstall_error_report``."""
+        reporter = ErrorReporter(
+            self.dm_window, self.base_dir / LOG_DIR_NAME, self.dm_window.set_error_count
+        )
+        reporter.install()
+        scene_module.error_sink = reporter.report
+        self.error_reporter = reporter
+        return reporter
+
+    def uninstall_error_report(self) -> None:
+        reporter = getattr(self, "error_reporter", None)
+        if reporter is None:
+            return
+        reporter.uninstall()
+        if scene_module.error_sink == reporter.report:
+            scene_module.error_sink = None
+        self.error_reporter = None
+
     def fit_maps(self) -> None:
         """DM-Fenster einpassen, Spieler auf den Standard-Zoom (ohne Grid ganze Karte)."""
         self.dm_window.fit_map()
@@ -1028,9 +1052,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     if app is None:
         return 0  # Start abgebrochen, kein Absturz
-    app.show(qt_app)
-    QTimer.singleShot(0, app.offer_start_choices)
-    return qt_app.exec()
+    app.install_error_report()
+    try:
+        app.show(qt_app)
+        QTimer.singleShot(0, app.offer_start_choices)
+        return qt_app.exec()
+    finally:
+        app.uninstall_error_report()
 
 
 def _same_file(a: Path | None, b: Path | None) -> bool:

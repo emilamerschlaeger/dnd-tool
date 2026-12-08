@@ -4218,3 +4218,24 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite 2999 grün, 2 übersprungen. Kein Langtest (nur storage)
 - Plan 51 damit fertig. Offen aus der E-157-Sammlung nur Teil A (zentraler Fehlerfang mit 47 N5 und dem Fehleranteil von 48 N2) und die Merkposten 47 N4, 48 N6
 - Nächster Schritt: Commit nach Freigabe
+
+## Aktueller Stand (2026-12-08, Plan 52a gebaut: zentraler Fehlerfang B4)
+- Plan 51c committet (41c7354). Nachtrag B4 mit Haken (Emil im Chat, 2026-12-08), E-157 gültig, E-166 Fehlerprotokoll neu (e587675)
+- Plan 52 freigegeben (Emil im Chat, 2026-12-08). Prüfung des Plans in frischer Sitzung: Emil überließ es Claude, entfallen. Die Prüfung nach dem Bau deckt die Risiken am echten Code, der wackligste Punkt wurde vorab per Probe geklärt
+- Probe (`probe52.py`, PySide6 6.12.0): Ausnahmen aus Takten, Signalen, Aktionen und aus überschriebenen Qt-Methoden landen in `sys.excepthook`, wenn das Ereignis über die Ereignisschleife kommt, die Schleife läuft weiter. QTest liefert Ereignisse direkt aus Python, dort kommt die Ausnahme beim Aufrufer an. Die Tests nutzen deshalb `postEvent` statt QTest [Sicher]
+- Umgesetzt (Claude, 2026-12-08):
+  - `ui_dm/error_report.py` neu: `ErrorReporter` mit `hook` und `report`. Je Fehler Konsole, `protokoll/fehler.log` (über 1 MB wird sie zu `fehler.log.1`), Zähler. Hinweis nur beim ersten Auftreten je Fehlerart (Typ und innerste Zeile), nicht modal, über `QTimer.singleShot(0)` nach der laufenden Aktion. Eigene Fehler des Fehlerfangs nur auf die Konsole, Strg+C wie gewohnt. Im Hinweis ohne das Präfix "Error calling Python override of …" von PySide6, im Protokoll vollständig
+  - `ui_dm/window.py`: `set_error_count`, festes rotes Feld "Fehler: n" in der Statuszeile (Muster wie E-155)
+  - `app.py`: `install_error_report` und `uninstall_error_report`, `main` baut ein und nach `exec` wieder aus
+  - `core/scene.py`: `error_sink` für Listener-Fehler hinter einem ersten, ohne Qt. Scheitert der Sink, Konsole
+  - `.gitignore`: `protokoll/`. Die Sicherung nimmt den Ordner mit
+- Tests `tests/test_unit52a.py` (13): Klick über die Ansicht, Autosave-Takt mit über 100 Fehlern (ein Hinweis, Zähler gleich Zahl), zwei Listener (Hook und Sink), Tool nach dem Fehler bedienbar, Hinweis scheitert ohne Schleife, Protokoll nicht schreibbar (zählt weiter, eine Konsolenzeile), Umlauf über 1 MB, Strg+C nicht gezählt, echter Hinweis nicht modal im DM-Fenster, Spielerfenster Bild gleich und ohne Meldung, `main` baut ein und aus, core ohne App auf der Konsole. Nicht eigens getestet: Taste (gleicher Weg wie Klick, überschriebene Qt-Methode)
+- Gegenproben (`sabotage52a.py`, je Ort):
+  - app.`install_error_report` ohne `reporter.install()` → 10 rot, ohne `error_sink` → 2 rot
+  - app.`uninstall_error_report` ohne `reporter.uninstall()` → 1 rot, 11 Fehler im Abbau
+  - error_report.`hook`: Hinweis bei jedem Fehler → 2 rot, Hinweis sofort statt per Takt → 6 rot, ohne `set_count` → 2 rot
+  - error_report.`_write_log` mit `except ValueError` → 1 rot
+  - error_report.`_show_notice` modal → 1 rot
+  - error_report.`notice_text` ohne Abschneiden des Präfixes → 1 rot
+- Ganze Suite 3014 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer noch Snapshot)
+- Nächster Schritt: Commit nach Freigabe, Prüfung nach dem Bau in frischer Sitzung, danach 52b (Sammlung der Fehlerwege einordnen)

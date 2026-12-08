@@ -15,3 +15,5 @@ szenen/**/autosave.json
 szenen/_ungespeichert/
 # Token- und Lichtbibliothek nie in Git (T4 Einheit 30, Entscheidung Emil 2026-11-26; F6 Einheit 34)
 bibliothek/
+# Fehlerprotokoll (B4, E-166): in der Sicherung, nicht in Git
+protokoll/

@@ -216,10 +216,24 @@ def normalize_notes(text: str) -> str:
     return text.rstrip()
 
 
+# Ziel für Fehler, die hinter einem ersten zurückstehen (B4, E-157). Die App setzt den
+# zentralen Fehlerfang ein, ohne ihn bleibt die Konsole. core kennt dabei kein Qt
+error_sink: Callable[[BaseException], None] | None = None
+
+
 def _print_error(error: BaseException | None) -> None:
-    """Fehler eines Listeners, der hinter einem anderen zurücksteht, auf die Konsole."""
-    if error is not None:
-        traceback.print_exception(error)
+    """Fehler eines Listeners, der hinter einem anderen zurücksteht: an den Fehlerfang,
+    sonst oder wenn der selbst scheitert auf die Konsole."""
+    if error is None:
+        return
+    sink = error_sink
+    if sink is not None:
+        try:
+            sink(error)
+            return
+        except Exception:  # noqa: BLE001 - dann wenigstens die Konsole
+            pass
+    traceback.print_exception(error)
 
 
 def _sign(value: int) -> int:
@@ -477,7 +491,7 @@ class Scene:
 
     def _call_listeners(self) -> Exception | None:
         """Ruft alle Listener auf, auch nach einem Fehler. Gibt den ersten Fehler zurück,
-        weitere stehen auf der Konsole, bis der zentrale Fehlerfang (E-157) sie zeigt."""
+        weitere gehen an den zentralen Fehlerfang (``error_sink``, B4)."""
         first: Exception | None = None
         for listener in list(self._listeners):
             try:
