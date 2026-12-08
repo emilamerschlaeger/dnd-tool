@@ -229,6 +229,8 @@ def _parse(data: Any, base_dir: Path) -> TokenLibrary:
             if template.name in library:
                 raise ValueError(f"Name doppelt: {template.name}")
             library.put(template)
-        except ValueError as error:
+        except (ValueError, OverflowError) as error:
+            # OverflowError: riesige ganze Zahl als Größe (M1 der Prüfung zu 45, Plan 53a).
+            # Wie jeder andere Lesefehler sperrt sie die Bibliothek, statt den Start abzubrechen
             raise ValueError(f"{where}{error}") from error
     return library

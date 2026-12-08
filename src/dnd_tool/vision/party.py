@@ -270,32 +270,34 @@ class VisionCache:
         return self._base
 
     def _update_walls(self, walls: list[Wall]) -> None:
+        """Wandform und Türzustand übernehmen. Erst rechnen, dann merken (47 N5, Plan 53a):
+        Bricht eine Rechnung ab, bleibt der alte Stand ganz stehen und gilt als veraltet,
+        der nächste Aufruf rechnet neu. Sonst sähe die Sicht mit alten Wänden hindurch."""
         shape = shape_key(walls, self.width, self.height)
         if shape != self._shape:
-            self._shape = shape
             prepared = prepare(walls, self.width, self.height)
-            self._prepared = prepared
             # Eine Strecke mit mindestens einer Seite ohne Tür sperrt in jedem Türzustand
             # (Wände, Verbindungsstücke zwischen Wand und Tür, E-073)
             fixed = (prepared.door1 == ALWAYS) | (prepared.door2 == ALWAYS)
             fixed &= ~prepared.is_border
-            self._fixed = fixed
-            self._near_fixed = _frozen(
+            near_fixed = _frozen(
                 near_wall_mask(prepared.a[fixed], prepared.b[fixed], self.width, self.height)
             )
-            self._doors = None
+            self._prepared, self._fixed, self._near_fixed = prepared, fixed, near_fixed
+            self._doors = None  # Türmasken gehören zur alten Form
+            self._shape = shape  # erst nach allen Rechnungen
         doors = tuple(sorted(w.id for w in walls if w.is_door and w.open))
         if doors != self._doors:
-            self._doors = doors
             prepared = self._prepared
-            self._blocking = prepared.blocking(doors)
+            blocking = prepared.blocking(doors)
             # Je Türzustand nur die türabhängigen Strecken dazu. ODER ist von der
             # Reihenfolge unabhängig, das Ergebnis gleicht der Maske über alle Strecken
-            rest = self._blocking & ~prepared.is_border & ~self._fixed
+            rest = blocking & ~prepared.is_border & ~self._fixed
             near = self._near_fixed.copy()
             if rest.any():
                 near |= near_wall_mask(prepared.a[rest], prepared.b[rest], self.width, self.height)
-            self._near = _frozen(near)
+            self._blocking, self._near = blocking, _frozen(near)
+            self._doors = doors  # erst nach allen Rechnungen
             self._figures.clear()  # andere Wände oder Türen: alle Figuren neu
             self._light_places.clear()  # und alle Lichter (H4 der Prüfung zu Plan 33)
             self._light_polygons.clear()

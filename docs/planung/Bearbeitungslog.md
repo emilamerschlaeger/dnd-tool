@@ -4239,3 +4239,19 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
   - error_report.`notice_text` ohne Abschneiden des Präfixes → 1 rot
 - Ganze Suite 3014 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer noch Snapshot)
 - Nächster Schritt: Commit nach Freigabe, Prüfung nach dem Bau in frischer Sitzung, danach 52b (Sammlung der Fehlerwege einordnen)
+
+## Aktueller Stand (2026-12-08, Prüfung zu 52a eingegangen, Plan 53 freigegeben, 53a gebaut)
+- Plan 52a committet (4931da8)
+- Richtigstellung zu "Plan 51c gebaut": Dort stand, aus der E-157-Sammlung seien nur 47 N5 und der Fehleranteil von 48 N2 offen. Falsch, übersehen waren die gesammelten Befunde der Prüfungen zu 43c (N1 bis N4, T2, T4) und zu 45 (M1, N1 bis N6, T1 bis T4)
+- Plan 53 (52b, gesammelte Fehlerwege) freigegeben (Emil im Chat, 2026-12-08): 53a Korrekturen 47 N5, 45 M1, 45 N2; 53b Testlücken 43c T2, T4, 45 T1, T3; 53c Kosmetik 45 N3, N4, N6 (ebenfalls freigegeben). Ohne Änderung geschlossen: 43c N1 bis N4, 45 N5, T4, 48 N2. Merkposten: 45 N1 (Strg-Druck beim Gleiten, Bedienfrage)
+- Zu 45 M1: Der Prüfbericht zu 45 meinte, E-157 fange den Absturz ab. Stimmt nicht, der Start scheitert vor dem Einbau des Hooks in `main` [Sicher]
+- Prüfung nach dem Bau zu 52a (Bericht im Chat, keine Datei pruefung-52a.md): kein hoher Befund. M1 Hinweis bei gedrückter Maustaste nimmt den Fokus, M2 Präfix von PySide6 angeblich nie im Text, M3 Protokoll verliert bei Fehlerfluten die erste Ausgabe, N1 bis N10. Einordnung folgt in eigenem Abschnitt
+- Widerspruch Claude zu M2: In dieser Sitzung trug die Ausnahme aus `DmView.mousePressEvent` über postEvent den Text "Error calling Python override of QGraphicsView::mousePressEvent(): Klick kaputt" (erster Lauf von test_click_error_gives_notice_count_and_log scheiterte daran). Ort der Gegenprobe: error_report.`notice_text`, `_PYSIDE_PREFIX.sub("", str(value))` ersetzt durch `str(value)`, rot wurde dieser Klick-Test [Sicher]
+- Umgesetzt (Claude, 2026-12-08), 53a:
+  - 47 N5: `VisionCache._update_walls` (vision/party.py) rechnet erst in lokale Variablen und merkt Form und Türzustand am Ende. Vorher blieb nach einem Abbruch in `prepare` oder `near_wall_mask` ein halber Stand, der nächste Aufruf rechnete mit alten Wänden (Gegenprobe bestätigt, mögliches Leck)
+  - 45 M1: `library._parse` behandelt OverflowError wie ValueError, die Bibliothek wird gesperrt statt jeden Start abzubrechen
+  - 45 N2: `decode_fog` verlangt ganze Zahlen für die Maße, sonst zugedeckt laden mit Warnung (E-045)
+- Tests `tests/test_unit53a.py` (13): Abbruch in prepare, in der festen und in der Türmaske, danach Sicht gleich einem frischen Cache; gleiche Wände rechnen nicht neu; riesige positive und negative Größe sperren die Bibliothek, Datei unangetastet; Fog-Maße als Kommazahl, Wahrheitswert, Text laden zugedeckt mit Warnung
+- Gegenproben (`sabotage53a.py`): party.`_update_walls` mit alter Reihenfolge für die Form → 2 rot, für den Türzustand → 2 rot; library.`_parse` nur `except ValueError` → 2 rot; scene_file.`decode_fog` ohne Typprüfung → 3 rot
+- Ganze Suite 3027 grün, 2 übersprungen. Langtest (vision berührt, CPU 0 Prozent): 10 grün in 22 min
+- Nächster Schritt: Commit nach Freigabe, dann 53b

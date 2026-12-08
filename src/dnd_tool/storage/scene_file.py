@@ -185,6 +185,10 @@ def decode_fog(fog_data: Any, scene: Scene) -> np.ndarray:
             f"Fog-Maske hat Skalierung {fog_data.get('scale')!r}, erwartet {MASK_SCALE}."
         )
     width, height = fog_data.get("width"), fog_data.get("height")
+    # Nur echte ganze Zahlen (N2 der Prüfung zu 45, Plan 53a): 250.0 und True bestünden den
+    # Vergleich und brächen später die ganze Szene ab statt zugedeckt zu laden (E-045)
+    if type(width) is not int or type(height) is not int:
+        raise ValueError(f"Fog-Maske hat Maße {width!r} × {height!r}, keine ganzen Zahlen.")
     if (width, height) != (scene.fog.mask_width, scene.fog.mask_height):
         raise ValueError(
             f"Fog-Maske hat {width!r} × {height!r} Punkte, zur Karte passen "
