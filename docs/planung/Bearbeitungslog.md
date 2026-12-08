@@ -4151,3 +4151,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Messung (`mess49a.py`, CPU 1 Prozent), 4800 x 4000: Zufallsmaske 80 Prozent 11,5 → 2,8 ms, Datei 119 → 113 kB. Maske mit großen Flächen 0,39 → 0,21 ms, 536 → 661 Bytes. Der Gewinn zählt nur bei zerklüftetem Gedächtnis, bei Flächen ist das Packen schon heute unter 1 ms [Sicher]
 - Ganze Suite 2828 grün, 2 übersprungen. Kein Langtest (nur storage, E-120)
 - Nächster Schritt: Commit nach Freigabe, danach 49b (Sicherung)
+
+## Aktueller Stand (2026-12-08, Plan 49b gebaut: Sicherung legt Bilder und Git-Objekte nur ab)
+- Plan 49a committet (cff6656)
+- Umgesetzt (Claude, 2026-12-08): `compression_for` in backup.py. Endungen .jpg, .jpeg, .png, .webp (Groß- und Kleinschreibung egal) und alles unter `.git/objects` kommen mit ZIP_STORED in die Sicherung, alles andere weiter mit Deflate Stufe 6
+- Tests `tests/test_unit49b.py` (25): Regel auf 22 Pfaden (auch `.git/HEAD`, `objects` an anderer Stelle, `.png.txt`, .gif), echte Sicherung mit Packart je Eintrag nach der Regel, Text weiter stark gepackt, Inhalt nach dem Entpacken gleich (sha256 je Datei), Projekt unverändert, `verify_backup` ohne Probleme
+- Gegenproben: alles packen 1 rot, alles ablegen 1 rot, Git-Regel vergessen 4 rot, Endung nur klein 4 rot
+- Messung (`mess49b.py`, CPU 3 Prozent) an einer Kopie des Projektordners ohne .venv (2502 Dateien), danach gelöscht: Sicherung 2,7 → 0,9 s (erster kalter Lauf alt 8,9 s), ZIP 86,7 → 87,8 MB, Inhalt alt und neu gleich, Prüfen 2,8 s ohne Probleme [Sicher]
+- Ganze Suite 2853 grün, 2 übersprungen. Kein Langtest (nur storage, E-120)
+- Nächster Schritt: Commit nach Freigabe. Danach Prüfung nach dem Bau zu Plan 49 in frischer Sitzung oder gleich Paket 2d (toter Code)

@@ -43,6 +43,11 @@ EXCLUDED_TOP = {".venv", ".pytest_cache", ".ruff_cache", "build", "dist"}
 # Daten von Emil: darin wird nie etwas ausgeschlossen (eine Szene darf "build" heißen)
 NEVER_EXCLUDED_IN = {"szenen", "assets", "einstellungen", "bibliothek"}
 
+# Schon komprimiert: nur ablegen statt ein zweites Mal packen (B8, Plan 49b). Bilder nach
+# Endung (Groß- und Kleinschreibung egal), Git-Objekte nach Lage
+STORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+STORED_PREFIX = (".git", "objects")
+
 
 def default_target() -> Path | None:
     """Zielordner im OneDrive des Benutzers, None ohne OneDrive."""
@@ -84,6 +89,15 @@ def project_files(base_dir: Path, skip: Path | None = None) -> Iterator[Path]:
             if path.is_symlink():
                 continue
             yield path.relative_to(base)
+
+
+def compression_for(relative: Path) -> int:
+    """Packart in der ZIP: ablegen für schon komprimierte Dateien, sonst Deflate."""
+    if relative.suffix.lower() in STORED_SUFFIXES:
+        return zipfile.ZIP_STORED
+    if relative.parts[: len(STORED_PREFIX)] == STORED_PREFIX:
+        return zipfile.ZIP_STORED
+    return zipfile.ZIP_DEFLATED
 
 
 def backup_name(now: datetime) -> str:
@@ -166,7 +180,11 @@ def create_backup(base_dir: Path, target_dir: Path, now: datetime | None = None)
             strict_timestamps=False,
         ) as zf:
             for relative in project_files(base_dir, skip=target_dir):
-                zf.write(base_dir / relative, relative.as_posix())
+                zf.write(
+                    base_dir / relative,
+                    relative.as_posix(),
+                    compress_type=compression_for(relative),
+                )
         os.replace(tmp, final)
     except BaseException as error:
         tmp.unlink(missing_ok=True)
