@@ -4160,3 +4160,16 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Messung (`mess49b.py`, CPU 3 Prozent) an einer Kopie des Projektordners ohne .venv (2502 Dateien), danach gelöscht: Sicherung 2,7 → 0,9 s (erster kalter Lauf alt 8,9 s), ZIP 86,7 → 87,8 MB, Inhalt alt und neu gleich, Prüfen 2,8 s ohne Probleme [Sicher]
 - Ganze Suite 2853 grün, 2 übersprungen. Kein Langtest (nur storage, E-120)
 - Nächster Schritt: Commit nach Freigabe. Danach Prüfung nach dem Bau zu Plan 49 in frischer Sitzung oder gleich Paket 2d (toter Code)
+
+## Aktueller Stand (2026-12-08, Prüfung nach dem Bau zu Plan 49 eingeordnet)
+- Plan 49b committet (15d3ec2). Paket 2c damit im Repo (B10 in 49a, B8 in 49b)
+- Prüfung nach dem Bau in frischer Sitzung, Bericht im Chat (keine Datei pruefung-49.md). Kein hoher, kein mittlerer Befund. Bericht neu, nicht mit früheren verwechselt
+- Nach E-158 keine Nacharbeit. Für E-157 gesammelt:
+  - N1: Kommentar in `encode_fog` "zwei- bis viermal schneller" ungenau. Nachmessung der Prüfung mit zlib-ng 2.2.4: 95 Prozent gesetzt 46,6 → 3,8 ms, 50 Prozent 2,0 → 2,6 ms (Stufe 6 dort langsamer), Flächen 0,61 → 0,21 ms. Besser "je nach Maske deutlich schneller"
+  - N2: Kein gezielter Test "ein Byte in einem abgelegten JPG kippen → verify_backup meldet beschädigt". Code richtig, die CRC fängt es (von der Prüfung im Speicher nachgewiesen)
+  - N3: Stufe 6 der Deflate-Einträge in der Sicherung nicht festgehalten, die Größenzusicherung erfüllt auch Stufe 1. Lücke schon vor 49b
+  - N4: `compression_for` legt auch die wenigen ungepackten Dateien unter `.git/objects/info` ab (heute 2 Dateien, 0,01 MB), ebenso künftige gut packbare Bilder. `.GIT/Objects` fiele auf Deflate zurück. Nie falsch, höchstens größer oder langsamer. Kommentar "schon komprimiert" gilt nicht für jede Datei
+- N5, Nachtrag zu Analyse und Einordnung: B8 sagte "gleiche Größe", am echten Projekt wird die ZIP 1,1 MB größer (Deflate spart an den JPG 1 bis 2 Prozent). B10 sagte "19 → 20 kB" auf einem Gedächtnis, das Log maß eine Zufallsmaske. "Autosave halb so lang" aus der Einordnung gilt nur für zerklüftetes Gedächtnis, bei Flächen packt schon Stufe 9 unter 1 ms
+- N6, Nachtrag zu "Plan 49b gebaut": Die Gegenproben "alles packen" und "alles ablegen" saßen in `create_backup` (Argument `compress_type` fest auf ZIP_DEFLATED bzw. ZIP_STORED), "Git-Regel vergessen" in `STORED_PREFIX`, "Endung nur klein" in `compression_for` (ohne `.lower()`). Künftig steht der Ort jeder Sabotage im Log
+- Bestätigt durch die Prüfung: alte Szenen mit Stufe 9 laden unverändert (auch tests/data/scene_format2.json), Obergrenze beim Entpacken unberührt, Test hält Stufe 6 über den zlib-Kopf fest, gemischte Packarten mit testzip und verify_backup, ZIP64 je Datei, Messung 2,7 → 0,9 s plausibel (Deflate über die abgelegten 86,7 MB kostete 1,69 s)
+- Nächster Schritt: Commit nach Freigabe, danach Plan für Paket 2d (toter Code K1 bis K6)
