@@ -4255,3 +4255,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben (`sabotage53a.py`): party.`_update_walls` mit alter Reihenfolge für die Form → 2 rot, für den Türzustand → 2 rot; library.`_parse` nur `except ValueError` → 2 rot; scene_file.`decode_fog` ohne Typprüfung → 3 rot
 - Ganze Suite 3027 grün, 2 übersprungen. Langtest (vision berührt, CPU 0 Prozent): 10 grün in 22 min
 - Nächster Schritt: Commit nach Freigabe, dann 53b
+
+## Aktueller Stand (2026-12-08, Plan 53b gebaut: Testlücken aus den Prüfungen zu 43c und 45)
+- Plan 53a committet (b6d379a)
+- Entscheidungen Emil im Chat (2026-12-08): Nacharbeit M1, M3, N1, N3, N4, N5 der Prüfung zu 52a als Ausnahme von E-158 nach 53b (Plan 52c) ja. Testschalter für den Praxischeck "Fehler beim Ziehen" ja
+- Umgesetzt (Claude, 2026-12-08), nur Tests:
+  - `tests/test_unit53b_43c.py` (2): T2 Gedächtnis und Listener scheitern beim Ablegen zusammen, der Gedächtnisfehler geht weiter, der Listenerfehler an `error_sink`, das Spielerfenster bekommt den neuen Stand. T4 nach dem Wiederaufdecken gelten Helligkeit 20 und Token-Größe 150 (Token 1,5-mal so groß wie mit alten Werten)
+  - `tests/test_unit53b_45.py` (5): T1 zwei Spielerfiguren gleiten per Pfeiltaste, ein drittes Token wird gegriffen, beide enden exakt im Zielfeld, Bewegungsklammer zu, Gedächtnis genau ein Ablegen. T3 "Maße" und "Masse" als Lichtvorlagen nebeneinander, "MASSE" vergeben, Umbenennen in die eigene Schreibweise geht, Auswahl im Dialog trifft die richtige Vorlage
+- Gegenproben (`sabotage53b.py`): scene.`_notify` Gedächtnis-Zweig ohne `_print_error` → 1 rot; PlayerRenderer.`set_display` übernimmt nur mit Snapshot → 1 rot; DmRenderer.`drag_started` hält bei anderem Token an statt zu beenden → 1 rot; app.`put_light_template` mit casefold → 1 rot; LightLibraryDialog.`refresh` mit casefold → 1 rot (erst nach korrigiertem Suchmuster, im ersten Lauf übersprungen)
+- Ganze Suite mit 53c: 3052 grün, 2 übersprungen. Kein Langtest (nur Tests)
