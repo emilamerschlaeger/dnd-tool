@@ -54,10 +54,18 @@ def polygon_mask(polygon: np.ndarray, width: int, height: int) -> np.ndarray:
     c0 = np.clip(np.floor(xa / s - 0.5).astype(np.int64) + 1, 0, cols)
     c1 = np.clip(np.ceil(xb / s - 0.5).astype(np.int64) - 1, -1, cols - 1)
     good = c1 >= c0
-    diff = np.zeros((rows, cols + 1), dtype=np.int32)
-    np.add.at(diff, (pair_row[good], c0[good]), 1)
-    np.add.at(diff, (pair_row[good], c1[good] + 1), -1)
-    return np.cumsum(diff, axis=1)[:, :cols] > 0
+    if not good.any():
+        return mask
+    # Differenzen und Summe nur im Rahmen der betroffenen Zeilen und Spalten (B7 der
+    # Analyse 1, Plan 48d). Außerhalb ist jede Differenz 0, die Summe dort also auch
+    pr, a0, a1 = pair_row[good], c0[good], c1[good]
+    rr0, rr1 = int(pr.min()), int(pr.max()) + 1
+    cc0, cc1 = int(a0.min()), int(a1.max()) + 1
+    diff = np.zeros((rr1 - rr0, cc1 - cc0 + 1), dtype=np.int32)
+    np.add.at(diff, (pr - rr0, a0 - cc0), 1)
+    np.add.at(diff, (pr - rr0, a1 + 1 - cc0), -1)
+    mask[rr0:rr1, cc0:cc1] = np.cumsum(diff, axis=1)[:, : cc1 - cc0] > 0
+    return mask
 
 
 def polygon_mask_window(

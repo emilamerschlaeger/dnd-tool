@@ -4117,3 +4117,16 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Gegenproben 6, alle rot
 - Ganze Suite: 2757 grün, 2 übersprungen. Kein Langtest, ui_dm ist weder Sicht noch Spieler-Renderer noch Snapshot (E-120)
 - Nächster Schritt: Commit 48c nach Freigabe, dann 48d
+
+## Aktueller Stand (2026-12-08, Plan 48d gebaut: polygon_mask im Rahmen des Polygons)
+- Plan 48c committet (2fded06)
+- B7 der Analyse 1 umgesetzt in `vision/raster.py` (`polygon_mask`): Differenzen und Zeilensumme nur noch im Rahmen der betroffenen Zeilen und Spalten statt über die ganze Karte. Außerhalb ist jede Differenz 0, die Maske dort bleibt leer [Sicher]. Ohne gültige Spanne frühe Rückkehr mit leerer Maske. Zusammenlegen mit `polygon_mask_window` (K10) nicht gemacht, nicht im Plan
+- Tests `tests/test_unit48d.py` (44): alte Fassung wörtlich als Referenz, 200 Sternpolygone auf Karten von 50 bis 3000 px (auch über den Rand und ganz außerhalb), entartete Polygone (unter 3 Punkte, Fläche 0, kleiner als ein Punkt, Kanten auf Mitten, nur die Ecke), echte Sichtpolygone aus der Sicht abgefangen, gleich `polygon_mask_window` mit vollem Fenster, Zeittest kleines Polygon auf 4800 x 4000 0,22 ms (Grenze 1,5, vorher etwa 4)
+- Zeit nach dem Bau (echte Sichtpolygone der Test-Stadt, 4 Figuren, 4800 x 4000, CPU 3 Prozent): je nach Rahmen 4,8 → 1,6 ms und 4,9 → 2,8 ms, bei Polygonen über die ganze Karte kein Gewinn (5,5 → 5,2 ms). Der Gewinn hängt an der Größe der Sichtfläche, in Räumen groß, im offenen Gelände klein
+- Gegenproben 5, alle rot. Die erste Fassung der Zeit-Sabotage änderte das Ergebnis, ersetzt durch reine Mehrarbeit, die nur der Zeittest erkennt
+- Ganze Suite: 2801 grün, 2 übersprungen. Langtest (E-120, DND_LANGTEST=1): auf Wunsch von Emil abgebrochen (2026-12-08, spät), steht noch aus
+- Paket 2b damit gebaut (48e entfallen). Nächster Schritt (Fortsetzung am nächsten Tag): Langtest 48d neu starten, dann Commit 48d nach Freigabe, danach Prüfung nach dem Bau in frischer Sitzung über 48a bis 48d (Plan 48)
+
+## Aktueller Stand (2026-12-08, Langtest zu Plan 48d nachgeholt)
+- Langtest (E-120, DND_LANGTEST=1) für 48d neu gestartet und durchgelaufen: 10 grün in 22 min. Damit ist 48d vollständig geprüft
+- Nächster Schritt: Commit 48d nach Freigabe, danach Prüfung nach dem Bau in frischer Sitzung über 48a bis 48d (Plan 48)
