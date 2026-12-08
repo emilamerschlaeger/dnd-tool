@@ -4181,3 +4181,20 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Nachweis: Grep in src und tests nach allen Namen ohne Treffer im Quelltext, ruff sauber, ganze Suite 2853 grün, 2 übersprungen (gleich wie vorher). Keine neuen Tests, es ändert sich nichts Prüfbares
 - Langtest (E-120, K1 berührt ui_player/renderer.py, CPU 1 Prozent): 10 grün in 21 min
 - Nächster Schritt: Commit nach Freigabe. Danach Gruppe 2 der Analyse abgeschlossen bis auf die Prüfung nach dem Bau zu Plan 50, falls gewünscht
+
+## Aktueller Stand (2026-12-08, Plan 51a gebaut: Testlücken aus der Prüfung zu Plan 47)
+- Plan 50 committet (4fcfd25). Gruppe 2 der Analyse damit abgeschlossen
+- E-157-Sammlung geteilt: Teil A zentraler Fehlerfang (Nachtrag mit Feature-ID nötig, nicht begonnen), Teil B Testlücken und Kommentare aus den Prüfungen zu 47 bis 49 (Plan 51)
+- Plan 51 freigegeben (Emil im Chat, 2026-12-08): 51a vision-Tests (47 M1, N1, N6), 51b ui_player (48 N2 Randkacheln und dispose, 48 N3 Docstring), 51c storage (49 N1 bis N4). Zu Teil A: 47 N5 und der Fehleranteil von 48 N2. Ohne Änderung geschlossen: 47 N3 (numpy fest), 48 N4 (Tabellenaufbau). Merkposten bleiben 47 N4 (riesige Koordinaten, wäre Verhaltensänderung) und 48 N6 (Zeittests, B14)
+- Umgesetzt (Claude, 2026-12-08): `tests/test_unit51a.py` (127 Tests), nur Tests
+  - M1: Beispiel der Prüfung (Karte 6000, Lücke 11 px) und 3000 ungerundete kollineare Paare. Strecken bitgleich, Ziele Teilmenge der alten Formel, jeder Endpunkt bleibt Ziel, fehlende Ziele liegen nur auf parallelen Wänden (kein echter Schnittpunkt). Sichtmaske an 40 Blickpunkten gleich. Mit einer kreuzenden Wand bleibt der echte Schnittpunkt Ziel
+  - N1: Wand der Länge null von (-0.0, y) nach (0.0, y) in vier Lagen, gleich der Fassung vor 47c
+  - N6: Karten 1 bis 3 Zellen breit oder hoch (Seite auch kein Vielfaches von 4), mit Wänden, Türen und schrägen Stücken, gleich der Fassung vor 47d (120 Fälle)
+- Gegenproben (`sabotage51a.py`, je Ort):
+  - segments.`_intersections`: nur Nenner < 1e-3 statt > 1e-12 (echte Schnittpunkte weg) → 1 rot
+  - segments.`prepare`: `targets[1:]` → 3 rot
+  - segments.`_intersections`: Punkt (1.5, 1.5) zusätzlich → 3 rot. Erste Fassung dieser Probe saß in `prepare`, das auch die Referenz nutzt, und blieb grün. Ersetzt
+  - walls.`open_ends`: `np.unique(keys.view(np.int64), …)` (-0.0 eigener Schlüssel) → 4 rot
+  - areas.`label_regions`: `if c_lo + 1 >= c_hi` → 20 rot
+- Ganze Suite 2980 grün, 2 übersprungen. Kein Langtest (nur Tests)
+- Nächster Schritt: Commit nach Freigabe, danach 51b
