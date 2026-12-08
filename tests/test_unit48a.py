@@ -46,10 +46,13 @@ def other_display(display, rng):
     )
 
 
-def run(seed, display, steps=24):
+def run(seed, display, steps=24, size=(W, H), dispose_at=None):
+    """Zufallsfolge. ``size``: Kartenmaße, auch nicht durch 4 teilbar. ``dispose_at``:
+    Schritt, vor dem beide Renderer abgelöst werden (51b, N2 der Prüfung zu 48)."""
+    w, h = size
     rng = np.random.default_rng(seed)
-    mh, mw = math.ceil(H / S), math.ceil(W / S)
-    reuse, fresh = pair(noise_pixmap(seed, W, H), display)
+    mh, mw = math.ceil(h / S), math.ceil(w / S)
+    reuse, fresh = pair(noise_pixmap(seed, w, h), display)
     grid = PlayerGrid(3.0, 5.0, 37.0)
     levels = np.zeros((mh, mw), np.uint8)
     levels[: mh // 2, : mw // 2] = blobs(rng, size=5)[: mh // 2, : mw // 2]
@@ -66,7 +69,7 @@ def run(seed, display, steps=24):
             r.clock = lambda c=clock: c
         if event > 0.92:  # echtes Zudecken und wieder auf
             for r in (reuse, fresh):
-                r.apply(covered_snap(levels, W, H))
+                r.apply(covered_snap(levels, w, h))
             if rng.random() < 0.6:  # Anzeige ändern, solange zugedeckt (N1 der Prüfung zu 48)
                 new = other_display(display, rng)
                 for r in (reuse, fresh):
@@ -81,22 +84,47 @@ def run(seed, display, steps=24):
                 if grid is not None and rng.random() < 0.4
                 else PlayerGrid(*map(float, rng.uniform([0, 0, 25], [30, 30, 60])))
             )
-        snapshot = dataclasses.replace(snap(levels, TOKENS, W, H), grid=grid)
+        if step == dispose_at:  # abgelöst (Kartenwechsel), danach nichts mehr speichern
+            for r in (reuse, fresh):
+                r.dispose()
+        snapshot = dataclasses.replace(snap(levels, TOKENS, w, h), grid=grid)
         for r in (reuse, fresh):
             r.apply(snapshot)
         assert_same(reuse, fresh, (seed, step, "nach apply"))
+        if dispose_at is not None and step >= dispose_at:
+            assert not reuse._tile_base and not reuse._tile_image, (seed, step)
         clock += float(rng.choice([0.05, 0.15, 0.5]))
         for r in (reuse, fresh):
             r.clock = lambda c=clock: c
             r._tick_fades()
         assert_same(reuse, fresh, (seed, step, "Zwischenbild"))
-        assert np.array_equal(render(reuse, W, H), render(fresh, W, H))
+        assert np.array_equal(render(reuse, w, h), render(fresh, w, h))
+    return reuse
 
 
 @pytest.mark.parametrize("display_index", range(len(DISPLAYS)))
 @pytest.mark.parametrize("seed", range(3))
 def test_b2_reuse_equals_fresh_base(qapp, display_index, seed):
     run(500 + 10 * display_index + seed, DISPLAYS[display_index])
+
+
+@pytest.mark.parametrize("size", [(1101, 703), (1103, 701), (1102, 698)])
+@pytest.mark.parametrize("seed", range(3))
+def test_b2_edge_tiles_not_divisible_by_4(qapp, size, seed):
+    """Kartenmaße nicht durch 4 teilbar (N2 der Prüfung zu 48): Randkacheln werden nicht
+    gespeichert, das Bild bleibt gleich der Referenz."""
+    reuse = run(700 + seed, DISPLAYS[seed % len(DISPLAYS)], size=size)
+    stored = set(reuse._tile_base)
+    assert stored and stored == set(reuse._tile_image)
+    assert stored < set(reuse._tiles)  # Randkacheln fehlen im Speicher
+
+
+@pytest.mark.parametrize("dispose_at", [1, 6, 15])
+@pytest.mark.parametrize("seed", range(2))
+def test_b2_dispose_mid_sequence(qapp, dispose_at, seed):
+    """Abgelöst mitten in der Folge (N2 der Prüfung zu 48): Speicher sofort leer, danach
+    nichts mehr gespeichert, Bild gleich der Referenz."""
+    run(800 + seed, DISPLAYS[seed % len(DISPLAYS)], dispose_at=dispose_at)
 
 
 def count_tone(monkeypatch):

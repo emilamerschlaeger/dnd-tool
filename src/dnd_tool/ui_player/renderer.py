@@ -326,7 +326,11 @@ def edge_blocks(pad: np.ndarray, r0: int, c0: int, rows: int, cols: int) -> np.n
     """Blöcke, deren 3 x 3-Umgebung nicht einheitlich ist (nur dort ist die Kante nicht
     ganz 0 oder ganz 1). ``pad`` hat einen Block Rand.
 
-    Getrennt nach Spalten und Zeilen: erst 3 x 1, dann 1 x 3 (B5 der Analyse 1, Plan 48b)."""
+    Getrennt nach Spalten und Zeilen: erst 3 x 1, dann 1 x 3 (B5 der Analyse 1, Plan 48b).
+
+    ``pad`` muss eine Bool-Maske sein (heute immer ``pad1`` oder ``pad2``). Mit einer
+    uint8-Maske kommt still ein uint8-Feld zurück statt eines Fehlers. Als Maske benutzt,
+    liest numpy es als Indexliste (N3 der Prüfung zu 48, nachgeprüft in 51b)."""
     block = pad[r0 : r0 + rows + 2, c0 : c0 + cols + 2]
     lo = block[:, 0:cols] & block[:, 1 : cols + 1]
     lo &= block[:, 2 : cols + 2]
@@ -356,7 +360,13 @@ def block_cover(pad: np.ndarray, by: np.ndarray, bx: np.ndarray, scale: int) -> 
     """Deckungsgrad (0 bis 255) aller Pixel der Blöcke (by, bx), Form (n, scale, scale).
 
     Ein 16-bit-Code je Block aus seiner 3 x 3-Umgebung, dann eine Tabellenzeile je Block
-    (B5 der Analyse 1, Plan 48b)."""
+    (B5 der Analyse 1, Plan 48b).
+
+    Erwartet (by, bx) als Blocknummern ohne den Rand von ``pad``, die 3 x 3-Umgebung liegt
+    dann ganz in ``pad``. Ungeprüft und still (N3 der Prüfung zu 48): Eine Spalte außerhalb
+    liest in der Nachbarzeile, ein IndexError kommt erst hinter dem Ende von ``pad``. Werte
+    über 1 zählen als 1. Die Aufrufer
+    geben nur Blöcke aus ``edge_blocks`` und die Bool-Masken ``pad1`` und ``pad2``."""
     w = pad.shape[1]
     flat = np.ascontiguousarray(pad, dtype=bool).reshape(-1).view(np.uint8)
     base = by * w + bx

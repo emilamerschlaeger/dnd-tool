@@ -4198,3 +4198,14 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
   - areas.`label_regions`: `if c_lo + 1 >= c_hi` → 20 rot
 - Ganze Suite 2980 grün, 2 übersprungen. Kein Langtest (nur Tests)
 - Nächster Schritt: Commit nach Freigabe, danach 51b
+
+## Aktueller Stand (2026-12-08, Plan 51b gebaut: Randkacheln, dispose und Docstrings im Spielerbild)
+- Plan 51a committet (f99f455)
+- Umgesetzt (Claude, 2026-12-08), 48 N2: `run` in `tests/test_unit48a.py` nimmt Kartenmaße und einen Schritt für `dispose`. Neu `test_b2_edge_tiles_not_divisible_by_4` (1101 x 703, 1103 x 701, 1102 x 698, je 3 Folgen: Bild gleich der Referenz, Randkacheln nicht im Speicher) und `test_b2_dispose_mid_sequence` (dispose vor Schritt 1, 6, 15: Bild gleich, Speicher danach leer). 48a jetzt 31 Tests
+- Umgesetzt (Claude, 2026-12-08), 48 N3: Docstrings an `edge_blocks` und `block_cover` (ui_player/renderer.py) nennen das stille Verhalten bei falschen Eingaben. Nachgeprüft (`probe51b.py`): `edge_blocks` mit uint8-Maske liefert die richtigen Werte, aber als uint8-Feld, das als Maske zur Indexliste wird. Der Bericht sagte "falsches Ergebnis", das stimmt so nur für die Verwendung. `block_cover` mit Spalte außerhalb ohne Fehler, Werte 2 wie 1 [Sicher]
+- Gegenproben (`sabotage51b.py`, alle im Abgleich bzw. in `dispose` von ui_player/renderer.py):
+  - Teilbarkeit durch scale beim Speichern nicht geprüft → 9 rot
+  - `dispose` ohne `_clear_tile_cache` → 5 rot
+  - `not self._disposed` beim Speichern weg → 6 rot
+- Ganze Suite 2995 grün, 2 übersprungen. Langtest (E-120, renderer.py berührt, CPU 7 Prozent): 10 grün in 21 min
+- Nächster Schritt: Commit nach Freigabe, danach 51c
