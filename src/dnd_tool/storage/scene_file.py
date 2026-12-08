@@ -65,6 +65,7 @@ FORMAT_WITHOUT_WALLS = 2  # 2: Fog-Maske in scene.json (F1, E-045). Format 1 lä
 FORMAT_VERSION = FORMAT_WITH_LIGHT_AREAS  # höchste geschriebene Version
 READABLE_VERSIONS = {1, 2, 3, 4}
 FOG_ENCODING = "bits+zlib+base64"
+FOG_LEVEL = 6  # zlib-Stufe beim Speichern (B10)
 LIGHT_AREAS_ENCODING = "bytes+zlib+base64"  # ein Byte je Maskenpunkt, Werte 0 bis 3
 ENCODING = "utf-8"  # ausdrücklich: Standard ist UTF-8 erst ab Python 3.15
 # Größte Kartenseite beim Laden (E-162, B-13 der Analyse): Die Maße belegen Speicher für
@@ -165,7 +166,9 @@ def encode_fog(scene: Scene) -> dict[str, Any]:
         "width": scene.fog.mask_width,
         "height": scene.fog.mask_height,
         "encoding": FOG_ENCODING,
-        "data": base64.b64encode(zlib.compress(packed.tobytes(), 9)).decode("ascii"),
+        # Stufe 6 wie die Lichtbereiche (B10, Plan 49a): zwei- bis viermal schneller als Stufe 9,
+        # Datei kaum größer. Ältere Dateien mit Stufe 9 lesen sich gleich
+        "data": base64.b64encode(zlib.compress(packed.tobytes(), FOG_LEVEL)).decode("ascii"),
     }
 
 

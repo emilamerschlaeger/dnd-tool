@@ -4142,3 +4142,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Für E-157 gesammelt: N2 (Fehler mitten im Abgleich, dispose und Randkacheln nicht in den Folgen von 48a, für die Richtigkeit nicht nötig), N3 (block_cover und edge_blocks bei falschen Eingaben stiller als vorher, heute ohne Wirkung, Hinweis im Docstring), N4 (erster Aufbau der Tabelle 6,5 ms, kurz 16,5 MiB), N6 (48a bis 48c ohne Zeittest)
 - Bestätigt durch die Prüfung: Masken des DM-Bilds auch mit echter Windows-Grafik vormultipliziert und Byte für Byte gleich
 - Nächster Schritt: Commit nach Freigabe. Danach Paket 2c (Speichern, B8 und B10) oder Paket 2d (toter Code)
+
+## Aktueller Stand (2026-12-08, Plan 49a gebaut: Fog-Maske mit Stufe 6)
+- Plan 49 (Paket 2c, B8 und B10) freigegeben (Emil im Chat, 2026-12-08)
+- Umgesetzt (Claude, 2026-12-08): `encode_fog` packt mit zlib-Stufe 6 statt 9 (`FOG_LEVEL` in scene_file.py). Laden unverändert, die Stufe steht nicht in den Daten
+- Tests `tests/test_unit49a.py` (26): Daten gleich `zlib.compress(…, 6)` auf fünf Maskengrößen bis 4800 x 4000, Hin- und Rückweg bitgleich, Daten mit Stufe 9, 1 und 0 laden gleich (ältere Dateien), Stufe 6 höchstens ein Viertel größer als Stufe 9
+- Gegenprobe: `FOG_LEVEL = 9` macht 5 Tests rot
+- Messung (`mess49a.py`, CPU 1 Prozent), 4800 x 4000: Zufallsmaske 80 Prozent 11,5 → 2,8 ms, Datei 119 → 113 kB. Maske mit großen Flächen 0,39 → 0,21 ms, 536 → 661 Bytes. Der Gewinn zählt nur bei zerklüftetem Gedächtnis, bei Flächen ist das Packen schon heute unter 1 ms [Sicher]
+- Ganze Suite 2828 grün, 2 übersprungen. Kein Langtest (nur storage, E-120)
+- Nächster Schritt: Commit nach Freigabe, danach 49b (Sicherung)
