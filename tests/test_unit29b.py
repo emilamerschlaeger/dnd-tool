@@ -85,6 +85,8 @@ def pair(pixmap, display):
     part = PlayerRenderer(pixmap, display)
     full = PlayerRenderer(pixmap, display)
     full.partial_updates = False
+    # Referenz rechnet auch das Grundbild immer neu (M1 der Prüfung nach dem Bau zu 48)
+    full.reuse_base = False
     return part, full
 
 

@@ -35,6 +35,17 @@ def pair(pixmap, display):
     return reuse, fresh
 
 
+def other_display(display, rng):
+    """Andere Helligkeit, anderer Kontrast, andere Grid-Farbe und -Stärke."""
+    return dataclasses.replace(
+        display,
+        brightness=int(rng.integers(-40, 41)),
+        contrast=int(rng.integers(60, 180)),
+        grid_rgb=str(rng.choice(["#000000", "#ffffff", "#806040"])),
+        grid_width=float(rng.choice([1.0, 2.0, 5.0])),
+    )
+
+
 def run(seed, display, steps=24):
     rng = np.random.default_rng(seed)
     mh, mw = math.ceil(H / S), math.ceil(W / S)
@@ -56,14 +67,12 @@ def run(seed, display, steps=24):
         if event > 0.92:  # echtes Zudecken und wieder auf
             for r in (reuse, fresh):
                 r.apply(covered_snap(levels, W, H))
+            if rng.random() < 0.6:  # Anzeige ändern, solange zugedeckt (N1 der Prüfung zu 48)
+                new = other_display(display, rng)
+                for r in (reuse, fresh):
+                    r.set_display(new)
         elif event > 0.82:  # Anzeige wechseln: Helligkeit, Kontrast, Grid-Farbe und -Stärke
-            new = dataclasses.replace(
-                display,
-                brightness=int(rng.integers(-40, 41)),
-                contrast=int(rng.integers(60, 180)),
-                grid_rgb=str(rng.choice(["#000000", "#ffffff", "#806040"])),
-                grid_width=float(rng.choice([1.0, 2.0, 5.0])),
-            )
+            new = other_display(display, rng)
             for r in (reuse, fresh):
                 r.set_display(new)
         elif event > 0.72:  # Grid an, aus oder verschoben
@@ -100,6 +109,28 @@ def count_tone(monkeypatch):
 
     monkeypatch.setattr(R, "apply_tone", counting)
     return calls
+
+
+def test_b2_display_change_while_covered(qapp):
+    """Beamer-Fall gezielt (N1 der Prüfung zu 48): zudecken, Helligkeit ändern, aufdecken.
+    Das Bild zeigt die neue Helligkeit, gleich einem frischen Renderer."""
+    display = PlayerDisplay(fade_ms=0, brightness=10, contrast=120, grid_width=2.0)
+    pm = noise_pixmap(6, W, H)
+    renderer = R.PlayerRenderer(pm, display)
+    mh, mw = math.ceil(H / S), math.ceil(W / S)
+    levels = np.ones((mh, mw), np.uint8)
+    levels[: mh // 2] = 2
+    grid = PlayerGrid(3.0, 5.0, 37.0)
+    shown = dataclasses.replace(snap(levels, (), W, H), grid=grid)
+    renderer.apply(shown)
+    renderer.apply(dataclasses.replace(covered_snap(levels, W, H), grid=grid))
+    changed = dataclasses.replace(display, brightness=-30, contrast=80)
+    renderer.set_display(changed)
+    renderer.apply(shown)
+    fresh = R.PlayerRenderer(pm, changed)
+    fresh.reuse_base = False
+    fresh.apply(shown)
+    assert np.array_equal(render(renderer, W, H), render(fresh, W, H))
 
 
 def test_b2_all_tiles_without_recomputing_base(qapp, monkeypatch):

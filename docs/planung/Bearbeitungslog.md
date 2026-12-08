@@ -4130,3 +4130,15 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-12-08, Langtest zu Plan 48d nachgeholt)
 - Langtest (E-120, DND_LANGTEST=1) für 48d neu gestartet und durchgelaufen: 10 grün in 22 min. Damit ist 48d vollständig geprüft
 - Nächster Schritt: Commit 48d nach Freigabe, danach Prüfung nach dem Bau in frischer Sitzung über 48a bis 48d (Plan 48)
+
+## Aktueller Stand (2026-12-08, Prüfung nach dem Bau zu Plan 48 eingeordnet und Testlücken geschlossen)
+- Plan 48d committet (105065d). Paket 2b damit im Repo (48a bis 48d, 48e entfallen)
+- Prüfung nach dem Bau in frischer Sitzung, Bericht im Chat (keine Datei pruefung-48.md). Kein hoher Befund
+- M1: Seit 48a nutzt auch der Vergleichs-Renderer in `tests/test_unit29b.py` das gespeicherte Grundbild (`pair()` setzte nur `partial_updates = False`). Die 29b-Folgen verglichen damit nicht mehr gegen ein frisch gerechnetes Grundbild, nur test_unit48a fing ein veraltetes Grundbild ab. Nachgeprüft [Sicher]
+- N1: Anzeige ändern, während zugedeckt ist (Beamer-Fall: zudecken, Helligkeit ändern, aufdecken), kam in keiner Folge vor. Code richtig
+- Entscheidung Emil im Chat (2026-12-08): M1 und N1 als Ausnahme von E-158 nacharbeiten, nur in den Tests
+- Umgesetzt (Claude, 2026-12-08): `pair()` in test_unit29b setzt zusätzlich `reuse_base = False`. Folge in test_unit48a ändert nach dem Zudecken oft die Anzeige, dazu ein gezielter Test zudecken, Helligkeit ändern, aufdecken gegen einen frischen Renderer. Gegenproben: "Speicher nie geleert" macht test_unit29b allein rot (16 Tests, vorher keiner), "nach Zudecken nicht geleert" macht test_unit48a rot. Ganze Suite 2802 grün, 2 übersprungen. Kein Langtest, nur Tests geändert
+- N5, Nachtrag zu "Plan 48a gebaut": Die Probe zu B9 lief auf 4800 x 4000 (Abnahmekarte, B17). Auf 5800 x 5800 maß die Analyse 2,8 ms Gewinn, über der Schwelle. Das Weglassen gilt für die Abnahmekarte
+- Für E-157 gesammelt: N2 (Fehler mitten im Abgleich, dispose und Randkacheln nicht in den Folgen von 48a, für die Richtigkeit nicht nötig), N3 (block_cover und edge_blocks bei falschen Eingaben stiller als vorher, heute ohne Wirkung, Hinweis im Docstring), N4 (erster Aufbau der Tabelle 6,5 ms, kurz 16,5 MiB), N6 (48a bis 48c ohne Zeittest)
+- Bestätigt durch die Prüfung: Masken des DM-Bilds auch mit echter Windows-Grafik vormultipliziert und Byte für Byte gleich
+- Nächster Schritt: Commit nach Freigabe. Danach Paket 2c (Speichern, B8 und B10) oder Paket 2d (toter Code)
