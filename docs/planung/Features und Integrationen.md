@@ -612,3 +612,18 @@ Anlass: Idee Emil im Chat (2026-12-07), Einschätzung Claude mit Recherche zu be
 - Vor dem ersten Plan: Prüfung der Architektur in frischer Sitzung.
 
 - [ ] Nachtrag stimmt
+
+## Nachtrag (Claude, 2026-12-08): B4 Fehler sichtbar im DM-Fenster (E-157)
+Anlass: Prüfung nach dem Bau zu 41 und 42 (N3), E-157, gesammelte Befunde zu Fehlerwegen nach E-158 (Prüfungen zu 43b, 43c, 47 N5, 48 N2).
+
+| ID | Feature | Phase | Risiko |
+|---|---|---|---|
+| B4 | Fehler sichtbar im DM-Fenster | 3, vor M2 | gering |
+
+- Jede nicht abgefangene Ausnahme aus Klick, Taste, Takt oder Listener erscheint im DM-Fenster, nie im Spielerfenster.
+- Beim ersten Auftreten einer Fehlerart ein Hinweis mit kurzem Text (was, Tool läuft weiter, Speichern empfohlen). Danach zählt ein festes rotes Feld in der Statuszeile ("Fehler: 3"), ohne weitere Hinweise.
+- Die vollständige Fehlerausgabe zusätzlich in `protokoll/fehler.log` im Projektordner und weiter auf die Konsole (E-166).
+- Der Fehlerfang deckt nichts auf und ändert keine Szene. Das Spielerfenster behält nach einem Fehler den letzten gültigen Stand oder deckt zu, nie mehr auf.
+- Akzeptanz: Eine absichtlich ausgelöste Ausnahme in Klick, Takt und Listener ergibt je einen Hinweis. Hundert gleiche Fehler ergeben einen Hinweis und Zähler 100. Das Tool bleibt danach bedienbar. Im Spielerfenster nichts. Whitelist-Test grün.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-12-08)
