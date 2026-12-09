@@ -175,6 +175,7 @@ Einträge mit Quelle "Antwort Emil", "Anmerkung Emil" oder "Entscheidung Emil im
 | E-164 | 2026-12-07 | T4, Bibliotheken (Plan 45c, B-29 der Analyse 2b): Vorlagennamen werden nur ohne Groß- und Kleinschreibung verglichen (lower statt casefold). "Maße" und "Masse" sind verschiedene Namen | Analyse 2b, Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 | E-165 | 2026-12-07 | F2, Wandvorbereitung (Plan 47a, B1 der Analyse 1, M1 der Prüfung nach dem Bau): Mit dem Vorfilter über Begrenzungsrahmen sind Strecken, Verbindungsstücke und Türen in `Prepared` bitgleich, die Strahlziele eine Teilmenge der alten. Es fehlen nur Scheinschnittpunkte aus Rundungsrauschen bei kollinearen Strecken mit Lücke (Rahmen weiter als BOX_PAD getrennt). Sie liegen auf einer Wand, die Sichtmaske bleibt gleich. Abweichung von der Zusage "bitgleich" in Plan 47 angenommen | Prüfung nach dem Bau zu Plan 47, Nachrechnung Claude (Beispiel aus dem Bericht, 60 Blickpunkte gleich), Entscheidung Emil im Chat | gültig |
 | E-166 | 2026-12-08 | B4, Fehlerprotokoll: Die vollständige Ausgabe abgefangener Fehler geht nach `protokoll/fehler.log` im Projektordner (nicht in Git, in der Sicherung enthalten) und weiter auf die Konsole. Im DM-Fenster ein Hinweis beim ersten Auftreten je Fehlerart, danach ein Zählfeld in der Statuszeile | Nachtrag B4 (E-157), Vorschlag Claude, Entscheidung Emil im Chat | gültig |
+| E-167 | 2026-12-09 | Gruppe 3 der Einordnung der Analysen: Vor M2 nur V3-01 (Spieler ausblenden) und V3-02a (Mauszeiger aus) als Nachtrag zu K7 und B1. Der Rest von Gruppe 3 (Regeln, weitere Funktionen, größere Linien, V3-02b) wartet bis nach Session 1 und wird dann neu geordnet | Einordnung der Analysen 2026-11, Vorschlag Claude, Entscheidung Emil im Chat | gültig |
 
 ## Freigabe durch Emil
 Haken setzen heißt: Entscheidung gilt. Ohne Haken bleibt sie ein Vorschlag von Claude.
@@ -440,3 +441,5 @@ Umgesetzt (Claude, 2026-12-07): E-162 (Ladegrenzen), E-163 (fremde Token-Farbe) 
 Umgesetzt (Claude, 2026-12-07): E-165 (Strahlziele nach Plan 47a als Teilmenge) neu.
 
 Umgesetzt (Claude, 2026-12-08): E-157 auf gültig (Nachtrag B4), E-166 (Fehlerprotokoll) neu.
+
+Umgesetzt (Claude, 2026-12-09): E-167 (Gruppe 3 nach Session 1, vor M2 nur V3-01 und V3-02a) neu.

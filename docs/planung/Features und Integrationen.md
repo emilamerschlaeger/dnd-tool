@@ -627,3 +627,22 @@ Anlass: Prüfung nach dem Bau zu 41 und 42 (N3), E-157, gesammelte Befunde zu Fe
 - Akzeptanz: Eine absichtlich ausgelöste Ausnahme in Klick, Takt und Listener ergibt je einen Hinweis. Hundert gleiche Fehler ergeben einen Hinweis und Zähler 100. Das Tool bleibt danach bedienbar. Im Spielerfenster nichts. Whitelist-Test grün.
 
 - [x] Nachtrag stimmt (Emil im Chat, 2026-12-08)
+
+## Nachtrag (Claude, 2026-12-09): K7 Spieler ausblenden und B1 Mauszeiger aus (V3-01, V3-02a der Analyse 3)
+Anlass: Analyse 3 (Funktionen), V-01 und V-02a, Gruppe 3 der Einordnung. Nur diese zwei vor M2 (E-167).
+
+| ID | Feature | Phase | Risiko |
+|---|---|---|---|
+| K7 (Nachtrag) | Spieler ausblenden (Pause) | 3, vor M2 | gering |
+| B1 (Nachtrag) | Mauszeiger im Spielerfenster aus | 3, vor M2 | gering |
+
+- Spieler ausblenden: Knopf "Spieler ausblenden" und Kürzel Strg+Umschalt+P sperren das Spielerbild wie nach dem Laden. Das Spielerfenster ist einfarbig in der Fog-Farbe (E-054), bis "Szene zeigen" (Strg+Umschalt+Eingabe) kommt. Danach blendet die Karte aus der Fog-Farbe ein wie nach dem Laden (E-084).
+- Fog, Sicht, Lichter, Tokens und der Schalter "Automatische Sicht" bleiben unverändert. Keine Rückfrage. Wirkt auch bei ausgeschalteter automatischer Sicht.
+- Während der Sperre entsteht kein Erkundungsgedächtnis (E-067, wie nach dem Laden). Die Statuszeile zeigt "Spieler ausgeblendet", "Szene zeigen" ist hervorgehoben wie nach dem Laden.
+- Die Sperre wird nicht gespeichert. Eine geladene Szene ist ohnehin gesperrt (E-042).
+- Mauszeiger aus: Über der Kartenfläche des Spielerfensters erscheint nie ein Mauszeiger, im Vollbild und im Fenstermodus. Titelleiste und Rahmen im Fenstermodus behalten den Zeiger von Windows.
+- Nicht enthalten: Spielerfenster nimmt keine Aktivierung an (V-02b). Das nähme Esc im Vollbild und braucht eine eigene Entscheidung nach Session 1.
+- Akzeptanz Spieler ausblenden: In der Sperre Token ziehen, Tür öffnen, Fog aufdecken, Licht setzen. Das Spielerfenster bleibt einfarbig. Nach "Szene zeigen" sehen die Spieler den aktuellen Stand. Kein neues Feld im Snapshot, Whitelist-Test grün.
+- Akzeptanz Mauszeiger aus: Maus über dem Spielerfenster zeigt keinen Pfeil, im DM-Fenster bleibt er. Prüfung im Fenstermodus und am Beamer (M2).
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-12-09)

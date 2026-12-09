@@ -4310,3 +4310,10 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Tests `tests/test_unit54.py` (5, echte Mausereignisse über QTest): Strg-Klick auf anderes Token beendet das Gleiten im Zielfeld, Strg-Ziehen startet im Zielfeld, markiertes nicht gleitendes Token ohne Strg beendet das Gleiten, gleitendes Token ohne und mit Strg hält an. Warten auf den Start des Gleitens in 2-ms-Schritten statt fester Zeit (fester Wert scheiterte im ersten Suite-Lauf unter Last)
 - Gegenproben (`sabotage54.py`): `drag_started` wieder an der Auswahl → 3 rot; `DmTokenItem.mousePressEvent` ohne token_id → 3 rot; `drag_started` hält nie an → 2 rot
 - Ganze Suite 3067 grün, 2 übersprungen. Kein Langtest: vision nur Kommentar, ui_player unberührt
+
+## Aktueller Stand (2026-12-09, Gruppe 3 eingeordnet, Nachtrag K7 und B1 als Entwurf)
+- Plan 54 committet (4cd66c5)
+- Gruppe 1 und 2 der Einordnung der Analysen sind erledigt. Gruppe 3 enthält fast nur neue Funktionen ohne Feature-ID
+- Entscheidung Emil im Chat (2026-12-09): Entwurf eines Feature-Nachtrags zu V3-01 (Spieler ausblenden) und V3-02a (Mauszeiger aus) ja, Rest von Gruppe 3 bis nach Session 1 (E-167)
+- Entwurf in Features und Integrationen.md: "Nachtrag (Claude, 2026-12-09): K7 Spieler ausblenden und B1 Mauszeiger aus", Haken offen. Festlegungen Claude im Entwurf: Kürzel Strg+Umschalt+P (frei), Sperre wird nicht gespeichert, Zeiger auch im Fenstermodus aus, V-02b ausdrücklich nicht enthalten
+- Offen: Haken am Nachtrag, danach Plan
