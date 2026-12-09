@@ -4336,3 +4336,8 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-12-09, Praxischeck 55)
 - Praxischeck Emil im Chat (2026-12-09), Fenstermodus: Spielerfenster in der Sperre bei Ziehen, Tür und Pinsel einfarbig ja; "Szene zeigen" zeigt den aktuellen Stand ja; Strg+Umschalt+P wirkt im Pinselmodus ja; kein Pfeil über der Karte im Spielerfenster ja
 - Prüfung am Beamer bleibt Teil von M2 (Nachtrag B1). Nächster Schritt: Commit 55
+
+## Aktueller Stand (2026-12-09, Checkliste M2 ergänzt)
+- Plan 55 committet (783f91d)
+- Checkliste Beamer-Abnahme M2: Nachtrag "Spieler ausblenden und Mauszeiger (Plan 55)" vor Abschnitt 10, am Termin nach dem Esc-Prüfpunkt in Abschnitt 2 vorzulegen. Kein Pfeil auf dem Beamer, Strg+Umschalt+P im Vollbild. Nachtrag stimmt (Emil im Chat, 2026-12-09)
+- Offen: Aufräumen des Analyseordners. Gruppe 3 wartet bis nach Session 1 (E-167). Nebenbefund Strg-Ziehen eines nicht markierten Tokens schaut Emil sich an

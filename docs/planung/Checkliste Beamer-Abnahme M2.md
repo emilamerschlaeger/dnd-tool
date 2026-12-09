@@ -67,6 +67,13 @@ So läuft der Termin: Claude stellt die Abschnitte nacheinander im Chat vor, mit
 - Umbau des Spielerbilds (E-147, Variante B, E-148): Ist die heutige Kantenform am Beamer gut? Danach Probe S0 ja oder nein.
 - Merkposten E-121: Darstellung im DM-Fenster (wann Tokens zu sehen sind, Farben von hell und dämmrig).
 
+## Nachtrag (Claude, 2026-12-09): Spieler ausblenden und Mauszeiger (Plan 55, Nachtrag K7 und B1)
+Gehört zu Abschnitt 2, am Termin direkt nach dem Esc-Prüfpunkt vorlegen.
+- Maus vom Laptop auf den Beamer fahren, Spielerfenster im Vollbild: Auf dem Beamer ist kein Pfeil zu sehen.
+- Spielerfenster im Vollbild, Strg+Umschalt+P im DM-Fenster: Der Beamer wird einfarbig in der Fog-Farbe, das Vollbild bleibt. "Szene zeigen" blendet die Karte wieder ein.
+
+- [x] Nachtrag stimmt (Emil im Chat, 2026-12-09)
+
 ## 10. Abschluss
 - Haken "Beamer-Abnahme bestanden" in der [[Implementierungsroadmap]] und "Beamer-Test mit mindestens einer Karte" im [[Kartenbestand]] nur nach Freigabe im Chat.
 - Danach gibt die Testsession am Beamer den neuen Spielstand frei (E-076).
