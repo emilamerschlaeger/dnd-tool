@@ -217,7 +217,7 @@ class DmTokenItem(QGraphicsEllipseItem):
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
         super().mousePressEvent(event)
         if self._renderer is not None and event.button() == Qt.MouseButton.LeftButton:
-            self._renderer.drag_started()
+            self._renderer.drag_started(self.token_id)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt-Name)
         super().mouseReleaseEvent(event)
@@ -774,11 +774,15 @@ class DmRenderer:
             token.image_sha256, data, diameter, token.color, allow_ring=not token.gives_vision
         )
 
-    def drag_started(self) -> None:
+    def drag_started(self, grabbed_id: str | None = None) -> None:
         # Greifen während des Gleitens: dasselbe Token hält an der aktuellen Stelle an, ein
-        # anderes beendet das Gleiten exakt im Zielfeld (T5, B-14 der Analyse 2)
+        # anderes beendet das Gleiten exakt im Zielfeld (T5, B-14 der Analyse 2). Maßgeblich
+        # ist das gegriffene Token: Bei Strg-Druck ändert Qt die Auswahl erst beim Loslassen,
+        # sie enthält dann noch die gleitenden Tokens (N1 der Prüfung zu 45). Ohne Angabe
+        # (direkter Aufruf) gilt die Auswahl
         gliding = {token_id for token_id, _, _ in self._glide_targets}
-        if gliding & set(self.selected_ids()):
+        grabbed = {grabbed_id} if grabbed_id is not None else set(self.selected_ids())
+        if gliding & grabbed:
             self.stop_glide()
         else:
             self.finish_glide()

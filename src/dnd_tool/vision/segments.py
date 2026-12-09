@@ -25,7 +25,9 @@ ALWAYS = -1
 # Toleranz für Treffer und Vorzeichen (E-073), Kartenpixel
 EPS = 1e-9
 # Rand der Begrenzungsrahmen im Vorfilter (Plan 47a), Kartenpixel. Weit über dem
-# Rundungsfehler der Lotfußpunkte (etwa 1e-12), damit kein Paar verloren geht
+# Rundungsfehler der Lotfußpunkte (etwa 1e-12), damit kein Paar verloren geht. Reicht bis
+# Koordinaten von etwa 1e9 px (N4 der Prüfung zu 47). check_wall prüft nur Endlichkeit, nicht
+# Größe. So ferne Endpunkte entstehen im Spiel nicht und lägen weit außerhalb jeder Karte
 BOX_PAD = 1e-6
 
 

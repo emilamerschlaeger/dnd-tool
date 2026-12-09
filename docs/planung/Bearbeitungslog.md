@@ -4298,3 +4298,15 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 ## Aktueller Stand (2026-12-08, Praxischeck 52c)
 - Praxischeck Emil im Chat (2026-12-08), Fenstermodus mit `tests/manuell/fehler_beim_ziehen.py`: beim Ziehen mit gedrückter Taste kein Hinweis ja; Token nach dem Loslassen im Zielfeld, Hinweis erst danach ja; Taste B wirkt ohne Klick in den Hinweis ja; Pinsel malt normal ja
 - M1 der Prüfung zu 52a damit auch unter Windows bestätigt. Nächster Schritt: Commit 52c
+
+## Aktueller Stand (2026-12-09, Plan 54 gebaut: Merkposten 45 N1, 47 N4, 48 N6)
+- Plan 52c committet (5388a92)
+- Plan 54 freigegeben (Emil im Chat, 2026-12-08). Nebenbefund aus 45 N1 (nicht markiertes Token mit Strg ziehen bleibt ungerastet, vorbestehend) nicht in 54, Emil schaut es sich im Test an, eventuell später
+- Nachgestellt vor der Korrektur: Strg-Klick auf ein anderes Token während des Pfeiltasten-Gleitens ließ A mitten im Weg (y 92 statt 125), Strg-Ziehen startete die Auswahl im Ausgangsfeld statt im Zielfeld
+- Umgesetzt (Claude, 2026-12-09):
+  - 45 N1: `DmTokenItem.mousePressEvent` meldet das gegriffene Token, `DmRenderer.drag_started(grabbed_id)` entscheidet B-14 daran statt an der Auswahl (Qt ändert sie bei Strg erst beim Loslassen). Ohne Angabe gilt wie bisher die Auswahl (direkte Aufrufe in Tests). Folge auch ohne Strg: Wird ein markiertes, nicht gleitendes Token gegriffen, endet das Gleiten der anderen im Zielfeld statt anzuhalten (Regel B-14 "anderes Token")
+  - 47 N4: ohne Verhaltensänderung geschlossen, Kommentar an `BOX_PAD` (vision/segments.py) nennt die Grenze von etwa 1e9 px
+  - 48 N6: ohne Änderung geschlossen (Prüfung: hinnehmbar, 48a zählt Aufrufe statt Zeit, Zeittests schwanken unter Last)
+- Tests `tests/test_unit54.py` (5, echte Mausereignisse über QTest): Strg-Klick auf anderes Token beendet das Gleiten im Zielfeld, Strg-Ziehen startet im Zielfeld, markiertes nicht gleitendes Token ohne Strg beendet das Gleiten, gleitendes Token ohne und mit Strg hält an. Warten auf den Start des Gleitens in 2-ms-Schritten statt fester Zeit (fester Wert scheiterte im ersten Suite-Lauf unter Last)
+- Gegenproben (`sabotage54.py`): `drag_started` wieder an der Auswahl → 3 rot; `DmTokenItem.mousePressEvent` ohne token_id → 3 rot; `drag_started` hält nie an → 2 rot
+- Ganze Suite 3067 grün, 2 übersprungen. Kein Langtest: vision nur Kommentar, ui_player unberührt
