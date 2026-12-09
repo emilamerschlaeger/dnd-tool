@@ -4341,3 +4341,9 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Plan 55 committet (783f91d)
 - Checkliste Beamer-Abnahme M2: Nachtrag "Spieler ausblenden und Mauszeiger (Plan 55)" vor Abschnitt 10, am Termin nach dem Esc-Prüfpunkt in Abschnitt 2 vorzulegen. Kein Pfeil auf dem Beamer, Strg+Umschalt+P im Vollbild. Nachtrag stimmt (Emil im Chat, 2026-12-09)
 - Offen: Aufräumen des Analyseordners. Gruppe 3 wartet bis nach Session 1 (E-167). Nebenbefund Strg-Ziehen eines nicht markierten Tokens schaut Emil sich an
+
+## Aktueller Stand (2026-12-09, Analyseordner aufgeräumt)
+- Checkliste M2 committet (7d7f2aa)
+- Freigabe Emil im Chat (2026-12-09): In `C:\dnd-tool-analyse` gelöscht: `1-performance\proben\venv-pakete`, `1-performance\proben\numba_daten.npz` (neu erzeugbar mit `numba_capture.py`), `1-performance\mess\work` (neu erzeugbar mit `mess\common.py`), `4-regeln\venv`, `1-performance\kuerzungen\venv`, alle `__pycache__`. Ordner von 1,1 GB auf 30 MB
+- Behalten: Berichte, Arbeitspläne, Notizen, Proben, Skripte, Laufprotokolle, `4-regeln\quellen` (für Gruppe 3 nach Session 1), Prompts, plan44, `pruefung-43c.md`
+- Keine offenen Bauaufträge bis M2. Gruppe 3 nach Session 1 (E-167)
