@@ -1112,6 +1112,16 @@ class Scene:
         self.players_released = True
         self._notify(EVENT_RELEASE)  # bei Sicht an: Gedächtnis (E-067)
 
+    def lock_players(self) -> None:
+        """Spieler ausblenden (Nachtrag K7, V3-01): Spielerfenster einfarbig wie nach dem
+        Laden, bis "Szene zeigen". Fog, Sicht, Lichter, Tokens und Schalter bleiben. Kein
+        neuer Speicherstand, die Sperre wird nicht gespeichert (E-042). Gesperrt entsteht
+        kein Gedächtnis (E-067)."""
+        if not self.players_released:
+            return
+        self.players_released = False
+        self._notify()
+
     @property
     def has_unsaved_changes(self) -> bool:
         return self.revision != self.saved_revision

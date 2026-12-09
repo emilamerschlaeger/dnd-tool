@@ -231,6 +231,14 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         PLAYERS,
         target="action_release",
     ),
+    Shortcut(
+        "lock_players",
+        ("Ctrl+Shift+P",),
+        "Spieler ausblenden bis Szene zeigen (Fog, Sicht und Tokens bleiben)",
+        PLAYERS,
+        modes=ALL_MODES,  # Ausblenden verrät nie etwas, auch mitten im Pinseln
+        target="action_lock_players",
+    ),
     # Datei
     Shortcut("save", ("Ctrl+S",), "Szene speichern", FILE, target="action_save"),
     # Kein Kürzel für "Speichern unter" (Wunsch Emil, Abnahme M1b): nur über den Knopf

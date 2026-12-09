@@ -4317,3 +4317,22 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Entscheidung Emil im Chat (2026-12-09): Entwurf eines Feature-Nachtrags zu V3-01 (Spieler ausblenden) und V3-02a (Mauszeiger aus) ja, Rest von Gruppe 3 bis nach Session 1 (E-167)
 - Entwurf in Features und Integrationen.md: "Nachtrag (Claude, 2026-12-09): K7 Spieler ausblenden und B1 Mauszeiger aus", Haken offen. Festlegungen Claude im Entwurf: Kürzel Strg+Umschalt+P (frei), Sperre wird nicht gespeichert, Zeiger auch im Fenstermodus aus, V-02b ausdrücklich nicht enthalten
 - Offen: Haken am Nachtrag, danach Plan
+
+## Aktueller Stand (2026-12-09, Plan 55 gebaut: Spieler ausblenden und Mauszeiger aus)
+- Nachtrag K7 und B1 mit Haken und E-167 committet (1fce09e)
+- Plan 55 freigegeben (Emil im Chat, 2026-12-09), festes Feld "Spieler ausgeblendet" in der Statuszeile ja. Mauszeiger auch im Fenstermodus aus ja
+- Umgesetzt (Claude, 2026-12-09):
+  - core/scene.py: `lock_players()`, Gegenstück zu `release_to_players()`. Setzt nur die Freigabe zurück und benachrichtigt, Änderungszähler bleibt (nicht ungespeichert). Gedächtnis sperrt die vorhandene Prüfung in `_remember` (E-067)
+  - ui_dm/window.py: Aktion "Spieler ausblenden" neben "Szene zeigen", nur aktiv solange freigegeben. Festes Feld `LOCKED_FIELD` "Spieler ausgeblendet" in der Statuszeile, sichtbar bei jeder Sperre (auch nach dem Laden). Statusmeldung beim Ausblenden
+  - ui_dm/shortcuts.py: Strg+Umschalt+P, Gruppe Spieler, in allen Modi (Festlegung Claude: Ausblenden verrät nie etwas)
+  - ui_player/window.py: `BlankCursor` auf der Kartenfläche
+- Bewusst geändert: `tests/test_shortcuts.py::test_button_shortcuts_trigger_their_buttons` erwartet am Ende Sperre statt Freigabe (Strg+Umschalt+P folgt in SHORTCUTS auf Strg+Umschalt+Eingabe und ist danach nutzbar)
+- Tests `tests/test_unit55.py` (11): Sperre ändert Fog, Tokens, Wände, Lichter, Schalter und Zähler nicht; Spielerfenster bleibt in der Sperre einfarbig in der Fog-Farbe bei Ziehen, Tür, Fog und Licht, nach "Szene zeigen" wieder Karte; kein Gedächtnis beim Ablegen in der Sperre, Gedächtnis bei "Szene zeigen"; Sperre bei Sicht aus; zweite Sperre ohne Benachrichtigung; Kürzel über echte Taste im Normal- und Pinselmodus mit Knopf und Feld; Feld bei Sperre nach dem Laden; Tooltip; Sperre nicht gespeichert; kein Zeiger im Spielerfenster, auch nach neuem Renderer. Whitelist-Test unverändert grün. Testliste des Plans vollständig
+- Korrektur am Test: Der Gedächtnis-Test deckte vor der Prüfung noch einmal alles zu und konnte so nie rot werden (Gegenprobe blieb grün). Prüfung jetzt direkt nach dem Ablegen
+- Gegenproben (`sabotage55.py`, mit CRLF-Anpassung für scene.py): `lock_players` ohne Zurücksetzen → 7 rot; ohne Benachrichtigung → 2 rot; mit Änderungszähler → 1 rot; über Sicht aus → 7 rot; `_remember` ohne Freigabeprüfung → 1 rot; `refresh_actions` Knopf immer aktiv → 2 rot; `_set_locked_field` nie sichtbar → 3 rot; Kürzel nur im Normalmodus → 1 rot; `PlayerWindow.__init__` ohne BlankCursor → 1 rot
+- Ganze Suite 3078 grün, 2 übersprungen. Kein Langtest (weder vision noch ui_player/renderer.py noch Snapshot)
+- Offen: Praxischeck Emil im Fenstermodus, dann Commit
+
+## Aktueller Stand (2026-12-09, Praxischeck 55)
+- Praxischeck Emil im Chat (2026-12-09), Fenstermodus: Spielerfenster in der Sperre bei Ziehen, Tür und Pinsel einfarbig ja; "Szene zeigen" zeigt den aktuellen Stand ja; Strg+Umschalt+P wirkt im Pinselmodus ja; kein Pfeil über der Karte im Spielerfenster ja
+- Prüfung am Beamer bleibt Teil von M2 (Nachtrag B1). Nächster Schritt: Commit 55

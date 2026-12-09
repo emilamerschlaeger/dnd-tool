@@ -178,7 +178,9 @@ def test_button_shortcuts_trigger_their_buttons(app):
             win.stop_brush()
         if win.view.tool is not None:  # Wand-Werkzeuge (W1b)
             win.stop_wall_tool()
-    assert app.scene.players_released  # Strg+Umschalt+Eingabe hat freigegeben
+    # Strg+Umschalt+Eingabe hat freigegeben, danach war Strg+Umschalt+P nutzbar und hat
+    # wieder ausgeblendet (Plan 55, Reihenfolge in SHORTCUTS)
+    assert not app.scene.players_released
 
 
 def test_real_keys_reach_actions(app):

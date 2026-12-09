@@ -54,6 +54,9 @@ class PlayerWindow(CameraView):
         self.setInteractive(False)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # Kein Mauszeiger über der Karte (Nachtrag B1, V3-02a): Fährt die Maus des DM auf den
+        # Beamer, sehen die Spieler keinen Pfeil. Titelleiste und Rahmen behalten ihn
+        self.viewport().setCursor(Qt.CursorShape.BlankCursor)
         # Kein Systemrahmen: Das ganze Fenster hat die Fog-Farbe (N5, E-054)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.set_background(renderer.display.fog_rgb)

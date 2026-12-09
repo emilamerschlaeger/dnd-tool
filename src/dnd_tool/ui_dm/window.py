@@ -591,6 +591,7 @@ LOCKED_STYLE = (
     "QToolButton { background-color: #ffe27a; color: black; border: 1px solid #e6b800;"
     " border-radius: 3px; padding: 1px 3px; }"
 )
+LOCKED_FIELD = "Spieler ausgeblendet"
 LOCKED_HINT = "Spieler sehen noch nichts – erst „Szene zeigen“ klicken."
 
 
@@ -717,6 +718,8 @@ class DmWindow(QMainWindow):
             self.action_load.triggered.connect(lambda: on_load())
         self.action_release = QAction("Szene zeigen", self)
         self.action_release.triggered.connect(self.release_scene)
+        self.action_lock_players = QAction("Spieler ausblenden", self)
+        self.action_lock_players.triggered.connect(self.lock_players)
         self.action_open = QAction("Karte öffnen …", self)
         self.action_open.triggered.connect(self.choose_map)
         self.action_open.setEnabled(on_open_map is not None)
@@ -871,6 +874,7 @@ class DmWindow(QMainWindow):
             self.action_save_as,
             self.action_load,
             self.action_release,
+            self.action_lock_players,
             self.action_open,
             self.action_grid,
             self.action_grid_dm,
@@ -983,6 +987,7 @@ class DmWindow(QMainWindow):
             "player_all": press(self.action_player_all),
             "player_fullscreen": press(self.action_player_fullscreen),
             "release": press(self.action_release),
+            "lock_players": press(self.action_lock_players),
             "save": press(self.action_save),
             "open_map": press(self.action_open),
             "load": press(self.action_load),
@@ -1050,6 +1055,7 @@ class DmWindow(QMainWindow):
         )
         self._update_grid_actions()
         self.action_release.setEnabled(not self.renderer.model.players_released)
+        self.action_lock_players.setEnabled(self.renderer.model.players_released)
         has_grid = self.renderer.model.grid is not None
         if not has_grid and self.view.brushing:
             self.stop_brush()
@@ -1181,6 +1187,7 @@ class DmWindow(QMainWindow):
         )
         if button is not None:
             button.setStyleSheet(LOCKED_STYLE if locked else "")
+        self._set_locked_field(locked)
         fog_state = (id(model), model.fog.version)
         previous = getattr(self, "_seen_fog_state", None)
         self._seen_fog_state = fog_state
@@ -1193,11 +1200,31 @@ class DmWindow(QMainWindow):
         ):
             self.statusBar().showMessage(LOCKED_HINT, 8000)
 
+    def _set_locked_field(self, locked: bool) -> None:
+        """Festes Feld der Statuszeile, solange die Spieler nichts sehen (nach dem Laden und
+        nach "Spieler ausblenden", Nachtrag K7)."""
+        label = getattr(self, "_locked_field", None)
+        if label is None:
+            label = QLabel(LOCKED_FIELD)
+            label.setStyleSheet("font-weight: bold;")
+            label.setToolTip("Erst „Szene zeigen“ blendet das Spielerbild wieder ein.")
+            self.statusBar().addPermanentWidget(label)
+            self._locked_field = label
+        label.setVisible(locked)
+
     def release_scene(self) -> None:
         """Szene zeigen: Spieler sehen ab jetzt den Stand der Szene (E-042)."""
         self.renderer.model.release_to_players()
         self.refresh_actions()
         self.statusBar().showMessage("Szene für Spieler freigegeben.", 5000)
+
+    def lock_players(self) -> None:
+        """Spieler ausblenden (Nachtrag K7): Spielerbild einfarbig bis "Szene zeigen"."""
+        self.renderer.model.lock_players()
+        self.refresh_actions()
+        self.statusBar().showMessage(
+            "Spieler ausgeblendet. „Szene zeigen“ blendet wieder ein.", 5000
+        )
 
     def show_scene_state(self, name: str | None, unsaved: bool) -> None:
         title = f"DM – {name}" if name else "DM – neue Szene"
