@@ -24,7 +24,7 @@ Planungsordner: `docs/planung/`
 3. Kleinste lauffähige Einheit umsetzen, keine Nebenbaustellen.
 4. Tests schreiben und ausführen (`pytest`). Fehlgeschlagene Tests nicht abschwächen, sondern Ursache beheben.
 5. Praxis-Check, wo die Phase es verlangt. Bis Mitte Januar 2027 im Fenstermodus auf einem Bildschirm, danach am Beamer.
-6. Commit mit klarer Nachricht auf Deutsch (eine Änderung pro Commit). Die Commits sind die Änderungschronik.
+6. Commit mit klarer Nachricht auf Deutsch (eine Änderung pro Commit). Die Commits sind die Änderungschronik. Nach dem freigegebenen Commit `git push` (E-168).
 7. `Bearbeitungslog` aktualisieren. Neue Weichenstellungen in den `Entscheidungslog`.
 
 ## Regeln
@@ -37,6 +37,7 @@ Planungsordner: `docs/planung/`
 - Kein Feature, das nicht in `Features und Integrationen.md` steht. Ideen als Vorschlag melden, nicht bauen.
 - Keine großen Umbauten ohne Eintrag im Entscheidungslog. Stack und Module sind vorläufig, Änderungen sind erlaubt, aber nur mit Eintrag.
 - Dateien von Emil (Karten, Tokens) nie verändern oder löschen.
+- `assets`, `szenen`, `bibliothek` und `einstellungen` sind Verknüpfungen nach `OneDrive\dnd-daten` (E-168). Nie durch echte Ordner ersetzen. Das Tool nie auf zwei Geräten gleichzeitig offen.
 - Den Ordner `.obsidian/` im Planungsordner nie verändern.
 - Code-Bezeichner Englisch, Kommentare und Doku Deutsch.
 - Befehle für die Windows-PowerShell formulieren.
@@ -44,7 +45,7 @@ Planungsordner: `docs/planung/`
 
 ## Rolle und Kommunikation (E-035)
 - Du bist Berater und Umsetzer. Emil gibt Freigaben und Antworten im Chat mit dir (E-031).
-- Sitzungsbeginn: Bearbeitungslog lesen. Offene Haken, Rückfragen und Vorschläge (Status "Vorschlag" im Entscheidungslog) im Chat auflisten.
+- Sitzungsbeginn: `git pull`, dann Bearbeitungslog lesen. Offene Haken, Rückfragen und Vorschläge (Status "Vorschlag" im Entscheidungslog) im Chat auflisten.
 - Nach Freigabe im Chat: Haken setzen mit Vermerk "(Emil im Chat, JJJJ-MM-TT)". Antworten hinter "Antwort Emil:" eintragen. Entscheidung in den Entscheidungslog mit Quelle "Entscheidung Emil im Chat".
 - Nie einen Haken aus eigener Schlussfolgerung setzen. Ausdrückliche Freigabe nötig für: Pläne, neue Features, Commits, Haken, Änderungen an CLAUDE.md und Abweichungen von getroffenen Entscheidungen.
 - Innerhalb eines freigegebenen Plans entscheidet Claude Einzelheiten selbst, nennt sie mit den nächsten Schritten im Chat und macht weiter. Emil greift ein, wenn er anderer Meinung ist.

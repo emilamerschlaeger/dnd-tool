@@ -4363,3 +4363,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Ganze Suite 3086 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer noch Snapshot)
 - Offen: Commit, danach Einrichtung (Sicherung, Tool zu, Skript), danach GitHub (Emil legt ein leeres privates Repository an)
 - Entscheidungen Emil im Chat (2026-12-14): Commit Plan 56 ja. CLAUDE.md ändern ja (Push nach freigegebenem Commit, Regel zu den Verknüpfungen, `git pull` zu Sitzungsbeginn). `.gitignore` nach Einschätzung Claude: `szenen/` und `einstellungen/` neu ausgeschlossen, damit kein versehentliches `git add .` Spieldaten zu GitHub bringt. Die Sicherung (S1) nutzt `.gitignore` nicht und enthält beide Ordner weiter
+
+## Aktueller Stand (2026-12-14, Einrichtung Plan 56 auf dem Laptop)
+- Plan 56 committet (fbb0db5)
+- Freigabe Emil im Chat (2026-12-14): Tool geschlossen, Sicherung und Einrichtung ja
+- Sicherung vorher mit dem Weg aus S1: `OneDrive\dnd-tool-backup\dnd-tool_2026-12-14_173343.zip` (88 MB), `verify_backup` ohne Befund
+- `werkzeuge\daten_verknuepfen.ps1` ausgeführt: `assets`, `szenen`, `bibliothek` und `einstellungen` liegen in `C:\Users\mrfeu\OneDrive\dnd-daten`, im Projekt Junctions
+- Prüfung danach: `git status` sauber (außer CLAUDE.md), alle sieben Szenen laden, Kartenverweise relativ, Token-Bibliothek mit 3 Vorlagen lädt, 56 Dateien in den vier Ordnern wie in der Sicherung, keine fehlt. Szene "Beispiel" verweist auf `assets/Höhle der Goblins.jpg`, die Karte fehlt schon in der Sicherung vom 2026-11-28 (vorbestehend, nicht durch den Umzug)
+- CLAUDE.md geändert (Freigabe Emil im Chat, 2026-12-14): `git push` nach freigegebenem Commit, Regel zu den Verknüpfungen, `git pull` zu Sitzungsbeginn
+- Offen: Emil stellt `OneDrive\dnd-daten` auf "Immer auf diesem Gerät beibehalten". Danach GitHub (Emil legt ein leeres privates Repository an)
