@@ -4381,3 +4381,37 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Geprüft: In der Historie liegen keine Karten, Szenen, Bibliotheken oder Einstellungen, aus `assets` nur `.gitkeep`
 - Szene "Beispiel" (früher Test) verweist auf eine Karte, die schon vor dem Umzug fehlte. Merkposten
 - Offen: Emil stellt `OneDrive\dnd-daten` auf "Immer auf diesem Gerät beibehalten". Auf weiteren Geräten nach README "Arbeiten auf mehreren Geräten" einrichten
+
+## Aktueller Stand (2026-12-14, Recherche Pakete und Grafiken für E1)
+- Nachtrag zur Einrichtung: Emil hat `OneDrive\dnd-daten` synchronisiert und auf "Immer auf diesem Gerät beibehalten" gestellt (Emil im Chat, 2026-12-14)
+- Recherche auf Wunsch Emil: 14 Quellen geprüft (drei Agenten, Websuche). Nichts eingebunden, keine neue Abhängigkeit
+- Nicht auffindbar unter dem Namen: "JCDEVS Fantasy Effects Pack", "PyLighting", "Real-Time 2D Line-of-Sight Fog of War". Emil hat keinen Link, nicht weiter verfolgt
+- Ungeeignet: Universal LPC Sprites (Schrägansicht, Pixel-Art), Ursina (3D-Engine auf Panda3D), McRogueFace (eigene Engine, Kern libtcod), python-tcod (Sicht nur zellbasiert, passt nicht zu freien Wandstrecken)
+- Pygame-Bibliotheken und Arcade brauchen ein eigenes Fenster oder einen eigenen OpenGL-Kontext neben Qt. Nur als Ideen brauchbar
+- Shapely: nicht für die Sicht (keine EPS-Regel, kein "im Zweifel blockieren", wie schon in der Analyse vom November). Allenfalls später für Zauberschablonen und Lichtkegel, dafür fehlt eine Feature-ID
+- Merkposten E1 (Vorschlag, nicht freigegeben):
+  - Eigenes Partikelsystem nach dem Muster von Arcade: Emitter, Steuerung (Stoß, Intervall, feste Anzahl), Partikelerzeugung getrennt. Dazu Werte als Keyframes über die Lebenszeit (Idee aus PyIgnition) und vorab berechnete Abläufe für wiederkehrende Effekte (Idee aus Ursina)
+  - Simulation Qt-frei, Zeichnen als ein QGraphicsItem je Effekt mit `CompositionMode_Plus`, über die Whitelist des Spielerfensters. Ein neues Modul braucht einen Eintrag im Entscheidungslog
+  - Grafiken: Kenney "Particle Pack" und "Smoke Particles" (CC0, weiche PNG-Texturen) als Grundlage, einzelne fertige Animationen mit CC0 von OpenGameArt ("Fire and Spell Animations"). Bei CC-BY eine Credits-Datei neben den Grafiken in OneDrive. CraftPix nur einzeln, eigene Lizenz, meist Pixel-Art
+  - Weiche Lichtkanten (Idee aus Pygame-Light2D): Lichtkarte in kleinerer Auflösung rendern und geglättet hochskalieren
+  - Größtes Risiko: Leistung von QPainter bei vielen Partikeln am Beamer. Alternative Qt Quick Particles als Overlay (QQuickWidget), aber zweiter Renderweg außerhalb der Whitelist
+- Merkposten ohne Feature-ID (nur als Vorschlag zu melden): Zauberschablonen nach DMG 2024 (Feld betroffen ab halber Bedeckung) mit numpy-Abtastung je Feld oder Shapely, Lichtkegel (Blendlaterne, schon Merkposten aus E-116)
+- Testidee F2: Sichtpolygon zusätzlich gegen eine einfache Prüfung auf zufälligen Wandlayouts testen ("sichtbar genau dann, wenn die Strecke dorthin keine Wand kreuzt")
+- Winkel-Sweep (E-074): als Winkelfilter in 27e umgesetzt (E-096, 2026-11-25), dazu Vorfilter über Begrenzungsrahmen (E-165). Ein klassischer Sweep mit Ereignissen wurde damals bewusst nicht gebaut
+
+## Aktueller Stand (2026-12-14, Recherche Pakete und Grafiken für E1)
+- Nachtrag zur Einrichtung: Emil hat `OneDrive\dnd-daten` synchronisiert und auf "Immer auf diesem Gerät beibehalten" gestellt (Emil im Chat, 2026-12-14)
+- Recherche auf Wunsch Emil: 14 Quellen geprüft (drei Agenten, Websuche). Nichts eingebunden, keine neue Abhängigkeit
+- Nicht auffindbar unter dem Namen: "JCDEVS Fantasy Effects Pack", "PyLighting", "Real-Time 2D Line-of-Sight Fog of War". Emil hat keinen Link, nicht weiter verfolgt
+- Ungeeignet: Universal LPC Sprites (Schrägansicht, Pixel-Art), Ursina (3D-Engine auf Panda3D), McRogueFace (eigene Engine, Kern libtcod), python-tcod (Sicht nur zellbasiert, passt nicht zu freien Wandstrecken)
+- Pygame-Bibliotheken und Arcade brauchen ein eigenes Fenster oder einen eigenen OpenGL-Kontext neben Qt. Nur als Ideen brauchbar
+- Shapely: nicht für die Sicht (keine EPS-Regel, kein "im Zweifel blockieren", wie schon in der Analyse vom November). Allenfalls später für Zauberschablonen und Lichtkegel, dafür fehlt eine Feature-ID
+- Merkposten E1 (Vorschlag, nicht freigegeben):
+  - Eigenes Partikelsystem nach dem Muster von Arcade: Emitter, Steuerung (Stoß, Intervall, feste Anzahl), Partikelerzeugung getrennt. Dazu Werte als Keyframes über die Lebenszeit (Idee aus PyIgnition) und vorab berechnete Abläufe für wiederkehrende Effekte (Idee aus Ursina)
+  - Simulation Qt-frei, Zeichnen als ein QGraphicsItem je Effekt mit `CompositionMode_Plus`, über die Whitelist des Spielerfensters. Ein neues Modul braucht einen Eintrag im Entscheidungslog
+  - Grafiken: Kenney "Particle Pack" und "Smoke Particles" (CC0, weiche PNG-Texturen) als Grundlage, einzelne fertige Animationen mit CC0 von OpenGameArt ("Fire and Spell Animations"). Bei CC-BY eine Credits-Datei neben den Grafiken in OneDrive. CraftPix nur einzeln, eigene Lizenz, meist Pixel-Art
+  - Weiche Lichtkanten (Idee aus Pygame-Light2D): Lichtkarte in kleinerer Auflösung rendern und geglättet hochskalieren
+  - Größtes Risiko: Leistung von QPainter bei vielen Partikeln am Beamer. Alternative Qt Quick Particles als Overlay (QQuickWidget), aber zweiter Renderweg außerhalb der Whitelist
+- Merkposten ohne Feature-ID (nur als Vorschlag zu melden): Zauberschablonen nach DMG 2024 (Feld betroffen ab halber Bedeckung) mit numpy-Abtastung je Feld oder Shapely, Lichtkegel (Blendlaterne, schon Merkposten aus E-116)
+- Testidee F2: Sichtpolygon zusätzlich gegen eine einfache Prüfung auf zufälligen Wandlayouts testen ("sichtbar genau dann, wenn die Strecke dorthin keine Wand kreuzt")
+- Winkel-Sweep (E-074): als Winkelfilter in 27e umgesetzt (E-096, 2026-11-25), dazu Vorfilter über Begrenzungsrahmen (E-165). Ein klassischer Sweep mit Ereignissen wurde damals bewusst nicht gebaut
