@@ -38,3 +38,23 @@ Szenen (K7): „Speichern“ (Strg+S) und „Speichern unter …“ legen die Sz
 .venv\Scripts\python -m pytest
 .venv\Scripts\ruff check .
 ```
+
+## Arbeiten auf mehreren Geräten (E-168)
+
+Code und Planung liegen in einem privaten GitHub-Repository. Karten, Szenen, Bibliotheken und Einstellungen liegen in `OneDrive\dnd-daten`. Im Projekt stehen an ihrer Stelle Verzeichnisverknüpfungen (`assets`, `szenen`, `bibliothek`, `einstellungen`). Die OneDrive-Sicherung (S1) läuft unverändert weiter und enthält die Spieldaten.
+
+Neues Gerät einrichten (PowerShell):
+
+```powershell
+git clone <Adresse des Repositorys> C:\dnd-tool
+cd C:\dnd-tool
+py -3.14 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+powershell -ExecutionPolicy Bypass -File werkzeuge\daten_verknuepfen.ps1
+```
+
+Danach im Explorer `OneDrive\dnd-daten` rechts anklicken, „Immer auf diesem Gerät beibehalten“.
+
+Regeln:
+- Vor dem Arbeiten `git pull`, nach jedem Commit `git push`.
+- Das Tool nie auf zwei Geräten gleichzeitig offen haben. OneDrive führt nichts zusammen, es legt Konfliktkopien an.

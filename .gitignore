@@ -13,6 +13,9 @@ assets/*
 # Automatische Sicherungen nie in Git (E-043)
 szenen/**/autosave.json
 szenen/_ungespeichert/
+# Szenen und Anzeige-Profile nie in Git, sie liegen in OneDrive (E-168)
+szenen/
+einstellungen/
 # Token- und Lichtbibliothek nie in Git (T4 Einheit 30, Entscheidung Emil 2026-11-26; F6 Einheit 34)
 bibliothek/
 # Fehlerprotokoll (B4, E-166): in der Sicherung, nicht in Git

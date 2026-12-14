@@ -52,6 +52,8 @@ from dnd_tool.storage.scene_file import (
     autosave_file,
     list_scenes,
     load_scene,
+    plain_absolute,
+    project_relative,
     remove_file,
     save_scene,
     scene_file,
@@ -373,10 +375,9 @@ class App:
         if decode_image(data) is None:  # Bildprüfung auf der Qt-Seite (Prüfung M1)
             self.dm_window.show_error("Token-Bild", f"{path.name} ist kein lesbares Bild.")
             return
-        self.scene.set_token_image(token_id, path.resolve().as_posix(), data)
-        try:
-            path.resolve().relative_to(self.base_dir.resolve())
-        except ValueError:
+        # Nicht durch Verknüpfungen auflösen (E-168): assets kann nach OneDrive zeigen
+        self.scene.set_token_image(token_id, plain_absolute(path).as_posix(), data)
+        if project_relative(path, self.base_dir) is None:
             # Bilder außerhalb des Repos fallen aus dem Backup (Prüfung N5, Q-16)
             self.dm_window.statusBar().showMessage(
                 "Hinweis: Das Bild liegt außerhalb von C:\\dnd-tool und ist nicht im Backup. "
@@ -444,11 +445,7 @@ class App:
         self.dm_window.statusBar().showMessage(message, 8000)
 
     def _inside_project(self, path: str) -> bool:
-        try:
-            Path(path).resolve().relative_to(self.base_dir.resolve())
-        except ValueError:
-            return False
-        return True
+        return project_relative(Path(path), self.base_dir) is not None
 
     def insert_template(self, name: str, x: float, y: float) -> None:
         """Token aus einer Vorlage anlegen. Fehlt das Bild, Farbkreis mit Hinweis."""

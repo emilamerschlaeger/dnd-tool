@@ -4347,3 +4347,19 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Freigabe Emil im Chat (2026-12-09): In `C:\dnd-tool-analyse` gelöscht: `1-performance\proben\venv-pakete`, `1-performance\proben\numba_daten.npz` (neu erzeugbar mit `numba_capture.py`), `1-performance\mess\work` (neu erzeugbar mit `mess\common.py`), `4-regeln\venv`, `1-performance\kuerzungen\venv`, alle `__pycache__`. Ordner von 1,1 GB auf 30 MB
 - Behalten: Berichte, Arbeitspläne, Notizen, Proben, Skripte, Laufprotokolle, `4-regeln\quellen` (für Gruppe 3 nach Session 1), Prompts, plan44, `pruefung-43c.md`
 - Keine offenen Bauaufträge bis M2. Gruppe 3 nach Session 1 (E-167)
+
+## Aktueller Stand (2026-12-14, Plan 56 gebaut: Spieldaten über OneDrive-Verknüpfungen, E-168)
+- Wunsch Emil im Chat (2026-12-14): Arbeiten auf anderen Geräten, OneDrive-Sicherung bleibt parallel. Entscheidungen Emil im Chat: Spieldaten ohne Git über OneDrive ja, Plan 56 mit Code-Änderung ja, Code zusätzlich über ein privates GitHub-Repository ja (E-168)
+- Probe vorab (Python 3.14): `Path.resolve()` folgt einer Junction bis an ihr Ziel. Ohne Änderung hätte jede neu gespeicherte Szene den absoluten OneDrive-Pfad der Karte enthalten. `os.walk` der Sicherung geht in die Junction hinein (Spieldaten bleiben in der Sicherung). Git für Windows folgt der Junction, `git status` bleibt sauber, wenn `assets/.gitkeep` mit umzieht
+- Umgesetzt (Claude, 2026-12-14):
+  - storage/scene_file.py: neu `plain_absolute` (absolut und normalisiert, ohne Verknüpfungen aufzulösen) und `project_relative` (zuerst ohne Auflösen, dann wie bisher mit `resolve()`). `map_reference` nutzt `project_relative`. Token-Bilder beim Laden mit `plain_absolute`
+  - storage/library.py: Bilder der Token-Bibliothek beim Laden mit `plain_absolute`
+  - app.py: "Bild wählen" speichert den Pfad mit `plain_absolute`, Hinweis "außerhalb" und `_inside_project` über `project_relative`
+  - `werkzeuge/daten_verknuepfen.ps1`: erstes Gerät verschiebt die vier Ordner nach `OneDrive\dnd-daten` und setzt Junctions, weiteres Gerät ersetzt nur leere Ordner oder `assets\.gitkeep`, eigener Inhalt bricht ohne Änderung ab, zweiter Lauf tut nichts, Abbruch bei laufendem Tool, Schalter `-Probe`. Im Temp-Ordner mit drei Geräten geprüft
+  - README: Abschnitt "Arbeiten auf mehreren Geräten". Entscheidungslog: E-168
+- Tests `tests/test_unit56.py` (8, echte Junctions): Hilfsweg durch Junction, ohne Junction und außerhalb, Verknüpfung von außen ins Projekt; Szene mit Karte und Token-Bild relativ gespeichert, auf "anderem Gerät" (Daten kopiert, Junctions neu) geladen und wieder relativ gespeichert; Bibliotheksbild bleibt relativ; App "Bild wählen" ohne Hinweis "außerhalb"; Sicherung enthält Dateien hinter der Junction und ohne Junction wie bisher
+- Korrektur am Test: Der App-Test schloss das DM-Fenster mit `close()`, das fragt modal nach ungespeicherten Änderungen und hing (Lauf beendet, `faulthandler_timeout` zeigte die Stelle). Jetzt `hide()` wie die anderen Tests
+- Gegenproben (`sabotage56.py`): `project_relative` ohne Prüfung vor dem Auflösen → 4 rot; ohne Rückfall auf `resolve()` → 1 rot; Token-Bild beim Laden mit `resolve()` → 1 rot; `library._parse` mit `resolve()` → 1 rot; `App.choose_token_image` mit `resolve()` → 1 rot; `App._inside_project` mit `resolve()` → 1 rot
+- Ganze Suite 3086 grün, 2 übersprungen. Kein Langtest (weder vision noch Renderer noch Snapshot)
+- Offen: Commit, danach Einrichtung (Sicherung, Tool zu, Skript), danach GitHub (Emil legt ein leeres privates Repository an)
+- Entscheidungen Emil im Chat (2026-12-14): Commit Plan 56 ja. CLAUDE.md ändern ja (Push nach freigegebenem Commit, Regel zu den Verknüpfungen, `git pull` zu Sitzungsbeginn). `.gitignore` nach Einschätzung Claude: `szenen/` und `einstellungen/` neu ausgeschlossen, damit kein versehentliches `git add .` Spieldaten zu GitHub bringt. Die Sicherung (S1) nutzt `.gitignore` nicht und enthält beide Ordner weiter

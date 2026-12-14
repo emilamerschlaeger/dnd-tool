@@ -26,6 +26,7 @@ from dnd_tool.storage.scene_file import (
     ENCODING,
     atomic_write_text,
     map_reference,
+    plain_absolute,
     resolve_map,
 )
 
@@ -223,7 +224,8 @@ def _parse(data: Any, base_dir: Path) -> TokenLibrary:
             sha = image.get("sha256")
             if sha is not None and not isinstance(sha, str):
                 raise ValueError(f"{where}Prüfsumme fehlerhaft")
-            image_path = resolve_map(image["path"], base_dir).resolve().as_posix()
+            # nicht durch Verknüpfungen auflösen, sonst wird der Pfad absolut (E-168)
+            image_path = plain_absolute(resolve_map(image["path"], base_dir)).as_posix()
         try:
             template = TokenTemplate(clean_name(name), float(size), color, visible, image_path, sha)
             if template.name in library:

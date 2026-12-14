@@ -283,13 +283,32 @@ def decode_light_areas(value: Any, scene: Scene) -> np.ndarray:
 # --- Pfade ---
 
 
+def plain_absolute(path: Path) -> Path:
+    """Absoluter, normalisierter Pfad, ohne Verknüpfungen aufzulösen (E-168). ``resolve()``
+    folgt einer Junction bis an ihr Ziel, etwa in den OneDrive-Ordner."""
+    return Path(os.path.normpath(path.absolute()))
+
+
+def project_relative(path: Path, base_dir: Path) -> Path | None:
+    """Pfad relativ zum Projektordner, sonst None. Zuerst ohne Auflösen: Liegt ``assets``
+    hinter einer Verknüpfung nach OneDrive (E-168), bleibt der Pfad trotzdem relativ. Danach
+    wie bisher mit ``resolve()`` (etwa ein Pfad über eine Verknüpfung ins Projekt)."""
+    try:
+        return plain_absolute(path).relative_to(plain_absolute(base_dir))
+    except ValueError:
+        pass
+    try:
+        return path.resolve().relative_to(base_dir.resolve())
+    except ValueError, OSError:
+        return None
+
+
 def map_reference(map_path: Path, base_dir: Path) -> str:
     """Kartenpfad für die Datei: relativ zu ``base_dir``, wenn darin, sonst absolut."""
-    resolved = map_path.resolve()
-    try:
-        return resolved.relative_to(base_dir.resolve()).as_posix()
-    except ValueError:
-        return resolved.as_posix()
+    relative = project_relative(map_path, base_dir)
+    if relative is not None:
+        return relative.as_posix()
+    return map_path.resolve().as_posix()
 
 
 def resolve_map(reference: str, base_dir: Path) -> Path:
@@ -794,7 +813,7 @@ def _load_token_image(
     if sha is not None and not isinstance(sha, str):
         raise ValueError(f"Falscher Typ: {where}image.sha256")
     path = resolve_map(reference, base_dir)
-    path_text = path.resolve().as_posix()
+    path_text = plain_absolute(path).as_posix()  # nicht durch Verknüpfungen (E-168)
     try:
         data = path.read_bytes()
     except OSError:
