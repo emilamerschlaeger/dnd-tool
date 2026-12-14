@@ -4372,3 +4372,12 @@ Rückfragen an Emil im Chat: exakte Regel statt Verschiebung, Doppelklick wie bi
 - Prüfung danach: `git status` sauber (außer CLAUDE.md), alle sieben Szenen laden, Kartenverweise relativ, Token-Bibliothek mit 3 Vorlagen lädt, 56 Dateien in den vier Ordnern wie in der Sicherung, keine fehlt. Szene "Beispiel" verweist auf `assets/Höhle der Goblins.jpg`, die Karte fehlt schon in der Sicherung vom 2026-11-28 (vorbestehend, nicht durch den Umzug)
 - CLAUDE.md geändert (Freigabe Emil im Chat, 2026-12-14): `git push` nach freigegebenem Commit, Regel zu den Verknüpfungen, `git pull` zu Sitzungsbeginn
 - Offen: Emil stellt `OneDrive\dnd-daten` auf "Immer auf diesem Gerät beibehalten". Danach GitHub (Emil legt ein leeres privates Repository an)
+
+## Aktueller Stand (2026-12-14, GitHub eingerichtet)
+- CLAUDE.md committet (061b535)
+- Remote `origin` = `https://github.com/emilamerschlaeger/dnd-tool.git` (privat, von Emil angelegt)
+- Erster Versuch gescheitert: Das Repository war mit Hash-Verfahren SHA-256 angelegt, das lokale nutzt SHA-1 ("receiving end does not support this repository's hash algorithm"). Umstellen lokal abgelehnt, weil sich alle Commit-Hashes ändern und die Verweise in den Logs ins Leere zeigen würden. Emil hat das leere Repository gelöscht und mit SHA-1 neu angelegt
+- Gepusht: `main` und vier Tags (`m1b`, `phase2-vor-session1`, `phase2-abgenommen`, `f6-abgenommen`). Hashes lokal und auf GitHub gleich, `main` folgt `origin/main`
+- Geprüft: In der Historie liegen keine Karten, Szenen, Bibliotheken oder Einstellungen, aus `assets` nur `.gitkeep`
+- Szene "Beispiel" (früher Test) verweist auf eine Karte, die schon vor dem Umzug fehlte. Merkposten
+- Offen: Emil stellt `OneDrive\dnd-daten` auf "Immer auf diesem Gerät beibehalten". Auf weiteren Geräten nach README "Arbeiten auf mehreren Geräten" einrichten
